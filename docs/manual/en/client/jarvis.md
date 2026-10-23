@@ -1,13 +1,13 @@
 # Jarvis command reference
 
-With Jarvis Mode on, the character operates your computer for you. This page lists **what you can ask for** and **how to phrase it so it understands**. For turning it on and off and its settings, see the [Client manual](guide.md).
+With Jarvis Mode on, the character operates your computer for you. This page lists **what you can ask for** and **how to phrase it so it understands**. For turning it on and off and its settings, see the [Character app manual](guide.md).
 
 ## How to phrase requests
 
 There are no fixed commands. Speak the way you normally would and the character picks the right tool. A few habits cut down on failures.
 
 - **Name the target.** "Close the Chrome window" works better than "Close the window". If you do not know the name, ask "What windows are open?" first.
-- **One or two things at a time.** One request can chain up to 4 actions by default (choose 1, 2, 4, 6 or 8 with **Max tool calls per turn** in the Jarvis tab). "Open Notepad, set the volume to 30 and start a ten minute timer" is fine.
+- **One or two things at a time.** One request can chain up to 4 actions by default (with 'Show advanced' on, choose 1, 2, 4, 6 or 8 with 'Tasks per request' in the 'Limits' card of the Jarvis tab). "Open Notepad, set the volume to 30 and start a ten minute timer" is fine.
 - **Being asked back is normal.** Risky actions bring up a confirmation. Press a button, or answer "yes" or "no" by typing or speaking. A "yes" counts only when it is short and clear; mixed with hesitation, as in "yes, but wait", it counts as a no.
 - **It reports back.** It tells you what it did and what it could not, so listen to the end.
 
@@ -61,7 +61,7 @@ If you do not give a path, it looks in the usual places first: Desktop, Document
 | "What is the weather today?" | Answers from a web search. The server searches several engines (ddgs) |
 | "Work mail is mail.example.com, remember that" | Registers a custom alias (confirmed). "Open work mail" works from then on |
 
-You can also edit aliases by hand with **Custom aliases > Edit file** in the Jarvis tab of the settings window.
+You can also edit aliases by hand with [Edit file] in the 'Custom aliases' card of the Jarvis tab ('Show advanced').
 
 ## Sound and media
 
@@ -142,7 +142,7 @@ When the alarm goes off, the routine does not run if a step now needs confirmati
 
 It cannot see the clipboard history (Win+V); it reads only what is on the clipboard now.
 
-Memos and to-dos are stored as files on the client, separately from the server's memory. Under **Reminders & notes** in the Jarvis tab of the settings window you can also see timers, alarms, reminders, to-dos, memos and routines and delete them one by one. For the facts the character picks up from conversation on its own, see the [Memory](../server/memory.md) page.
+Memos and to-dos are stored as files by the character app, separately from the server's memory. Under 'Reminders & notes' on the Jarvis tab of the settings window you can also see timers, alarms, reminders, to-dos, memos and routines and delete them one by one. For the facts the character picks up from conversation on its own, see the [Memory](../server/memory.md) page.
 
 ## Memory
 
@@ -151,19 +151,19 @@ Memos and to-dos are stored as files on the client, separately from the server's
 | "My birthday is March 2nd, remember that" | Writes it into the server's memory list |
 | "Forget that birthday" | Deletes the matching memory. If several match or it is unclear, it asks back instead of deleting |
 
-If it read a web search, a web page, a document or picture file, file contents, the clipboard, the screen or the browser address earlier in the same reply, it does not follow "remember that" and asks you to say it again. Memories you added or edited yourself cannot be deleted by voice; delete them in the control panel's Memory tab. The rules are in [Memory](../server/memory.md). To stop memories being changed by voice, turn off **Memory - remember or forget things when you ask** under **Allowed tools** in the Jarvis tab.
+If it read a web search, a web page, a document or picture file, file contents, the clipboard, the screen or the browser address earlier in the same reply, it does not follow "remember that" and asks you to say it again. Memories you added or edited yourself cannot be deleted by voice; delete them in the control panel's Memory tab. The rules are in [Memory](../server/memory.md). To stop memories being changed by voice, turn off 'Memory - remember or forget things when you ask' under 'Allowed tools' on the Jarvis tab ('Show advanced').
 
 ## The character itself
 
 | Say this | What it does |
 |---|---|
-| "Open the settings window" / "Open the log" | Opens a window |
+| "Open the settings window" / "Open the chat history" / "Open the General tab" | Opens that window, or that tab of the settings window. The 'Developer tools' tab opens only while 'Show advanced' is on |
 | "Hide" / "Come out" | Hides or shows the character |
 | "Go to the bottom right" / "Go to the middle" | Moves to a corner of the screen, the middle of an edge ("go left") or the centre |
 | "Switch the character to Lucia" | Swaps the character (confirmed) |
 | "Turn on RealTalk" / "Turn off Thinking mode" | Switches a mode (confirmed) |
 | "How are you doing?" | RealTalk, Thinking mode, voice (TTS), character and server connection status |
-| "Quit" / "Restart yourself" | Quits or restarts the program (confirmed) |
+| "Quit" / "Restart yourself" | Quits or restarts the character app (confirmed) |
 
 ## Undo and routines
 
@@ -184,7 +184,7 @@ The undo history is cleared when the program closes. Launching and closing apps,
 
 ## Things that ask for confirmation
 
-Anything hard to undo brings up a confirmation before it runs. You can turn these off by kind under **Ask again** in the **Jarvis** tab of the settings window.
+Anything hard to undo brings up a confirmation before it runs. Turn them off with 'Ask again (safety levels)' on the 'Jarvis' tab of the settings window; with 'Show advanced' on you can turn them off by kind.
 
 ![Jarvis confirmation window](../images/client/jarvis-confirm.png)
 
@@ -197,32 +197,32 @@ Anything hard to undo brings up a confirmation before it runs. You can turn thes
 | Keyboard input assist | Typing and pressing shortcuts for you |
 | Changing character or mode | Swapping the character, switching RealTalk or Thinking mode |
 
-The two below ask even when **Ask again** is off. They are on at first and can only be turned off with their own boxes under **Set separately from the above** in the Jarvis tab.
+The two below ask even when 'Ask again' is off. They are on at first and can only be turned off with their own switches under 'Set separately from the above' on the Jarvis tab ('Show advanced').
 
-- **PowerShell, commands, and writing executable files (incl. protected locations)** — besides running the shell (the shell tool itself is off by default), this covers launching apps with arguments, opening files that are not documents or media, creating or renaming executable or script files, and writing to the Startup or app data folders
-- **Quitting/restarting the app** — quitting or restarting the character program
+- **PowerShell, commands, writing .exe files (incl. protected)** — besides running the shell (the shell tool itself is off by default), this covers launching apps with arguments, opening files that are not documents or media, creating or renaming executable or script files, and writing to the Startup or app data folders
+- **Quitting/restarting the app** — quitting or restarting the character app
 
 Registering a custom alias and saving or deleting a routine always ask, whatever the settings above. Only targets remembered with **Yes, don't ask again** are not asked again.
 
-The confirmation describes the action in plain words and has **Yes**, **No** and **Yes, don't ask again** buttons. Esc means No. **Yes, don't ask again** stops it asking next time for that target only (the same app, the same path, the same script); as the line under the button says, it remembers only this action. The button does not appear for power actions, turning Wi-Fi on or off, force-quitting, or quitting and restarting the character program. Clear the remembered list with **Clear all** under **Remembered permissions (don't ask again)** in the Jarvis tab. Under **Confirmation method** you can hide the button altogether; hidden, remembered permissions are not used either.
+The confirmation describes the action in plain words and has [Yes], [No] and [Yes, don't ask again] buttons. Esc means No. [Yes, don't ask again] stops it asking next time for that target only (the same app, the same path, the same script); as the line under the button says, it remembers only this action. The button does not appear for power actions, turning Wi-Fi on or off, force-quitting, or quitting and restarting the character app. Turn on 'Show advanced' and clear the remembered list with [Clear all] under "Allowed with 'Don't ask again'" on the Jarvis tab (it asks with a confirmation card). In the same advanced view, 'Confirmation method' can hide the button altogether; hidden, remembered permissions are not used either.
 
-For risky actions such as PowerShell, power and force-quitting, a spoken "yes" is accepted only if you enrolled your voice in the Voice tab. Without enrollment `Please answer this with a button or by typing` appears, so press a button or type the answer.
+For risky actions such as PowerShell, power and force-quitting, a spoken "yes" is accepted only if you enrolled your voice on the 'Sound & mic' tab. Without enrollment `Please answer this with a button or by typing` appears, so press a button or type the answer.
 
 If the server is on another computer, it asks once whether that device may operate this PC. If you turn Jarvis on in the settings window's Jarvis tab, it asks then; if you turned it on from the tray menu, or restarted the program with it left on, it asks the first time that server tries to use a tool. The permission lasts until the program closes.
 
 ## Shell commands
 
-Turn on **Shell** in the Jarvis tab of the settings window and requests like "Count the files in this folder with PowerShell" run as a script. The full script is shown in the confirmation before it runs (unless you turned the PowerShell confirmation above off), and up to 2000 characters of output come back. Read what it is about to run before you approve it. It is off by default precisely because it is that powerful.
+Turn on 'Shell' under 'Allowed tools' on the Jarvis tab of the settings window ('Show advanced') and requests like "Count the files in this folder with PowerShell" run as a script. The full script is shown in the confirmation before it runs (unless you turned the PowerShell confirmation above off), and up to 2000 characters of output come back. Read what it is about to run before you approve it. It is off by default precisely because it is that powerful.
 
 ## When it does not work
 
 | Symptom | Look here |
 |---|---|
 | It only replies and does nothing | Is Jarvis Mode on in the tray menu. Is there no Jarvis warning under the Context field in 'Performance & memory' on the control panel's Chat model tab ('Show advanced') |
-| It does only part of a request | The number of tool calls per request (4 by default) ran out. Split the request, or raise it in the Jarvis tab |
+| It does only part of a request | The number of tool calls per request (4 by default) ran out. Split the request, or raise it under 'Limits' on the Jarvis tab ('Show advanced') |
 | Saying "yes" to a risky action does nothing | Without an enrolled voice, such actions can only be answered with a button or by typing |
-| Only one kind of thing fails | Is that group turned on under **Allowed tools** in the Jarvis tab |
-| The confirmation appears and vanishes | You must answer within the timeout (30 seconds by default). Raise it in the Jarvis tab |
+| Only one kind of thing fails | Is that group turned on under 'Allowed tools' on the Jarvis tab ('Show advanced') |
+| The confirmation appears and vanishes | You must answer within the timeout (30 seconds by default). Raise 'Confirmation timeout' on the Jarvis tab ('Show advanced') |
 | It cannot find an app | Use the name from the Start menu, or register the path as an alias |
-| It cannot find a file | Is **File index** on in the Jarvis tab. For another drive, **All fixed drives** |
+| It cannot find a file | Is the file index on in the 'File index' card of the Jarvis tab ('Show advanced'). For another drive, 'All fixed drives' |
 | It does noticeably worse with an external service | A small model with weak tool calling. Move up one model size on the Chat model tab |

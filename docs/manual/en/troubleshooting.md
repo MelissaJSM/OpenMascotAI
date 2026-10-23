@@ -4,13 +4,13 @@ Start from the symptom. Each entry lists the common causes first.
 
 ## The character does not answer
 
-By far the most common cause is that the server is not running.
+By far the most common cause is that the server is not running. If the start screen showed a cause and what to do when you started the character app, follow that first ([Start screen](client/guide.md#start-screen)).
 
 1. Check that the status card on the control panel's **Home** says `Ready`. If it says `The server is off`, click [Start]; if the sentence is red, follow the 'Something went wrong' card below it
-2. In the client settings window's **Server** tab, check that **Server status** reads `OK`
-3. Check the server IP and port. On the same machine they are `localhost` and `3545`
-4. If the server is on another computer, check that 'Allow other devices' is turned on in the **Devices** tab of that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access code turned on, that the client's Server tab has that code under **Access token**
-5. Hover over the server status light at the bottom of the screen to see the current state. `Server: access token rejected` points at the token; `Server: disconnected` means going through steps 1 to 4 again
+2. On the 'Server connection' tab of the character app's settings window, check that 'Server status' reads `Connected`
+3. Check 'Server address'. On the same machine, leave it empty. The port is `3545`; 'Port' appears with 'Show advanced' on
+4. If the server is on another computer, check that 'Allow other devices' is turned on in the **Devices** tab of that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access code turned on, that the character app's 'Server connection' tab has that code under 'Access code'
+5. Hover over the server status light at the bottom of the screen to see the current state. `Server: the access code is wrong` points at the access code; if it starts with `Server: disconnected`, read the reason after the dash and go through steps 1 to 4 again
 
 If answers start and then break off, turn on 'Show advanced' in the control panel and look at the 'Chat model log' on the Logs & diagnostics tab. When a conversation gets long enough to fill the context, the oldest turns are trimmed automatically so you can keep going.
 
@@ -48,7 +48,7 @@ Yellow warnings in the server log are usually harmless. New chat engine version 
 
 ### Moving the ports
 
-If you cannot close the program using the port, you can move the server's ports. There is no field for it on screen, so turn on 'Show advanced' and, in 'Developer tools - edit data tables directly' on the Data tab, double-click the `main_server_port` (starting value 3545) and `audio_server_port` (starting value 3546) cells of the `serverSettings` table. Make a backup with [Create a backup file now] first. The character app looks for the voice file port one above the main port, so keep the two consecutive (for example 4545 and 4546). After changing them, close the control panel with [Quit], run it again and start the server. The main port changes only when the control panel restarts (restarting just the server changes only the voice file port, and the two no longer match). Change the port in the client's Server tab to the same main port as well. The internal ports are the `llama_port` (3982), `asr_port` (3983) and `tts_port` (4595) cells.
+If you cannot close the program using the port, you can move the server's ports. There is no field for it on screen, so turn on 'Show advanced' and, in 'Developer tools - edit data tables directly' on the Data tab, double-click the `main_server_port` (starting value 3545) and `audio_server_port` (starting value 3546) cells of the `serverSettings` table. Make a backup with [Create a backup file now] first. The character app looks for the voice file port one above the main port, so keep the two consecutive (for example 4545 and 4546). After changing them, close the control panel with [Quit], run it again and start the server. The main port changes only when the control panel restarts (restarting just the server changes only the voice file port, and the two no longer match). Change 'Port' on the character app's 'Server connection' tab ('Show advanced') to the same main port as well. The internal ports are the `llama_port` (3982), `asr_port` (3983) and `tts_port` (4595) cells.
 
 ## Apply settings is refused
 
@@ -106,20 +106,20 @@ The server drops the later entry it has confirmed to be the same card and shows 
 
 1. On the control panel's **Voice & listening** tab, check that 'Use voice' is `Yes`. **On a fresh install it is `No`**
 2. Did you press [Apply settings] so the server restarted? Does 'Voice' in the Home parts row say `ready`?
-3. In the client settings window's **Sound** tab, check the output device. Confirm with **Sound test**
+3. On the 'Sound & mic' tab of the character app's settings window, check 'Output device'. Confirm with [Play] under 'Sound test'
 4. Check the selected device is not showing `(disconnected)`
-5. Is **Quiet mode** on in the tray menu? While it is on, replies come as text only
+5. Is 'Mute voice' on in the tray menu? While it is on, replies come as text only
 
 The very first voice can be unusually slow. The voice takes a few seconds to get ready the first time. If 'Runs on' is the CPU, every sentence taking a few seconds is normal.
 
 ## The microphone is ignored
 
 1. Is **Microphone** on in the tray menu
-2. Is the right microphone device selected in the client's **Sound** tab
+2. Is the right 'Microphone device' selected on the character app's 'Sound & mic' tab
 3. Is 'Use speech recognition' on the 'Listening' card of the control panel's **Voice & listening** tab set to `Yes`? **On a fresh install it is `No`**
-4. If you enrolled your voice in the client's **Voice** tab, is the strictness too high
+4. If you enrolled your voice on the character app's 'Sound & mic' tab, is 'Strictness' too high
 
-With an enrolled voice, other people are ignored on purpose. If your own voice gets no reaction, press **Auto-calibrate**. You need this after changing microphone or room.
+With an enrolled voice, other people are ignored on purpose. If your own voice gets no reaction, press [Calibrate] under 'Auto-calibrate'. You need this after changing microphone or room.
 
 Voice input understands Korean only. Speech in another language is ignored without any reaction. For English conversation, type in the input box.
 
@@ -129,7 +129,7 @@ If it hears you but the character receives garbled text instead of answering, sp
 
 Use **Bring to center** in the tray menu. This happens after unplugging a monitor or changing resolution.
 
-The character is also invisible when **Show mascot** is unchecked. Check both.
+The character is also invisible when 'Show character' in the tray menu is unchecked. Check both.
 
 ## There is no tray icon
 
@@ -141,7 +141,7 @@ Windows may also have collapsed the notification area. Click the arrow on the ta
 
 This happens when the computer has no WebView2 Runtime. The control panel still works, but closing the browser tab does not stop it, so press [Quit] when you are done. For the dedicated window, install the Microsoft Edge WebView2 Runtime and run it again.
 
-## A warning appears when the client starts
+## A warning appears when the character app starts
 
 The **Windows protected your PC** window appears because the program is not code-signed. Press **More info**, then **Run anyway**.
 
@@ -153,7 +153,7 @@ Clicks anywhere without the character or a window pass through to the desktop, w
 
 If you never changed it, the password is `3545`.
 
-If you forgot a password you set, press **Forgot your password?** on the lock screen, then **Reset**. The client settings go back to their initial state, the lock is removed and the program starts again from the opening screen. The password returns to `3545` as well. The display language and the currently selected character stay; the rest of the client settings, such as the server address, graphics and voice, and Jarvis's "don't ask again" list are cleared.
+If you forgot a password you set, press [Forgot your password?] on the lock screen, then [Reset]. The character app settings go back to their initial state, the lock is removed and the program starts again from the start screen. The password returns to `3545` as well. The display language and the currently selected character stay; the rest of the character app settings, such as the server address, graphics and sound & mic, and Jarvis's 'Don't ask again' list are cleared.
 
 **Conversations and memories live on the server and are not affected.**
 
@@ -170,7 +170,7 @@ If you forgot a password you set, press **Forgot your password?** on the lock sc
 ## Jarvis does not follow instructions
 
 1. Is **Jarvis Mode** on in the tray menu
-2. Is that category of tool enabled in the settings window's **Jarvis** tab
+2. Is that category of tool enabled under 'Allowed tools' on the 'Jarvis' tab of the settings window ('Show advanced')
 3. Is there a Jarvis warning under the Context field in 'Performance & memory' on the control panel's Chat model tab ('Show advanced')? There is none at the starting value 13312
 4. Is there a confirmation window you missed. Risky tools only run once approved
 
@@ -179,8 +179,8 @@ Long conversations make tool use unreliable, especially with a short context. Wi
 ## RealTalk is quiet
 
 1. Is **RealTalk** on in the tray menu
-2. Is **Talk frequency** in the settings window's **Other** tab set to `Silent`
-3. Is it during do-not-disturb hours, is a do-not-disturb program in front, or is **Quiet for 30 min** / **Quiet for 1 hour** running from the tray? Hover over the RealTalk status light to see why
+2. Is 'Talk frequency' on the 'General' tab of the settings window set to `Silent`
+3. Is it during do-not-disturb hours, is a do-not-disturb program in front, or is 'Pause talking first for 30 min' / 'Pause talking first for 1 hour' running from the tray? Hover over the RealTalk status light to see why
 4. A screen that has barely changed is not sent to the model, and a window that keeps changing, like a video or a game, is looked at only once every 120 seconds. The character decides whether to speak, so it can stay quiet even after looking
 5. With an external service, turn on 'Show advanced' in the control panel and check the line under the 'API usage' card on the Logs & diagnostics tab: has the RealTalk cost guard tripped?
 
@@ -191,7 +191,7 @@ Including the following makes the cause much easier to find.
 - The text from [Copy diagnostics], or the zip from [Save diagnostics bundle], on the 'Something went wrong' card on the control panel's Home. Without a problem card, turn on 'Show advanced' and use the 'Diagnostics' card on the Logs & diagnostics tab. API keys and conversation text are masked ([Privacy and network](privacy.md))
 - The server log and chat model log from the Logs & diagnostics tab (copied out). The chat model log contains your conversation, so check it before sending
 - What you were trying to do when it happened, and since when
-- The server and client versions (each shown in its Update tab)
+- The server and character app versions (each shown on its own update tab)
 - The graphics card name and memory (shown under 'Graphics memory' on the Home status card)
 
 Contact details are under 'Contact' on the **About** tab of the control panel.
