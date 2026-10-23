@@ -81,7 +81,7 @@ RUNS = [
      "args": ["-contextmenu", "-contextmenudelay", "10", "-mappingwindow", "-mappingwindowdelay", "16"],
      "shots": {"contextmenu": "context-menu", "mappingwindow": "mapping"}},
     {"name": "mapping-advanced", "view": "advanced",
-     "args": ["-mappingwindow", "-mappingwindowdelay", "10", "-mappingwindowreveal", "DiagCard"],
+     "args": ["-mappingwindow", "-mappingwindowdelay", "10", "-mappingwindowreveal", "GroupCard"],
      "shots": {"mappingwindow": "mapping-advanced"}},
     {"name": "previews", "view": "simple", "trial": True,
      "args": ["-logsample", "<sample>", "-logsampledelay", "10", "-lockpreview", "-lockpreviewdelay", "18",
