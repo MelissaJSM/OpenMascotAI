@@ -2,9 +2,9 @@
 
 <p align="center"><img src="../docs/brand/hero.png" alt="OpenMascotAI" width="960"></p>
 
-바탕화면 위에 Live2D / VRM 캐릭터가 상주하는 **Windows 데스크톱 컴패니언**입니다.
-Unity 6 기반이며, 모든 AI 추론은 함께 배포되는 [서버](../OpenMascotAI_Server/README.md)가 처리하고
-클라이언트는 캐릭터 표현과 입출력(텍스트·마이크·화면·알림)을 담당합니다.
+바탕화면 위에 Live2D / VRM 캐릭터가 상주하는 **Windows 데스크톱 컴패니언**의 캐릭터 앱입니다.
+Unity 6 기반이며, 대화·목소리·기억은 함께 배포되는 [서버](../OpenMascotAI_Server/README.md)가 맡고(대화는 서버 설정에 따라 외부 서비스로 넘길 수도 있습니다)
+캐릭터 앱은 캐릭터 표현과 입출력(텍스트·마이크·화면·알림)을 담당합니다.
 
 > **설치하고 쓰는 방법은 [사용설명서](https://melissa-industry.gitbook.io/openmascotai)에 있습니다**
 > ([English](https://melissa-industry.gitbook.io/openmascotai/en)).
@@ -81,10 +81,10 @@ Assets/Scripts/OpenMascotAI/
  │                       AudioBridge=마이크 캡처/메인스레드 디스패처(MonoBehaviour)
  ├─ Capture              화면 캡처 · 전역 핫키 · 캡처 갤러리 · 저해상 샘플러(Sampling/, asmdef)
  ├─ Characters           캐릭터 팩 로더(Live2D/VRM) · 자동 매핑 · 감정 이미지
- ├─ Diagnostics          디버그 로그 링 버퍼(디버그 탭)
+ ├─ Diagnostics          앱 기록 링 버퍼(설정 창 '개발자 도구' 탭)
  ├─ GUI, Layout          GUI=런타임 UI 배선·컨트롤러(MonoBehaviour), 주제별 하위 폴더
  │                       (Bootstrap·Log·Guide·Window·Widgets·Satellite·Lock·CharacterUi·SettingsUi·Localize)
- │                       Layout=설정창/로그창/가이드/트레이 메뉴 순수 모델(asmdef)
+ │                       Layout=설정 창·대화 기록 창·도움말·트레이 메뉴 순수 모델(asmdef)
  ├─ Intro                인트로 흐름 · 업데이트 확인/적용
  ├─ Jarvis, JarvisHost   Jarvis=자비스 도구·디스패처·위험 판정(asmdef)
  │                       JarvisHost=Unity 글루(IJarvisHost 구현·확인 패널)
@@ -111,23 +111,23 @@ MonoBehaviour 쪽(GUI·Server·Windows·Capture·Live2D·AudioBridge)은 `Assemb
 
 | 데이터 | 위치 |
 |---|---|
-| 설정 | `settings.json` (잠금 비밀번호는 SHA256+salt 해시, 서버 접속 토큰 `server.accessToken` 은 평문) |
+| 설정 | `settings.json` (잠금 비밀번호는 SHA256+salt 해시, 서버 접속 코드 `server.accessToken` 은 평문) |
 | 캐릭터 작업본 | `Characters\<id>\` · 동봉 원본은 `CharacterPacks\` |
 | 자비스 | 설정 파일 옆 `Jarvis\` (메모·타이머·루틴·별칭·확인 기억·파일 색인) |
-| 가이드 캐시 · 카톡 알림 캡처 | `LocalLow` 쪽 `guide_cache_*.md`, `Captures\` |
+| 도움말 캐시 · 카톡 알림 캡처 | `LocalLow` 쪽 `guide_cache_*.md`, `Captures\` |
 | 업데이트 작업 | `_update\` (stage·backup·apply.log) |
 
-앱의 **가이드 창은 저장소의 `docs/manual/{ko,en}/client/guide.md` raw 파일을 직접 읽습니다**(`Layout/GuideSource.cs`).
-원격 → 캐시 → 내장 요약(`GUI/GuideViewer.Sections.cs`) 순으로 폴백하므로, 그 문서를 고칠 때는 앱 파서(`Layout/GuideMarkdown.cs`) 제약을 지켜야 합니다. 규칙은 [`docs/manual/README.md`](../docs/manual/README.md)에 있습니다.
+앱의 **도움말 탭은 저장소의 `docs/manual/{ko,en}/client/guide.md` raw 파일을 직접 읽습니다**(`Layout/GuideSource.cs`).
+원격 → 캐시 → 내장 요약(`GUI/Guide/GuideViewer.Sections.cs`) 순으로 폴백하므로, 그 문서를 고칠 때는 앱 파서(`Layout/GuideMarkdown.cs`) 제약을 지켜야 합니다. 규칙은 [`docs/manual/README.md`](../docs/manual/README.md)에 있습니다.
 
 ## 알아 둘 것
 
 - **투명 창은 DWM 방식입니다.** D3D11 · 플립 모델 끄기가 빌드 가드로 강제됩니다.
 - **IL2CPP에는 `Process.UseShellExecute` 가 없습니다.** 새 실행 코드는 BCL `Process` 대신 Win32 인터롭을 씁니다.
 - **CanvasGroup 알파 0 프레임을 렌더하지 마세요.** 투명 창에서 흰 번쩍임이 납니다.
-- **클라이언트 측 DB가 없습니다.** 대화 로그·설정은 서버 SQLite에 있고 WebSocket RPC로 조회합니다.
-- **자비스 도구는 서버가 실행하는 것(웹 검색·페이지 읽기·기억 관리, 문서 읽기)을 빼고 클라이언트가 실행합니다**(`Jarvis/Tools/*.cs`, 등록 수는 `Tests/EditMode/Jarvis/JarvisToolSetTests.cs` 가 고정). 위험 판정·확인 패널은 `Jarvis/JarvisRiskPolicy.cs`·`JarvisHost/JarvisConfirmPanel.cs`, 되돌리기는 `Jarvis/JarvisUndoJournal.cs`.
-- **전역 단축키**: 기본은 Pause = 영역 캡처, Shift+Pause = 화면 캡처. 마이크 켜기·끄기, 말 멈추기, 입력창 열기도 기타 탭 **단축키** 카드에서 정합니다(`Capture/GlobalHotkey.cs`, 키 규칙 `Settings/HotkeyRules.cs`).
+- **캐릭터 앱 쪽 DB가 없습니다.** 대화 기록과 서버 설정은 서버 SQLite에 있고 WebSocket RPC로 조회합니다.
+- **자비스 도구는 서버가 실행하는 것(웹 검색·페이지 읽기·기억 관리, 문서 읽기)을 빼고 캐릭터 앱이 실행합니다**(`Jarvis/Tools/*.cs`, 등록 수는 `Tests/EditMode/Jarvis/JarvisToolSetTests.cs` 가 고정). 위험 판정·확인 패널은 `Jarvis/JarvisRiskPolicy.cs`·`JarvisHost/JarvisConfirmPanel.cs`, 되돌리기는 `Jarvis/JarvisUndoJournal.cs`.
+- **전역 단축키**: 기본은 Pause = 영역 캡처, Shift+Pause = 화면 캡처. 마이크 켜기·끄기, 말 멈추기, 입력창 열기도 설정 창 '일반' 탭 **단축키** 카드에서 정합니다(`Capture/GlobalHotkey.cs`, 키 규칙 `Settings/HotkeyRules.cs`).
 
 ## 외부 라이브러리 / 라이선스
 

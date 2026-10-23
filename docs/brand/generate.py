@@ -7,6 +7,7 @@ docs/brand/*.svg 를 원본으로 두고, Chrome 헤드리스로 PNG를 뽑아
     python docs/brand/generate.py about-en      # About 배너 영어판만(기존 PNG는 그대로)
     python docs/brand/generate.py about-server  # 서버 About 배너만(한국어·영어 — 관리 패널 정보 탭)
     python docs/brand/generate.py about-client  # 캐릭터 앱 정보 탭 배너만(한국어·영어 — 히어로·아이콘·서버 배너는 그대로)
+    python docs/brand/generate.py hero          # README 히어로만(hero.svg·hero.png — 아이콘·정보 탭 배너는 그대로)
 
 - 색: 클라이언트 UiTheme.Accent #7C5CFF, 서버 --accent #4F8CFF (각 프로젝트의 단일 출처 토큰과 일치)
 - 공통 마크 = 보라→파랑 그라데이션 말풍선 + 두 눈 ("말하는 마스코트", 클라+서버가 합쳐진 하나)
@@ -78,26 +79,21 @@ def svg_server(size: int) -> str:
 FONT = "'Segoe UI Variable Display','Segoe UI','Malgun Gothic',sans-serif"
 
 
-CHIP_CLIENT = (f'<g transform="scale(0.22)"><rect width="256" height="256" rx="58" fill="{PURPLE}"/>'
-               f'<path d="{BUBBLE}" fill="#FFFFFF"/>{EYES.format(c=PURPLE)}</g>'
-               f'<text x="72" y="38" font-family="{FONT}" font-size="24" fill="{TEXT}">Client <tspan fill="{MUTED}">· Unity 6 · Windows</tspan></text>')
-CHIP_SERVER = (f'<g transform="scale(0.22)"><rect width="256" height="256" rx="58" fill="#262A33"/>'
-               f'<path d="{BUBBLE}" fill="none" stroke="{BLUE}" stroke-width="14" stroke-linejoin="round"/>{EYES.format(c=BLUE)}</g>'
-               f'<text x="72" y="38" font-family="{FONT}" font-size="24" fill="{TEXT}">Server <tspan fill="{MUTED}">· FastAPI · llama.cpp</tspan></text>')
-
-
-TAGLINE_KO = "바탕화면 위의 Live2D / VRM 컴패니언 · 모든 AI 추론은 로컬 GPU에서"
-# 영어판 슬로건: 같은 틀(1280×400, font-size 26, x=402)에 들어가야 해서 한 줄로 짧게 유지한다.
-TAGLINE_EN = "Live2D / VRM desktop companion · all AI inference on your local GPU"
+# README 히어로(덩어리 3 — 캐릭터 앱 C4d가 넘김): 옛 슬로건 "모든 AI 추론은 로컬 GPU에서"와 칩 "Client · Unity 6 · Windows"·"Server · FastAPI · llama.cpp"는
+# 외부 서비스 모드에서 거짓이고 금지어(GPU·client)·기술 이름이라, 두 정보 탭 배너와 같은 틀로 쓴다 — 슬로건 앞부분은 두 배너와 같고 뒷부분이 두 프로그램,
+# 칩은 두 배너의 칩 그대로(svg_hero — 캐릭터 앱 · Windows, 서버 · 관리 패널). hero.svg·hero.png는 `generate.py hero`로 다시 뽑는다.
+TAGLINE_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 캐릭터 앱과 서버"
+# 영어판 슬로건: 같은 틀(1280×400, font-size 26, x=402)에 들어가야 해서 한 줄로 짧게 유지한다(지금 README는 한국어 히어로 하나라 쓰는 곳이 없다).
+TAGLINE_EN = "Live2D / VRM desktop companion · a character app and its server"
 # 서버 About 배너(관리 패널 정보 탭 — 기본 화면, 스펙 2026-10-13 control-panel-ui §4-8)의 슬로건과 칩: 개발 용어(GPU·FastAPI·llama.cpp)를 쓰지
 # 않고, 대화는 외부 서비스로도 할 수 있으니 "모든 AI 추론은 로컬"이나 "대화와 목소리를 이 컴퓨터에서"라 하지 않는다 — 외부 서비스 모드에서도
-# 참인 말("이 컴퓨터에서 돌아가는 서버", 5d 마무리). 무엇을 어디서 처리하는지는 정보 탭 소개 줄이 말한다. README 히어로·클라 배너는 그대로.
+# 참인 말("이 컴퓨터에서 돌아가는 서버", 5d 마무리). 무엇을 어디서 처리하는지는 정보 탭 소개 줄이 말한다.
 TAGLINE_SERVER_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 이 컴퓨터에서 돌아가는 서버"
 TAGLINE_SERVER_EN = "Live2D / VRM desktop companion · a server on your own computer"
 CHIP_SERVER_KO = ("서버", "관리 패널")
 CHIP_SERVER_EN = ("Server", "control panel")
 # 캐릭터 앱 정보 탭 배너(스펙 2026-10-16 character-app-ui §3-8·§14-16, 캐릭터 앱 C4d): 옛 슬로건 "모든 AI 추론은 로컬 GPU에서"는 외부 서비스 모드에서 거짓이고
-# 칩 "Client · Unity 6 · Windows"와 함께 금지어(GPU·client)라, 서버 배너처럼 그 앱이 무엇인지만 말한다. README 히어로(TAGLINE_KO·CHIP_CLIENT)는 덩어리 3에서.
+# 칩 "Client · Unity 6 · Windows"와 함께 금지어(GPU·client)라, 서버 배너처럼 그 앱이 무엇인지만 말한다. README 히어로도 같은 칩을 쓴다(덩어리 3).
 TAGLINE_CLIENT_KO = "바탕화면 위의 Live2D / VRM 캐릭터 · 서버와 이어지는 캐릭터 앱"
 TAGLINE_CLIENT_EN = "Live2D / VRM desktop companion · the character app for your server"
 CHIP_CLIENT_KO = ("캐릭터 앱", "Windows")
@@ -121,8 +117,8 @@ def svg_banner(bg: str, chips: str, tagline: str = TAGLINE_KO) -> str:
 
 
 def svg_hero() -> str:
-    """GitHub README 히어로: 어두운 배경 + Client/Server 칩 둘."""
-    return svg_banner(BG, CHIP_CLIENT + f'<g transform="translate(400 0)">{CHIP_SERVER}</g>')
+    """GitHub README 히어로: 어두운 배경 + 캐릭터 앱·서버 칩 둘(두 정보 탭 배너의 칩과 같다 — 기술 이름 없이)."""
+    return svg_banner(BG, chip_client_about(*CHIP_CLIENT_KO) + f'<g transform="translate(400 0)">{chip_server_about(*CHIP_SERVER_KO)}</g>')
 
 
 def chip_client_about(name: str, sub: str) -> str:
@@ -232,11 +228,17 @@ def render_about_client(chrome: str) -> None:
     render(svg_about_client(TAGLINE_CLIENT_EN, CHIP_CLIENT_EN), 1280, 400, CLIENT_LOC_DIR / "openmascotai_about_en.png", chrome)
 
 
+def render_hero(chrome: str) -> None:
+    """README 히어로만(docs/brand/hero.svg·hero.png). 아이콘·정보 탭 배너는 건드리지 않는다."""
+    (BRAND / "hero.svg").write_text(svg_hero(), encoding="utf-8")
+    render(svg_hero(), 1280, 400, BRAND / "hero.png", chrome)
+
+
 def main() -> None:
     if len(sys.argv) > 1:
-        modes = {"about-en": render_about_en, "about-server": render_about_server, "about-client": render_about_client}
+        modes = {"about-en": render_about_en, "about-server": render_about_server, "about-client": render_about_client, "hero": render_hero}
         if sys.argv[1] not in modes:
-            sys.exit("사용법: generate.py [about-en | about-server | about-client]")
+            sys.exit("사용법: generate.py [about-en | about-server | about-client | hero]")
         modes[sys.argv[1]](find_chrome())
         print("OK")
         return

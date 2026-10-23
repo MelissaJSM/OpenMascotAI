@@ -51,11 +51,11 @@
 
 ## 어떻게 돌아가나요
 
-캐릭터(클라이언트)와 서버, 두 프로그램으로 되어 있습니다. 같은 컴퓨터에 두어도 되고, 그래픽카드가 좋은 다른 컴퓨터에 서버를 두어도 됩니다.
+캐릭터 앱과 서버, 두 프로그램으로 되어 있습니다. 같은 컴퓨터에 두어도 되고, 그래픽카드가 좋은 다른 컴퓨터에 서버를 두어도 됩니다.
 
 ```mermaid
 flowchart LR
-  subgraph Client["클라이언트 (Unity)"]
+  subgraph Client["캐릭터 앱 (Unity)"]
     C1[Live2D / VRM 캐릭터]
     C2[마이크 · 화면 캡처 · 알림 감지]
     C3[자비스 도구 실행<br/>앱 · 창 · 파일 · 타이머 …]
@@ -80,18 +80,18 @@ flowchart LR
 
 | 부분 | 하는 일 | 기술 |
 |---|---|---|
-| [클라이언트](OpenMascotAI_Client/) | 캐릭터 표현, 입력·소리·화면, 자비스 도구 실행 | Unity 6 (IL2CPP, Win64) · Live2D Cubism · UniVRM |
+| [캐릭터 앱](OpenMascotAI_Client/) | 캐릭터 표현, 입력·소리·화면, 자비스 도구 실행 | Unity 6 (IL2CPP, Win64) · Live2D Cubism · UniVRM |
 | [서버](OpenMascotAI_Server/) | 대화·음성·감정·검색 추론, 대화 기록과 기억, 관리 패널 | Python · FastAPI · llama.cpp (Vulkan / CUDA) · ONNX Runtime |
 
 ## 시작하기
 
-캐릭터(클라이언트)와 서버를 **둘 다** 설치해야 합니다. 서버를 먼저 준비하는 순서입니다.
+캐릭터 앱과 서버를 **둘 다** 설치해야 합니다. 서버를 먼저 준비하는 순서입니다.
 
-1. [Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 서버와 클라이언트를 내려받습니다
+1. [Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 서버와 캐릭터 앱을 내려받습니다
 2. 서버 폴더에서 `python -m pip install -r requirements.txt` 로 꾸러미를 설치하고 `python openmascotai.py` 로 관리 패널을 엽니다
 3. 관리 패널 **다운로드** 탭의 '필수 파일'에서 [전부 받기]로 받습니다. 목소리를 쓰려면 받은 뒤 `python -m pip install -r Lib/GptSoVits/requirements_onnx.txt` 를 한 번 더 실행합니다
 4. **대화 모델** 탭에서 대화 모델을 고르고(또는 외부 서비스) [설정 적용]을 누른 뒤, **홈**에서 [시작]을 누릅니다
-5. 클라이언트를 실행하면 바탕화면에 캐릭터가 나타납니다
+5. 캐릭터 앱(`OpenMascotAI.exe`)을 실행하면 바탕화면에 캐릭터가 나타납니다. 서버에 붙지 못하면 시작 화면이 원인과 할 일을 알려 줍니다
 
 자세한 절차와 첫 대화까지는 **[사용설명서 › 시작하기](https://melissa-industry.gitbook.io/openmascotai/getting-started/install-server)** 를 보세요. 처음에는 목소리와 음성인식이 꺼져 있으니 [첫 실행](https://melissa-industry.gitbook.io/openmascotai/getting-started/first-run) 안내대로 켜면 됩니다.
 
@@ -106,7 +106,7 @@ flowchart LR
 
 | 알고 싶은 것 | 볼 곳 |
 |---|---|
-| 캐릭터 쪽 기능 전부 | [클라이언트 사용설명서](https://melissa-industry.gitbook.io/openmascotai/client/guide) |
+| 캐릭터 앱 기능 전부 | [캐릭터 앱 사용설명서](https://melissa-industry.gitbook.io/openmascotai/client/guide) |
 | 자비스에게 시킬 수 있는 일 | [자비스 명령 사전](https://melissa-industry.gitbook.io/openmascotai/client/jarvis) |
 | 관리 패널의 각 탭 | [관리 패널 — 홈](https://melissa-industry.gitbook.io/openmascotai/server/monitoring)부터 |
 | 메모리가 모자란다 | [VRAM 맞추기](https://melissa-industry.gitbook.io/openmascotai/tuning/vram) · [저사양 구성](https://melissa-industry.gitbook.io/openmascotai/tuning/low-spec) |
@@ -117,7 +117,7 @@ flowchart LR
 
 | 구성 | 경로 | 내용 |
 |---|---|---|
-| 클라이언트 | [`OpenMascotAI_Client/`](OpenMascotAI_Client/) | Unity 프로젝트, 네이티브 플러그인 |
+| 캐릭터 앱 | [`OpenMascotAI_Client/`](OpenMascotAI_Client/) | Unity 프로젝트, 네이티브 플러그인 |
 | 서버 | [`OpenMascotAI_Server/`](OpenMascotAI_Server/) | 관리 패널 · 메인 서버 · 추론 어댑터 · 테스트 |
 | 사용설명서 원본 | [`docs/manual/`](docs/manual/) | 마크다운 (깃북 Git Sync, 한국어·영어) |
 | 릴리스 점검표 | [`docs/release-checklist.md`](docs/release-checklist.md) | 실제 서버·빌드에서만 확인할 수 있는 항목 |
@@ -130,15 +130,15 @@ flowchart LR
 |---|---|---|
 | 기본 캐릭터 팩(Lucia·기본 VRM 모션) | `OpenMascotAI_Client/CharacterPacks/` | 빌드할 때 이 폴더의 `Lucia`·`DefaultVrma` 만 exe 옆에 복사됩니다 |
 | 화면 글꼴 | `OpenMascotAI_Client/Assets/Fonts/` | 빌드에 들어갑니다. 글꼴 파일과 그 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 1절 |
-| Live2D Cubism Core | `OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/` | 빌드에 들어갑니다. 저장소에 넣어 배포할 수 없어 편집기의 설치 창이 Live2D에서 받아 채웁니다([클라이언트 개발 문서](OpenMascotAI_Client/README.md)) |
-| 음성 구간 감지 모델 | `OpenMascotAI_Client/Assets/StreamingAssets/` | 빌드에 없으면 클라이언트가 실행할 때 받습니다 |
+| Live2D Cubism Core | `OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/` | 빌드에 들어갑니다. 저장소에 넣어 배포할 수 없어 편집기의 설치 창이 Live2D에서 받아 채웁니다([캐릭터 앱 개발 문서](OpenMascotAI_Client/README.md)) |
+| 말 시작·끝 감지 파일(음성 구간 감지 모델) | `OpenMascotAI_Client/Assets/StreamingAssets/` | 빌드에 없으면 캐릭터 앱이 실행할 때 받습니다 |
 | 서버 엔진·모델 | `OpenMascotAI_Server/Lib/` · `Models/` | 관리 패널 **다운로드** 탭이 받습니다 |
 
 ## 개발
 
 빌드·테스트·프로젝트 구조는 각 하위 README에 있습니다.
 
-- [클라이언트 개발 문서](OpenMascotAI_Client/README.md) — Unity 버전, 빌드 명령, 어셈블리 경계, 런타임 데이터 위치
+- [캐릭터 앱 개발 문서](OpenMascotAI_Client/README.md) — Unity 버전, 빌드 명령, 어셈블리 경계, 런타임 데이터 위치
 - [서버 개발 문서](OpenMascotAI_Server/README.md) — 개발 환경, 테스트, 프로세스와 포트, 프로젝트 구조
 - 설명서 원본을 고치는 방법과 검사 도구: [`docs/manual/README.md`](docs/manual/README.md)
 
@@ -158,10 +158,10 @@ flowchart LR
 - **스펙 참조** — 주석의 `스펙 2026-09-02 §2-1` 같은 표기는 설계 문서를 가리킵니다. 루트·서버·클라이언트의 `docs/superpowers/specs/` 아래 `YYYY-MM-DD-<주제>-design.md` 를 찾으면 그 결정의 배경을 읽을 수 있습니다. 구현 계획은 같은 위치의 `plans/` 에 있습니다.
 - 주석만 고치는 작업이 코드를 바꾸지 않았는지는 `python scripts/comments/verify_comment_only.py` 로 확인합니다.
 
-클라이언트와 서버는 **같은 버전 문자열**을 씁니다(`bundleVersion` = `Core/__version__.py`).
+캐릭터 앱과 서버는 **같은 버전 문자열**을 씁니다(`bundleVersion` = `Core/__version__.py`).
 릴리스 패키징 스크립트가 빌드할 때 일치 여부를 검사하고, 앱의 자동 업데이트도 같은 릴리스 태그를 봅니다.
 
-문제를 발견했거나 제안이 있으면 [Issues](https://github.com/MelissaJSM/OpenMascotAI/issues)에 남겨 주세요. 관리 패널의 [진단 정보 복사]로 복사한 글(홈 '문제가 생겼습니다' 카드, 없으면 '고급 설정 보기'를 켠 **기록·진단** 탭)과 클라이언트 버전을 함께 적어 주시면 빨리 볼 수 있습니다.
+문제를 발견했거나 제안이 있으면 [Issues](https://github.com/MelissaJSM/OpenMascotAI/issues)에 남겨 주세요. 관리 패널의 [진단 정보 복사]로 복사한 글(홈 '문제가 생겼습니다' 카드, 없으면 '고급 설정 보기'를 켠 **기록·진단** 탭)과 캐릭터 앱 버전(설정 창 '업데이트' 탭)을 함께 적어 주시면 빨리 볼 수 있습니다.
 
 ## 라이선스
 
