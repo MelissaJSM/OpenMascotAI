@@ -28,7 +28,16 @@
     {"ko": "화면 품질: 최저·낮음·보통·높음·매우 높음·최고·직접 설정", "en": "display quality: Lowest·Low·Medium·High·Very high·Highest·Custom", "replaces_ko": ["프리셋 VeryLow…Ultra·Custom"], "replaces_en": ["preset VeryLow…Ultra"]},
     {"ko": "리얼톡", "en": "RealTalk", "replaces_ko": ["관찰", "화면 관찰"], "replaces_en": ["observe"], "note": "처음 나오는 곳에 '화면을 보고 먼저 말 걸기' 설명을 붙인다"},
     {"ko": "자비스 모드", "en": "Jarvis mode", "replaces_ko": [], "replaces_en": [], "note": "처음 나오는 곳에 '컴퓨터 일 시키기' 설명을 붙인다"},
-    {"ko": "말 시작·끝 감지", "en": "voice detection", "replaces_ko": ["VAD"], "replaces_en": ["VAD"]}
+    {"ko": "말 시작·끝 감지", "en": "voice detection", "replaces_ko": ["VAD"], "replaces_en": ["VAD"]},
+    {"ko": "말 시작·끝 감지 파일", "en": "voice detection file", "replaces_ko": ["VAD 모델"], "replaces_en": ["VAD model"], "note": "캐릭터 앱 소리·마이크 탭 카드·시작 화면 받기 줄('말 감지 파일 받는 중')"},
+    {"ko": "고급 설정 보기", "en": "Show advanced", "replaces_ko": [], "replaces_en": [], "note": "캐릭터 앱 설정 창 메뉴 맨 아래 스위치(관리 패널과 같은 이름)"},
+    {"ko": "바로 저장", "en": "Saves instantly", "replaces_ko": ["즉시 적용"], "replaces_en": ["Applies instantly"], "note": "[확인] 없이 그 자리에서 저장되는 예외의 표시"},
+    {"ko": "소리·마이크", "en": "Sound & mic", "replaces_ko": ["음성 탭", "사운드 탭"], "replaces_en": ["Voice tab", "Sound tab"]},
+    {"ko": "서버 연결", "en": "Server connection", "replaces_ko": ["서버 탭"], "replaces_en": ["Server tab"]},
+    {"ko": "일반", "en": "General", "replaces_ko": ["기타 탭"], "replaces_en": ["Etc tab"]},
+    {"ko": "목소리 끄기", "en": "Mute voice", "replaces_ko": ["조용한 모드"], "replaces_en": ["Quiet mode"]},
+    {"ko": "먼저 말 걸기 쉬기", "en": "Pause talking first", "replaces_ko": ["30분 조용히", "1시간 조용히"], "replaces_en": ["Quiet for 30 min", "Quiet for 1 hour"], "note": "트레이 '먼저 말 걸기 30분 쉬기'·'먼저 말 걸기 1시간 쉬기'"},
+    {"ko": "캐릭터 보이기", "en": "Show character", "replaces_ko": ["마스코트 표시"], "replaces_en": ["Show mascot"]}
   ],
   "banned": [
     {"id": "acronym", "langs": ["ko", "en"], "pattern": "(?<![A-Za-z0-9])(?:LLM|TTS|ASR|RAG|VAD|VRAM|GPU|MTP|SWA|KV|QAT|MSAA|FXAA|SMAA|TAA|PK|PID)s?(?![A-Za-z0-9])", "note": "용어 사전의 쉬운 말로 바꾸거나 고급 화면으로 옮긴다"},

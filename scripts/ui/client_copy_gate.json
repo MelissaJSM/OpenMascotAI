@@ -25,7 +25,6 @@
  "baseline": [
   "banned|en|acronym||VAD 모델 내려받는 중",
   "banned|ko|acronym||VAD 모델 내려받는 중",
-  "banned|ko|g-emotion-ko||감정분석",
   "old-name|ko|old-guide||가이드"
  ]
 }

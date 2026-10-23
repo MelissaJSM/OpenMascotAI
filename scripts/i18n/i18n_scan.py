@@ -877,8 +877,10 @@ SERVER_UI_DIR = "OpenMascotAI_Server/Core/"
 def server_checks_violations(rel_path: str) -> bool:
     """저장소 기준 상대 경로(/)의 서버 파이썬 파일이 감싸기 위반 검사 대상인지."""
     return rel_path.startswith(SERVER_UI_DIR) and rel_path.endswith(".py")
-# 서버 파일 → 키가 들어갈 표(기본 web). GPU 용도 이름은 클라 GPU 카드와 웹 모니터링 양쪽에 보인다.
-SERVER_TABLES = {"OpenMascotAI_Server/Core/hardware/gpu_roles.py": ("client", "web")}
+# 서버 파일 → 키가 들어갈 표(기본 web). 비어 있다 — GPU 용도 이름(gpu_roles.py의 '감정분석')은 예전에 클라 GPU 카드도 표에서 번역했지만, 지금 캐릭터 앱은 서버 값을
+# 쉬운 이름으로 바꿔 보이므로(Layout/GpuCardFormat.RoleName — '감정분석'은 비교용 원문일 뿐) 그 키는 관리 패널 표에만 넣는다(캐릭터 앱 C9 — C4cd 검토 후속 M4:
+# 클라 표에 남은 죽은 키 '감정분석'이 정적 게이트 기준치 banned|ko|g-emotion-ko를 지우지 못하게 했다). 다시 두 표에 넣을 서버 파일이 생기면 여기에 적는다.
+SERVER_TABLES: dict[str, tuple[str, ...]] = {}
 
 
 def _walk(root: str, ext: str, exclude_dirs=frozenset()):

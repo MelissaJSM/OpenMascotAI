@@ -295,6 +295,13 @@ def test_server_checks_violations_scope():
     assert not hasattr(s, "SERVER_UI_EXTRA_FILES")
 
 
+def test_gpu_role_names_go_to_the_web_table_only():
+    # 캐릭터 앱은 서버의 GPU 용도 값('감정분석')을 Layout/GpuCardFormat.RoleName으로 쉬운 이름으로 바꿔 보인다 — 그 서버 키는 관리 패널 표에만
+    # (캐릭터 앱 C9 — C4cd 검토 후속 M4: 클라 표에 죽은 키로 남아 정적 게이트 기준치를 지우지 못하게 했다)
+    assert s.SERVER_TABLES.get("OpenMascotAI_Server/Core/hardware/gpu_roles.py", ("web",)) == ("web",)
+    assert all("client" not in tables for tables in s.SERVER_TABLES.values()), "서버 파일의 키를 캐릭터 앱 표에 넣지 않는다"
+
+
 # ── 평가 ────────────────────────────────────────────────────────────────────
 def _rs(files, violations=None, code_paths=()):
     return s.RepoScan(files=files, violations=violations or {}, errors=[], code_paths=set(code_paths))
