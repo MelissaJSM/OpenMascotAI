@@ -9,15 +9,15 @@ docs/manual/
   ko/              한국어 — 깃북 한국어 스페이스가 이 폴더를 동기화
     README.md        홈
     SUMMARY.md       목차 (새 페이지는 여기에도 넣어야 발행된다)
-    getting-started/ 서버 설치 · 클라이언트 설치 · 첫 실행
-    client/          guide.md(앱 가이드 창의 정본) · jarvis.md(명령 사전)
+    getting-started/ 서버 설치 · 캐릭터 앱 설치 · 첫 실행
+    client/          guide.md(캐릭터 앱 도움말 탭의 원본) · jarvis.md(명령 사전)
     server/          관리 패널 탭별 11페이지(홈은 monitoring.md — 예전 파일 이름 그대로)
     tuning/          VRAM · 저사양 · 리얼톡
     privacy.md       무엇이 밖으로 나가고 어디에 저장되나
     faq.md · troubleshooting.md
-    images/          client/ 는 손으로, server/ 는 스크립트로 촬영
+    images/          client/ 는 확인용 빌드의 검사 인자로(트레이 메뉴·대화 장면은 손으로), server/ 는 스크립트로 촬영
   en/              영어   — 동일 구조
-  SHOTLIST.md      스크린샷 촬영 목록 (작업용 — 클라이언트 직접 촬영 + 관리 패널 자동 촬영 상태)
+  SHOTLIST.md      스크린샷 촬영 목록 (작업용 — 캐릭터 앱 무인 촬영 + 관리 패널 자동 촬영 상태)
   README.md        이 문서
 ```
 
@@ -53,13 +53,14 @@ python -m pytest scripts/docs
 검사기가 빠진 것을 잡습니다.
 
 뒤의 두 가지는 취향이 아니라 제약입니다. `ko/client/guide.md` 는 깃북뿐 아니라
-**앱의 가이드 창이 그대로 받아 그리는 문서**라서 그렇습니다
+**캐릭터 앱의 도움말 탭이 그대로 받아 그리는 문서**라서 그렇습니다
 (`OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/Layout/GuideSource.cs`).
 같은 이유로 `client/guide.md` 에는 **코드 펜스(```)를 쓰지 않습니다** — 앱 파서가 펜스 줄을 글자 그대로 찍습니다.
+앱 글꼴 둘(Galmuri11과 대체 글꼴 GalmuriMono9) 어디에도 없는 글자는 빈 네모로 나오니 쓰지 않습니다. 접힘 표시 '▸'는 대체 글꼴에 있어 화면 그대로 씁니다(캐릭터 앱의 '▸ 자세히').
 인용문(`>`)·목록·표·헤딩·굵게·인라인 코드는 됩니다.
 
 **사실은 코드에서 확인하고 씁니다.** 기본값·선택지·단축키는 추측하지 말고 소스를 보세요.
-서버는 `Core/db/sql_schema.py`(기본값)·`Ui/web/js/tabs/*.js`(컨트롤), 클라이언트는 `Settings/AppSettings.cs`(기본값)·`Editor/*Baker.cs`(설정 탭)·`Layout/TrayMenuModel.cs`(트레이)입니다.
+서버는 `Core/db/sql_schema.py`(기본값)·`Ui/web/js/tabs/*.js`(컨트롤), 캐릭터 앱은 `Settings/AppSettings.cs`(기본값)·`Settings/SettingsLayoutSpec.cs`(설정 창 글자 표)·`Layout/TrayMenuModel.cs`(트레이)이고, 영어 화면 글은 `Assets/Resources/Localization/en.json` 에 있습니다.
 
 ## 스크린샷
 
@@ -88,7 +89,7 @@ SHOTLIST '3차 목록' 장면은 `--shots 이름…` 으로 찍습니다(그 카
 
 촬영하는 관리 패널에서는 [시작]을 누르지 않습니다 — 포트 정리가 이 PC에서 도는 실제 서버를 이전 실행의 잔여물로 보고 끌 수 있습니다. 찍은 그림은 스크래치(`--out`)에 두고 한 장씩 본 뒤 `docs/manual/ko/images/server/` · `docs/manual/en/images/server/` 로 옮깁니다(가림은 알려진 칸과 글 모양만 잡는다).
 
-**클라이언트는 자동화가 불가능합니다.** Unity IL2CPP 투명 오버레이라 접근성 트리가 없습니다.
+**캐릭터 앱은 확인용 빌드를 `scripts/docs/shoot_client.py` 로 무인 촬영합니다.** 투명 오버레이라 화면을 밖에서 조작할 수 없어, 앱이 검사 인자로 스스로 창을 열고 그 창의 사각형을 로그(`shown rect=`)에 남기면 도구가 그 사각형만 잘라 저장합니다(`-settingstab`·`-mappingwindow`·`-confirmpreview`·`-contextmenu`·`-logsample`(예시 대화)·`-lockpreview`·`-jarvisconfirmpreview`, 언어 `-uilang`, 보기 `-uiview` — 모두 그 실행에서만, 아무것도 누르지 않는다). 창 밖의 바탕화면은 찍지 않습니다. 도구는 제품 이름이 확인용(`OpenMascotAI … Check`)인 빌드만 띄우고, 사용자의 캐릭터 앱이 켜져 있으면 찍지 않습니다. 트레이 메뉴(Windows 메뉴)와 바탕화면 위에 뜬 대화 장면은 손으로 찍습니다([`SHOTLIST.md`](SHOTLIST.md) '캐릭터 앱 — 직접 찍는 그림').
 무엇을 어떤 상태로 찍을지는 [`SHOTLIST.md`](SHOTLIST.md)에 있습니다.
 
 ## 두 언어를 함께 고친다
