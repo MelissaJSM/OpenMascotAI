@@ -170,3 +170,13 @@ def test_dump_texts_reads_the_text_dump(tmp_path):
     p.write_text(json.dumps([{"lang": "ko", "where": "log", "text": "대화 기록"}, {"text": "x"}], ensure_ascii=False), encoding="utf-8")
     assert c.dump_texts(p) == ["대화 기록", "x"]
     assert c.dump_texts(tmp_path / "없음.json") == []
+
+
+def test_backdrop_is_dark_but_not_black_and_never_topmost():
+    # 찍는 동안 주 모니터를 덮는 단색 배경(둥근 창 모서리에 바탕화면이 비치지 않게) — 투명 창 검사가 '거의 검정'으로 세면 그 검사가 무너진다
+    rgb = [int(c.BACKDROP[i:i + 2], 16) for i in (1, 3, 5)]
+    assert c.BLACK_MAX <= max(rgb) <= 40
+    code = c.backdrop_code(c.BACKDROP)
+    compile(code, "<backdrop>", "exec")
+    assert "overrideredirect(True)" in code and repr(c.BACKDROP) in code
+    assert "topmost" not in code      # 앱 창(늘 위)보다 아래에 깔린다

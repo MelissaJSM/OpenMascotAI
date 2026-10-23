@@ -19,11 +19,14 @@
 # 개인정보: 실행마다 -uitextdump로 받은 창의 글에서 계정 이름(밑줄을 '-'로 바꾼 꼴 포함 — 스크래치 폴더 이름의 꼴)·컴퓨터 이름·사용자 폴더 경로·IPv4 주소
 # (127.0.0.1 빼고)가 보이면 그 실행의 그림을 지우고 실패한다(find_leaks). 투명 창 검사: 띄우기 전과 첫 [DebugArgs] shown 뒤 주 모니터의 거의 검은 비율을
 # 견준다(+0.25 이상이면 투명 창이 깨진 것 — 그 실행의 그림을 지운다. 화면 그림은 저장하지 않는다).
+# 바탕화면 가리기: 실행마다 앱보다 먼저 주 모니터 전체를 덮는 어두운 단색 창(BACKDROP — 맨 위가 아니다. 앱 창은 늘 위에 떠서 그 위에 그려진다)을 띄운다 —
+# 둥근 창 모서리 바깥과 반투명 부분에 바탕화면이 비치지 않게(덩어리 3 M3C 실빌드 시험에서 찾음). 그 색은 '거의 검정'이 아니어서 투명 창 검사가 그대로 선다.
 # 사용: python scripts/docs/shoot_client.py <빌드 폴더> <출력 폴더> [--lang ko|en|both] [--runs 이름,…] [--trial]
 #   --trial  코드 확인용 — 검사 인자 셋(-logsample·-lockpreview·-jarvisconfirmpreview)의 묶음만
 #   그림은 <출력 폴더>/<언어>/<그림 이름>.png — 설명서 폴더에 바로 쓰지 않는다(한 장씩 본 뒤 옮긴다)
 # EN: Unattended screenshots of the character app for the manual. Launches a check build (product name 'OpenMascotAI … Check') with
-#     debug flags, crops each logged window rect only, never presses anything. Refuses a non-check build, a running user app, or busy
+#     debug flags over a dark backdrop window (so rounded corners never show the desktop), crops each logged window rect only, never
+#     presses anything. Refuses a non-check build, a running user app, or busy
 #     scratch ports; writes the check settings.json next to the exe; shows only example conversations (-logsample); deletes a run's
 #     shots if its text dump shows the account/computer name, a user folder path or an IPv4 address, or if the transparent window broke.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -54,6 +57,8 @@ BACKGROUND_EVENT_USER = "System:BackgroundEvent"           # 캐릭터가 먼저
 SHOWN = re.compile(r"\[(DebugArgs|IntroDump|Handoff)\] (\S+)(?: (\S+))? shown rect=(-?\d+),(-?\d+),(-?\d+),(-?\d+)")
 BLACK_MAX = 12      # 채널 최댓값이 이보다 작으면 '거의 검정'
 BLACK_RISE = 0.25   # 띄우기 전보다 거의 검은 비율이 이만큼 이상 오르면 투명 창이 깨진 것으로 본다
+BACKDROP = "#101014"   # 찍는 동안 주 모니터를 덮는 단색 — 둥근 창 모서리에 바탕화면 대신 보인다(채널 최댓값 20 ≥ BLACK_MAX — 투명 창 검사가 검정으로 세지 않는다)
+BACKDROP_SETTLE = 1.5  # 배경 창이 그려질 때까지 기다리는 시간(초)
 COMMON_ARGS = ["-panelports", "%d-%d" % PANEL_PORTS, "-guidebuiltin"]
 
 # 촬영 묶음 — 앱 실행 하나에 찍는 그림. view: -uiview, args: 검사 인자("<sample>"은 예시 대화 파일 경로로 바뀐다), shots: shown 표지 → 그림 이름.
@@ -240,6 +245,16 @@ def dump_texts(dump: Path) -> list[str]:
     return [str(e.get("text", "")) for e in data if isinstance(e, dict)]
 
 
+def backdrop_code(color: str) -> str:
+    """배경 창 프로세스가 도는 파이썬 코드 — 주 모니터를 덮는 테두리 없는 단색 창. 맨 위(topmost)로 두지 않는다 — 앱 창은 늘 위에 떠서(TransparentApp) 그 위에 그려진다."""
+    return ("import tkinter as t\n"
+            "r = t.Tk()\n"
+            "r.overrideredirect(True)\n"
+            "r.geometry('%dx%d+0+0' % (r.winfo_screenwidth(), r.winfo_screenheight()))\n"
+            "r.configure(bg=" + repr(color) + ")\n"
+            "r.mainloop()\n")
+
+
 # ── 여기부터는 실제로 띄우고 찍는다(테스트하지 않는다 — 무거운 일) ──────────────────────────
 def running_exe_paths() -> list[str]:
     """켜져 있는 OpenMascotAI.exe의 경로들(PowerShell Get-Process). 못 읽으면 빈 목록."""
@@ -281,12 +296,16 @@ def shoot_run(build: Path, out: Path, lang: str, run: dict, seconds: float, acco
         sample = folder / ("log_sample_" + lang + ".json")
         sample.write_text(json.dumps(log_sample(lang, datetime.now()), ensure_ascii=False, indent=1), encoding="utf-8")
     (Path(build) / "settings.json").write_text(json.dumps(settings_json(lang), ensure_ascii=False, indent=1), encoding="utf-8")
-    before = black_ratio(ImageGrab)
+    # 바탕화면 가리기 — 앱보다 먼저 띄운다(앱 창은 늘 위에 뜬다). 투명 창 검사의 '띄우기 전'도 이 배경 위에서 잰다
+    backdrop = subprocess.Popen([sys.executable, "-c", backdrop_code(BACKDROP)])
+    proc = None
     main_screen = None
     saved, seen = [], set()
-    proc = subprocess.Popen([str(Path(build) / EXE_NAME), "-logFile", str(log)] + app_args(run, lang, dump, sample), cwd=str(build))
-    start, pos = time.time(), 0
     try:
+        time.sleep(BACKDROP_SETTLE)
+        before = black_ratio(ImageGrab)
+        proc = subprocess.Popen([str(Path(build) / EXE_NAME), "-logFile", str(log)] + app_args(run, lang, dump, sample), cwd=str(build))
+        start, pos = time.time(), 0
         while time.time() - start < seconds and proc.poll() is None:
             time.sleep(0.25)
             if not log.exists():
@@ -309,12 +328,13 @@ def shoot_run(build: Path, out: Path, lang: str, run: dict, seconds: float, acco
                 time.sleep(1.0)   # 마지막 글 쏟기가 파일에 쓰일 시간
                 break
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+        for p in (proc, backdrop):   # 이 실행이 띄운 둘만 끈다
+            if p is not None and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(10)
+                except subprocess.TimeoutExpired:
+                    p.kill()
     ok = seen >= set(run["shots"])
     notes = []
     if not ok:
