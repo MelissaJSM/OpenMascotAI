@@ -6,7 +6,8 @@
 // 펼쳐 둔 카드를 모두 접는다(C5·C6 검토 후속 I2 — 펼친 채 닫으면 다시 열어도 하단 줄이 숨은 채였다)(캐릭터 앱 C5, 스펙 2026-10-16
 // character-app-ui §9-1 — 서버 연결 탭도 [확인]으로 저장한다). ✕·Esc로 닫으려 할 때 미저장 변경이 있으면 "저장하지 않고 닫을까요?" 카드([저장하고 닫기]/
 // [버리기]/[계속 편집])를 띄운다. [확인]이 화면 언어를 바꾸면 그 카드 껍데기를 복제한 '언어 바꾸기' 카드([취소]/[저장하고 다시 시작] — [버리기]는 숨김,
-// 글은 Settings/ConfirmText)로 먼저 묻는다(§9-2 — 처음 물을 때 만든다).
+// 글은 Settings/ConfirmText)로 먼저 묻는다(§9-2 — 처음 물을 때 만든다). 두 카드는 불투명 판으로 보이게 딤을 더 어둡게 하고 판 위 그림자를 끈다(Bind 때 한 번 —
+// GUI/Widgets/ModalCardLook, 캐릭터 앱 C9: 반투명처럼 보여 뒤 글이 비쳤다). 인라인 확인 카드는 이 창 안의 것만 센다(C5·C6 검토 후속 M1).
 // 씬 요소(BottomBar/SaveStatus, UnsavedCloseAlert)는 Editor/SettingsSaveUiBaker가 굽고, UiRuntimeBootstrap.Windows가 SettingPanel에 붙여 Bind한다.
 // EN: Footer + close-confirm presenter for the settings window: re-measures unsaved changes after user input (and every second),
 //     highlights OK / shows "unsaved changes" (SettingsFooterModel), hides OK/Cancel on tabs with nothing to save and while an inline
@@ -84,6 +85,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_alert != null)
             {
                 _alert.SetActive(false);
+                ModalCardLook.Apply(_alert);   // 불투명 판으로 — 언어 바꾸기 카드는 이 카드를 복제해 물려받는다(캐릭터 앱 C9)
                 WireAlertButton(KeepName, HideAlert);
                 WireAlertButton(DiscardName, () => { HideAlert(); _ctrl?.DiscardAndClose(); });
                 WireAlertButton(SaveName, () => { HideAlert(); _ctrl?.SaveAndClose(); });
@@ -109,7 +111,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         public bool AllowClose(bool fromEscape)
         {
-            switch (SettingsFooterModel.CloseStep(AlertVisible, InlineConfirmCard.AnyOpen(), fromEscape))
+            switch (SettingsFooterModel.CloseStep(AlertVisible, InlineConfirmCard.AnyOpen(transform), fromEscape))
             {
                 case SettingsCloseStep.HideAlert: HideAlert(); return false;
                 case SettingsCloseStep.KeepAlert: return false;
@@ -134,13 +136,15 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>
-        /// 적어 둔 인라인 확인 카드(InlineConfirmCard.Tracked)를 접는다 — onlyShown이면 지금 화면에 펼쳐진 것만(Esc), 아니면 펼쳐 둔 것 모두(창을 열 때 — 다른 탭에 펼쳐 둔
-        /// 카드도). 단계 표지가 있는 카드는 상황으로 접는다(SettingLevelTag.SetContext — 그냥 SetActive(false)면 보기를 '고급'으로 바꿀 때 기억해 둔 상황으로 되살아난다).
+        /// 적어 둔 인라인 확인 카드(InlineConfirmCard.Tracked) 가운데 이 창(설정 창) 안의 것을 접는다 — onlyShown이면 지금 화면에 펼쳐진 것만(Esc), 아니면 펼쳐 둔 것 모두
+        /// (창을 열 때 — 다른 탭에 펼쳐 둔 카드도). 단계 표지가 있는 카드는 상황으로 접는다(SettingLevelTag.SetContext — 그냥 SetActive(false)면 보기를 '고급'으로 바꿀 때
+        /// 기억해 둔 상황으로 되살아난다). 다른 창의 카드는 건드리지 않는다(C5·C6 검토 후속 M1 — 캐릭터 앱 C9).
         /// </summary>
         void FoldConfirmCards(bool onlyShown)
         {
             foreach (var card in InlineConfirmCard.Tracked)
             {
+                if (!card.transform.IsChildOf(transform)) continue;
                 bool open = onlyShown ? card.activeInHierarchy : SettingLevelTag.IsContextVisible(card);
                 if (open) SettingLevelTag.SetContext(card, false);
             }
@@ -157,7 +161,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             int tab = _ctrl != null ? _ctrl.CurrentTab : 0;
             Apply(SettingsFooterModel.Decide(
                 noSaveTab: SettingController.IsNoSaveTab(tab),
-                confirmOpen: InlineConfirmCard.AnyOpen(),   // 펼친 확인 카드에 [취소]가 따로 있다 — 하단 [취소]까지 두 벌로 보이지 않게(스펙 §9-1 ⑥⑩)
+                confirmOpen: InlineConfirmCard.AnyOpen(transform),   // 펼친 확인 카드에 [취소]가 따로 있다 — 하단 [취소]까지 두 벌로 보이지 않게(스펙 §9-1 ⑥⑩)
                 dirty: _dirty));
         }
 
@@ -199,6 +203,16 @@ namespace OpenMascotAI.GUI.SettingsUi
         {
             if (_alert == null) return;
             _alert.SetActive(true);
+        }
+
+        /// <summary>
+        /// 무인 미리보기(-confirmpreview close — 캐릭터 앱 C9): 바꾼 것이 없어도 '저장하지 않고 닫을까요?' 카드를 띄운다(누르지 않는다 — 접는 것은 HideAlert). 카드가 없는 씬이면 false.
+        /// </summary>
+        public bool ShowClosePreview()
+        {
+            if (_alert == null) return false;
+            ShowAlert();
+            return true;
         }
 
         /// <summary>떠 있는 카드(닫기 확인·언어 바꾸기 확인)를 접는다 — 계속 편집. 무인 미리보기(-confirmpreview language)도 이것으로 접는다.</summary>

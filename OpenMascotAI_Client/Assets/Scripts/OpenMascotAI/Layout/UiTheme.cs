@@ -44,6 +44,28 @@ namespace OpenMascotAI.Layout
         /// </summary>
         public static Color DangerLabel(bool interactable) => interactable ? Danger : TextSecondary;
 
+        /// <summary>
+        /// 스위치 트랙 색 — 누를 수 있으면 켜짐 Accent·꺼짐 TrackOff, 잠겼으면(위 스위치가 꺼져 하위 칸이 잠김 — 자비스 묻기 세부·파일 색인) 그 색을 판 색(Surface) 쪽으로
+        /// SwitchDimMix만큼 섞어 흐리게 한다(불투명 그대로). 글만 회색이고 스위치는 진한 채라 눌릴 것처럼 보였다(C4cd 계획 확인 — 캐릭터 앱 C9). 그리는 쪽은 ToggleSwitchVisual.
+        /// </summary>
+        public static Color SwitchTrack(bool on, bool interactable)
+        {
+            var color = on ? Accent : TrackOff;
+            return interactable ? color : Color.Lerp(color, Surface, SwitchDimMix);
+        }
+
+        /// <summary>스위치 노브 색 — 누를 수 있으면 흰색(씬에 구운 색), 잠겼으면 흐린 글 색.</summary>
+        public static Color SwitchKnob(bool interactable) => interactable ? Color.white : TextSecondary;
+
+        /// <summary>잠긴 스위치 트랙을 판 색 쪽으로 섞는 비율(0 = 그대로, 1 = 판 색).</summary>
+        public const float SwitchDimMix = 0.6f;
+
+        /// <summary>
+        /// 창 안 가운데 확인 카드(설정 창 '저장하지 않고 닫을까요?'·'언어 바꾸기')가 떠 있는 동안 창 전체를 덮는 딤 — 뒤 글이 거의 보이지 않게 어둡게(캐릭터 앱 C9 —
+        /// C5C6 캡처: 씬 값 0.55에서는 카드 가장자리 너머로 칸 이름 첫 글자·'설정 초기화' 머리가 비쳐 카드가 반투명처럼 보였다). 그리는 쪽은 SettingsSaveStatusView.
+        /// </summary>
+        public static readonly Color ModalDim = new(0f, 0f, 0f, 0.8f);
+
         // 타이포 — 크롬 UI 공통 스케일. 예외: 말풍선 응답 텍스트(talkingFontSize 사용자 설정
         // 8~72pt)·자막(SubTitle)·인트로 씬(전체 화면 자체 스케일)·TalkingPanel/TextInput 글리프.
         // 2차 조정(2026-08-31 실측 피드백): 팝업이 저밀도로 보여 다이얼로그 계열을 키우고

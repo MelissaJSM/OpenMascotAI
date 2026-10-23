@@ -21,6 +21,11 @@
       "ctx": ""
     },
     {
+      "ko": "\"네, 다시 묻지 않기\" 버튼 보이기 — 끄면 기억한 허용도 안 써요",
+      "en": "Show \"Don't ask again\" - off ignores saved choices",
+      "ctx": ""
+    },
+    {
       "ko": "'{0}' 루틴 {1}단계 중 {2}단계가 확인이 필요해요. 전부 실행할까요?",
       "en": "{2} of the {1} steps in the '{0}' routine need confirmation. Run them all?",
       "ctx": ""
@@ -317,7 +322,7 @@
     },
     {
       "ko": "PowerShell·명령 실행·실행 파일 쓰기(파일 보호 포함)",
-      "en": "PowerShell, commands, and writing executable files (incl. protected locations)",
+      "en": "PowerShell, commands, writing .exe files (incl. protected)",
       "ctx": ""
     },
     {
@@ -1561,11 +1566,6 @@
       "ctx": ""
     },
     {
-      "ko": "마스코트 자신 — 창 보이기·숨기기, 모드 전환, 위치 옮기기, 캐릭터 바꾸기, 종료·재시작",
-      "en": "The mascot itself - show/hide the window, switch modes, move it, change character, quit/restart",
-      "ctx": ""
-    },
-    {
       "ko": "마스코트를 다시 시작할까요?",
       "en": "Restart the mascot?",
       "ctx": ""
@@ -2236,7 +2236,7 @@
       "ctx": ""
     },
     {
-      "ko": "범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)",
+      "ko": "범위를 모든 드라이브로 넓히기 (첫 색인이 오래 걸려요)",
       "en": "All fixed drives (first indexing is slow)",
       "ctx": ""
     },
@@ -4736,6 +4736,11 @@
       "ctx": ""
     },
     {
+      "ko": "캐릭터 앱 — 보이기·숨기기, 모드·위치·캐릭터 바꾸기, 종료·재시작",
+      "en": "This app - show/hide, modes, position, character, quit",
+      "ctx": ""
+    },
+    {
       "ko": "캐릭터 지우기",
       "en": "Delete character",
       "ctx": ""
@@ -5086,7 +5091,7 @@
       "ctx": ""
     },
     {
-      "ko": "파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)",
+      "ko": "파일 이름 색인 — \"찾아줘\"에 바로 답해요 (기본: 내 폴더 전체)",
       "en": "File index - instant \"find\" (default: user folder)",
       "ctx": ""
     },
@@ -5423,11 +5428,6 @@
     {
       "ko": "확인 중…",
       "en": "Checking...",
-      "ctx": ""
-    },
-    {
-      "ko": "확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음",
-      "en": "Show \"Don't ask again\" - off ignores saved choices",
       "ctx": ""
     },
     {

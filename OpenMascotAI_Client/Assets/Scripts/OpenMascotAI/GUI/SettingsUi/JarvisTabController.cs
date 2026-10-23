@@ -182,8 +182,8 @@ namespace OpenMascotAI.GUI.SettingsUi
                     SetMaster(v);
                 },
                 onBound: b => _masterBinding = b);   // 트레이 토글이 이 한 줄만 다시 읽는다(RefreshMaster)
-            // 이 줄은 [확인] 없이 바로 저장한다(SetMaster) — 줄 옆(스위치 바로 왼쪽)에 '바로 저장' 표시를 단다(캐릭터 앱 C5, 스펙 §3-3·§9-1 ⑦ — 풍선 도움말은
-            // UiRuntimeBootstrap이 다른 배지와 함께 SaveInstantlyBadges.InstallHints로). 그래서 아래 안내 줄은 "바로 저장돼요"를 되풀이하지 않고 다른 길만 알린다.
+            // 이 줄은 [확인] 없이 바로 저장한다(SetMaster) — 줄 옆(스위치 바로 왼쪽)에 '바로 저장' 표시와 풍선 도움말을 단다(캐릭터 앱 C5, 스펙 §3-3·§9-1 ⑦ — 풍선은
+            // AddToRow가 그 자리에서 단다: 캐릭터 앱 C9, C5·C6 검토 후속 M9). 그래서 아래 안내 줄은 "바로 저장돼요"를 되풀이하지 않고 다른 길만 알린다.
             // 서버 대화 길이 안내는 고급 '한도' 구역으로 옮겼다.
             SaveInstantlyBadges.AddToRow(_masterToggle != null ? (RectTransform)_masterToggle.transform : null);
             NoteText(Loc.T("트레이·우클릭 메뉴에서도 켜고 끌 수 있어요."));
@@ -307,7 +307,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.allowWeb, v => A.jarvis.allowWeb = v);
             ToggleRow(Loc.T("미디어 — 재생·일시정지·다음 곡"),
                 () => A.jarvis.allowMedia, v => A.jarvis.allowMedia = v);
-            ToggleRow(Loc.T("마스코트 자신 — 창 보이기·숨기기, 모드 전환, 위치 옮기기, 캐릭터 바꾸기, 종료·재시작"),
+            ToggleRow(Loc.T("캐릭터 앱 — 보이기·숨기기, 모드·위치·캐릭터 바꾸기, 종료·재시작"),
                 () => A.jarvis.allowSelf, v => A.jarvis.allowSelf = v);
 
             SubHeader(Loc.T("상태 확인·조절"));
@@ -388,7 +388,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                 () => A.jarvis.confirmWaitSec, v => A.jarvis.confirmWaitSec = v);
             ToggleRow(Loc.T("입력창·음성 \"응/아니\"로 답하기 허용"),
                 () => A.jarvis.textConfirm, v => A.jarvis.textConfirm = v);
-            ToggleRow(Loc.T("확인 패널에 \"네, 다시 묻지 않기\" 버튼 표시 — 끄면 기억한 허용도 적용하지 않음"),
+            ToggleRow(Loc.T("\"네, 다시 묻지 않기\" 버튼 보이기 — 끄면 기억한 허용도 안 써요"),
                 () => A.jarvis.confirmRemember, v => A.jarvis.confirmRemember = v);
         }
 
@@ -462,9 +462,9 @@ namespace OpenMascotAI.GUI.SettingsUi
             Header(Loc.T("파일 색인"));
             // 범위·감시는 색인을 켰을 때만 뜻이 있다 — 묻기 세부와 같은 도우미로 색인을 끄면 잠그고 흐리게(C4b 검토 후속). 처음 모습은 아래 SetEnabled,
             // 창을 열 때·[취소]·부팅(설정 초기화 뒤 포함)에는 마스터 줄의 onChanged(Binding.LoadFromSource가 값을 읽을 때마다 부른다)가 맞춘다.
-            ToggleRow(Loc.T("파일 이름 색인 사용 — \"찾아줘\"가 미리 만든 색인에서 즉시 답해요 (기본: 내 폴더 전체)"),
+            ToggleRow(Loc.T("파일 이름 색인 — \"찾아줘\"에 바로 답해요 (기본: 내 폴더 전체)"),
                 () => A.jarvis.fileIndexOn, v => A.jarvis.fileIndexOn = v, onChanged: _fileIndexGroup.SetEnabled);
-            AddChild(_fileIndexGroup, Loc.T("범위를 모든 드라이브로 넓히기 — 고정 드라이브 전체 (첫 색인 오래 걸림)"),
+            AddChild(_fileIndexGroup, Loc.T("범위를 모든 드라이브로 넓히기 (첫 색인이 오래 걸려요)"),
                 () => A.jarvis.fileIndexAllDrives, v => A.jarvis.fileIndexAllDrives = v);
             AddChild(_fileIndexGroup, Loc.T("상주 감시 — 파일 생성·삭제를 실시간 반영"),
                 () => A.jarvis.fileIndexWatch, v => A.jarvis.fileIndexWatch = v);

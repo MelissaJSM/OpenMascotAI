@@ -2,8 +2,10 @@
 // GUI/Widgets/ToggleSwitchVisual.cs
 // uGUI Toggle을 스위치(트랙+노브) 모양으로 그리는 시각 컴포넌트. 씬·프리팹(ToggleTemplate, 로그 툴바 필터)에
 // 베이크돼 있고 참조 3종은 직렬화. onValueChanged와 LateUpdate 폴링 양쪽에서 상태를 읽어 노브를 슬라이드한다.
+// 잠긴 스위치(interactable이 꺼짐 — 위 스위치가 꺼진 하위 칸)는 트랙·노브를 흐리게 칠한다(Layout/UiTheme.SwitchTrack·SwitchKnob — 캐릭터 앱 C9: 글만 회색이고
+// 스위치는 진했다). Toggle의 색 전환은 옛 체크 상자 배경을 칠해 스위치에는 닿지 않는다 — 잠김도 LateUpdate가 폴링한다.
 // EN: Draws a uGUI Toggle as a track+knob switch. Baked into scene/prefabs with serialized refs;
-//     reacts to onValueChanged and polls isOn in LateUpdate to catch SetIsOnWithoutNotify.
+//     reacts to onValueChanged and polls isOn (and interactable, to dim a locked switch) in LateUpdate.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
 using OpenMascotAI.Layout;
@@ -27,6 +29,8 @@ namespace OpenMascotAI.GUI.Widgets
         [SerializeField] RectTransform _knob;
         Coroutine _slide;             // 진행 중인 슬라이드(없으면 null)
         bool _lastOn;                 // LateUpdate 폴링이 비교할 직전 isOn
+        bool _lastInteractable = true; // LateUpdate 폴링이 비교할 직전 누를 수 있음(잠긴 스위치를 흐리게 — 캐릭터 앱 C9)
+        Image _knobImage;             // 노브 색(잠기면 흐리게) — _knob에서 처음 칠할 때 찾는다
         // 6차 F13: 창이 넓어져 스위치를 키웠다(구 38×20 / 노브 14). 이 값들은 씬의
         // SwitchTrack·SwitchKnob 크기와 **한 쌍**이다 — 한쪽만 바꾸면 노브가 트랙 밖으로
         // 어긋난다. 씬 쪽은 UiToggleWidthFixup이 같은 값으로 맞춰 놓았다.
@@ -73,7 +77,20 @@ namespace OpenMascotAI.GUI.Widgets
         /// (설정창 열 때마다 LoadSettings가 해당 경로로 상태를 주입 — 실재 stale 경로).</summary>
         void LateUpdate()
         {
-            if (_toggle != null && _toggle.isOn != _lastOn) Refresh(false);
+            if (_toggle == null) return;
+            if (_toggle.isOn != _lastOn) Refresh(false);
+            else if (_toggle.IsInteractable() != _lastInteractable) Paint();   // 잠김만 바뀌면 색만(노브 슬라이드는 그대로)
+        }
+
+        /// <summary>트랙·노브 색 — 켜짐·꺼짐 × 누를 수 있음·잠김(UiTheme.SwitchTrack·SwitchKnob). 참조 결손이면 아무것도 하지 않는다.</summary>
+        void Paint()
+        {
+            if (_toggle == null || _track == null) return;
+            bool live = _toggle.IsInteractable();
+            _lastInteractable = live;
+            _track.color = UiTheme.SwitchTrack(_toggle.isOn, live);
+            if (_knobImage == null && _knob != null) _knobImage = _knob.GetComponent<Image>();
+            if (_knobImage != null) _knobImage.color = UiTheme.SwitchKnob(live);
         }
 
         /// <summary>현재 isOn을 트랙 색·노브 위치에 반영한다. animate면 코루틴 슬라이드, 아니면(또는 비활성이면) 즉시 대입. 멱등.</summary>
@@ -83,7 +100,7 @@ namespace OpenMascotAI.GUI.Widgets
             if (_toggle == null || _track == null || _knob == null) return;
             bool on = _toggle.isOn;
             _lastOn = on;
-            _track.color = on ? UiTheme.Accent : UiTheme.TrackOff;
+            Paint();
             float x = on ? TrackW - Pad - KnobD / 2f : Pad + KnobD / 2f;
             var target = new Vector2(x, 0f);
             if (_slide != null) { StopCoroutine(_slide); _slide = null; }

@@ -8,7 +8,8 @@
 // 복제한 카드가 제 높이를 스스로 맞춘다). 되돌릴 수 있는 일(허용 지우기)이면 확인 글자를 보통 색으로(danger: false — 원본의 확인 글자는 위험색).
 // 설정 창의 확인 카드는 모두 적어 두어(Track — Create가 만든 것은 저절로, 베이크된 '설정 초기화'·잠그기 카드는 배선하는 곳이) 펼쳐진 카드가 있는 동안
 // 하단 [확인]·[취소]를 숨기게 한다(AnyOpen — 카드에 [취소]가 따로 있다, 스펙 2026-10-16 character-app-ui §9-1 ⑥⑩, 캐릭터 앱 C5). 창을 열 때·Esc 때는 하단 줄
-// 표시기가 적어 둔 카드(Tracked)를 접는다(C5·C6 검토 후속 I2 — 펼친 채 창을 닫으면 다음에 열 때도 펼쳐져 하단 [확인]·[취소]가 숨은 채였다).
+// 표시기가 적어 둔 카드(Tracked)를 접는다(C5·C6 검토 후속 I2 — 펼친 채 창을 닫으면 다음에 열 때도 펼쳐져 하단 [확인]·[취소]가 숨은 채였다). 둘 다 그 창 안의
+// 카드만 본다(AnyOpen의 창 인자 — C5·C6 검토 후속 M1, 캐릭터 앱 C9).
 // EN: Runtime helper that clones the baked inline confirm card (Reset tab) into another settings page, relabels it,
 //     drops persistent onClick calls and wires runtime listeners; Show() also scrolls the card into view. Tracks the settings
 //     window's confirm cards so the footer can hide its OK/Cancel while one is open.
@@ -46,15 +47,20 @@ namespace OpenMascotAI.GUI.Widgets
         }
 
         /// <summary>
-        /// 적어 둔 확인 카드 가운데 지금 화면에 펼쳐진 것(activeInHierarchy — 보고 있는 탭의 펼친 카드만 그렇다: 다른 탭 페이지·닫힌 창·보기로 숨긴 카드는 아니다)이
-        /// 있는가. 하단 줄 표시기(SettingsSaveStatusView)가 조작 직후·1초마다 부른다.
+        /// 적어 둔 확인 카드 가운데 window 안(그 창 루트의 자손 — null이면 어느 창이든)에서 지금 화면에 펼쳐진 것(activeInHierarchy — 보고 있는 탭의 펼친 카드만
+        /// 그렇다: 다른 탭 페이지·닫힌 창·보기로 숨긴 카드는 아니다)이 있는가. 하단 줄 표시기(SettingsSaveStatusView)가 설정 창 루트를 넘겨 조작 직후·1초마다 부른다 —
+        /// 다른 창이 Create로 만든 카드는 세지 않는다(C5·C6 검토 후속 M1 — 캐릭터 앱 C9: 전에는 적어 둔 카드를 모두 셌다).
         /// </summary>
-        public static bool AnyOpen()
+        public static bool AnyOpen(Transform window)
         {
             for (int i = 0; i < s_tracked.Count; i++)
-                if (s_tracked[i] != null && s_tracked[i].activeInHierarchy) return true;
+                if (IsOpenIn(s_tracked[i], window)) return true;
             return false;
         }
+
+        /// <summary>card가 window 안(null이면 어디든)에서 지금 화면에 펼쳐져 있는가.</summary>
+        static bool IsOpenIn(GameObject card, Transform window)
+            => card != null && card.activeInHierarchy && (window == null || card.transform.IsChildOf(window));
 
         /// <summary>
         /// 적어 둔 확인 카드(파괴된 옛 카드는 뺀다)의 사본 — 하단 줄 표시기(GUI/SettingsUi/SettingsSaveStatusView)가 창을 열 때·Esc 때 펼쳐 둔 카드를 접는 데 쓴다

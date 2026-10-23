@@ -3,7 +3,8 @@
 // '바로 저장' 표시(스펙 2026-10-16 character-app-ui §9-1·§5-1, 공통 설계 §6-1, 캐릭터 앱 C5) — [확인] 없이 그 자리에서 저장되는 예외에 붙는 표시. 씬에 구운 배지
 // (카드 머리 오른쪽 끝 ImmediateBadge — 캐릭터·크기·감정 이미지·잠금·비밀번호 바꾸기, 옛 SettingsSaveUiBaker가 굽고 C2가 글자를 '바로 저장'으로)마다 풍선 도움말
 // ("누르는 즉시 저장돼요. [취소]로 되돌릴 수 없어요." — GUI/Widgets/HoverHint)을 달고(InstallHints), 자비스 탭 '자비스 모드 켜기' 줄 옆에 같은 배지를 붙인다
-// (AddToRow — 씬 배지를 복제해 스위치 바로 왼쪽에; 그 줄은 [확인] 없이 바로 저장한다), 표정·모션 설정 창 제목 줄 오른쪽 끝에도 같은 배지와 풍선을 붙인다(AddToTitle —
+// (AddToRow — 씬 배지를 복제해 스위치 바로 왼쪽에, 풍선도 그 자리에서 단다: 전에는 부르는 차례(자비스 탭 Bind가 InstallHints보다 먼저)에 기대어 붙었다 — C5·C6 검토
+// 후속 M9, 캐릭터 앱 C9; 그 줄은 [확인] 없이 바로 저장한다), 표정·모션 설정 창 제목 줄 오른쪽 끝에도 같은 배지와 풍선을 붙인다(AddToTitle —
 // 캐릭터 앱 C8, 스펙 §7·§9-1 ⑧: 그 창의 모든 변경은 그 자리에서 캐릭터 파일에 저장된다). 씬은 고치지 않는다. 보이고 숨기는 것은 SetActive만(투명 창 알파 0 프레임 금지).
 // 부르는 곳: JarvisTabController(Bind 때 AddToRow)·UiRuntimeBootstrap.Install('고급 설정 보기' 스위치 다음 — InstallHints, 자비스 줄 배지까지 한 번에)·
 // GUI/CharacterUi/CharacterMappingController.InstallViewExtras(AddToTitle).
@@ -50,16 +51,17 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>
-        /// 스위치 줄(row — 자비스 ToggleTemplate 복제) 오른쪽, 스위치 바로 왼쪽에 '바로 저장' 배지를 붙인다(멱등 — 이미 있으면 그것). 모양은 설정 창의 씬 배지를 복제해
-        /// 같게 하고(둥근 강조색 알약 — 가로 묶음·크기 맞춤으로 글 길이를 따른다), 글은 지금 언어로 다시 쓴다(SettingsLayoutSpec.SaveInstantlyBadge). 줄 라벨은 배지
-        /// 자리만큼 오른쪽을 비운다. 씬 배지를 찾지 못하면 경고 한 줄과 null(줄은 그대로).
+        /// 스위치 줄(row — 자비스 ToggleTemplate 복제) 오른쪽, 스위치 바로 왼쪽에 '바로 저장' 배지를 붙이고 풍선 도움말을 단다(판 = 그 줄이 든 설정 창 루트 — InstallHints와
+        /// 같은 판, 멱등 — 이미 있으면 그것). 모양은 설정 창의 씬 배지를 복제해 같게 하고(둥근 강조색 알약 — 가로 묶음·크기 맞춤으로 글 길이를 따른다), 글은 지금 언어로
+        /// 다시 쓴다(SettingsLayoutSpec.SaveInstantlyBadge). 줄 라벨은 배지 자리만큼 오른쪽을 비운다. 씬 배지를 찾지 못하면 경고 한 줄과 null(줄은 그대로).
         /// </summary>
         public static RectTransform AddToRow(RectTransform row)
         {
             if (row == null) return null;
             var existing = row.Find(BadgeName) as RectTransform;
             if (existing != null) return existing;
-            var source = FindSceneBadge(row);
+            var root = SettingsRootOf(row);
+            var source = root != null ? FindSceneBadge(root) : null;
             if (source == null)
             {
                 Debug.LogWarning("[SettingsView] '바로 저장' 배지 원본(카드 머리 " + BadgeName + ") 없음 — " + row.name + " 줄 배지 생략");
@@ -76,6 +78,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var rowLabel = row.Find(RowTemplateSource.Label) as RectTransform;
             if (rowLabel != null) rowLabel.sizeDelta = new Vector2(rowLabel.sizeDelta.x - BadgeReserve - Gap, rowLabel.sizeDelta.y);
             badge.gameObject.SetActive(true);
+            HoverHint.Attach(badge, root as RectTransform, Loc.T(Tip));   // 판 = 설정 창(InstallHints와 같다 — 다시 달아도 같은 값)
             return badge;
         }
 
@@ -116,14 +119,19 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// <summary>row(또는 설정 창 루트)가 든 설정 창의 ContentArea에서 첫 씬 배지(비활성 페이지 포함 — 카드 머리 CardHeader의 자식)를 찾는다. 없으면 null.</summary>
         static RectTransform FindSceneBadge(Transform row)
         {
-            for (var t = row; t != null; t = t.parent)
-            {
-                var area = t.Find("ContentArea");
-                if (area == null) continue;
-                foreach (var r in area.GetComponentsInChildren<RectTransform>(true))
-                    if (r.name == BadgeName && r.parent != null && r.parent.name == "CardHeader") return r;
-                return null;
-            }
+            var root = SettingsRootOf(row);
+            var area = root != null ? root.Find("ContentArea") : null;
+            if (area == null) return null;
+            foreach (var r in area.GetComponentsInChildren<RectTransform>(true))
+                if (r.name == BadgeName && r.parent != null && r.parent.name == "CardHeader") return r;
+            return null;
+        }
+
+        /// <summary>from(또는 그 조상) 가운데 ContentArea를 직계 자식으로 둔 첫 오브젝트 — 설정 창 루트(SettingPanel). 없으면 null.</summary>
+        static Transform SettingsRootOf(Transform from)
+        {
+            for (var t = from; t != null; t = t.parent)
+                if (t.Find("ContentArea") != null) return t;
             return null;
         }
     }

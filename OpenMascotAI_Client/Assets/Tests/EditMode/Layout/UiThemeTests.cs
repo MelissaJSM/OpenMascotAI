@@ -47,6 +47,33 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void SwitchColors_DimWhenLocked_AndStayOpaque()
+        {
+            // 잠긴 하위 칸(자비스 묻기 세부·파일 색인)은 글만 회색이고 스위치는 진했다(C4cd 계획 확인 — 캐릭터 앱 C9)
+            Assert.That(UiTheme.SwitchTrack(true, true), Is.EqualTo(UiTheme.Accent));
+            Assert.That(UiTheme.SwitchTrack(false, true), Is.EqualTo(UiTheme.TrackOff));
+            Assert.That(UiTheme.SwitchKnob(true), Is.EqualTo(Color.white), "누를 수 있으면 씬에 구운 색 그대로");
+            foreach (bool on in new[] { true, false })
+            {
+                var live = UiTheme.SwitchTrack(on, true);
+                var locked = UiTheme.SwitchTrack(on, false);
+                Assert.That(locked.a, Is.EqualTo(1f).Within(0.001f), "불투명 그대로");
+                Assert.That(locked, Is.Not.EqualTo(live), on ? "켜짐도 흐려진다" : "꺼짐도 흐려진다");
+                Assert.That(locked.maxColorComponent, Is.LessThanOrEqualTo(live.maxColorComponent + 0.001f), "흐려질 뿐 밝아지지 않는다");
+            }
+            Assert.That(UiTheme.SwitchKnob(false), Is.Not.EqualTo(Color.white));
+        }
+
+        [Test]
+        public void ModalDim_IsDarkEnoughToHideTheWindowBehind()
+        {
+            // 설정 창 가운데 확인 카드 뒤 딤 — 0.55에서는 뒤 글이 카드 가장자리 너머로 비쳤다(C5C6 캡처 — 캐릭터 앱 C9)
+            Assert.That(UiTheme.ModalDim.a, Is.GreaterThanOrEqualTo(0.75f));
+            Assert.That(UiTheme.ModalDim.a, Is.LessThan(1f), "창은 여전히 비쳐 보여야 어느 창의 카드인지 안다");
+            Assert.That(UiTheme.ModalDim.maxColorComponent, Is.EqualTo(0f).Within(0.001f), "검은 딤");
+        }
+
+        [Test]
         public void FontScale_IsStrictlyOrdered()
         {
             // 크롬 UI 폰트 통일(2026-08-31, 2차) — 토큰 간 위계가 무너지면 다시 들쑥날쑥해진다.
