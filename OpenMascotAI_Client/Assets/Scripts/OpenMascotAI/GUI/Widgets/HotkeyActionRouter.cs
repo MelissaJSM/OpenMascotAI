@@ -89,7 +89,7 @@ namespace OpenMascotAI.GUI.Widgets
             if (_lockPanel != null && _lockPanel.activeSelf) return;
             if (S.Current != null && OpenMascotAI.Settings.ChatInputModeModel.IsHidden(S.Current.chat.iconFade))
             {
-                _gm?.ActionManager?.AnnounceText(Loc.T("입력창을 숨겨 두어서 열 수 없어요 (설정 → 캐릭터 → 입력창 표시)"));
+                _gm?.ActionManager?.AnnounceText(Loc.T("입력창을 숨겨 두어서 열 수 없어요 (설정 → 캐릭터 → 말풍선·입력 → 입력창)"));
                 return;
             }
             var input = ChatInput();

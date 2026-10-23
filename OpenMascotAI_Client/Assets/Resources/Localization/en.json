@@ -4056,8 +4056,8 @@
       "ctx": ""
     },
     {
-      "ko": "입력창을 숨겨 두어서 열 수 없어요 (설정 → 캐릭터 → 입력창 표시)",
-      "en": "The input box is hidden, so it can't be opened (Settings → Character → Input box)",
+      "ko": "입력창을 숨겨 두어서 열 수 없어요 (설정 → 캐릭터 → 말풍선·입력 → 입력창)",
+      "en": "The input box is hidden, so it can't be opened (Settings → Character → Speech bubble & input → Input box)",
       "ctx": ""
     },
     {

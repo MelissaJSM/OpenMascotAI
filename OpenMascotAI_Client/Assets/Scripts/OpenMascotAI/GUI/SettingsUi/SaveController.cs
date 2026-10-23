@@ -147,6 +147,9 @@ namespace OpenMascotAI.GUI.SettingsUi
                 OpenMascotAI.Settings.SettingsService.Current.characters.currentId = host.Current.Id;
                 OpenMascotAI.Settings.SettingsService.Save();
             }
+            // 'Windows를 켜면 함께 켜기'도 처음 값(꺼짐)으로 돌아갔다 — 자동 시작 등록(HKCU Run)도 그 값에 맞춘다. 기동은 켜져 있을 때만 다시
+            // 등록하므로(TransparentApp) 여기서 맞추지 않으면 화면은 꺼짐인데 Windows와 함께 켜졌다(캐릭터 앱 C12 — 덩어리 3 M3C 설명서 검토에서 찾음).
+            OpenMascotAI.Windows.Process.StartupRegistrar.Sync(OpenMascotAI.Settings.SettingsService.Current.misc.launchOnStartup);
             // ResetToDefaults가 Draft를 폐기하므로, 설정창이 열린 채일 때만 편집 사본을 다시 연다
             // (이후 미리보기가 Current를 직접 건드리지 않게 — 취소 복원 규칙 유지). 창이 닫혀 있으면
             // Draft를 만들지 않는다 — 정적 Draft가 씬 리로드를 넘어 살아남아 Active≠Current가 되는 것을 막는다.
