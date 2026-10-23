@@ -82,6 +82,8 @@ DEFAULT_BASE_URL = "http://127.0.0.1:3973"
 #   needs: 찍기 전에 있어야 하는 칸(셀렉터 — 문서에 붙어 있으면 된다) / steps: 차례로 밟을 걸음 (종류, 셀렉터[, 들어 있어야 할 글]) —
 #     click 누르기 · wait 보일 때까지 기다리기 · center 굴려서 칸 가운데로 / settle_ms: 마지막 걸음 뒤 기다림(없으면 700)
 #   crop: 자를 칸(여럿이면 모두를 담는 사각형) / fake_wav: 이 주소의 응답을 무음 WAV로 대신한다(preview_wav)
+#   viewport_height: 이 장면만 이 높이(CSS 픽셀 — 기본 창은 960)의 창에서 찍고 끝나면 되돌린다(shoot_scene). 대화 상자는 높이가 창의 82%로
+#     막혀 본문이 굴러가고, center 걸음이 그 본문까지 굴려 위쪽 안내가 잘린다 — 창이 충분히 크면 본문이 넘치지 않아 칸 안쪽(pre)만 굴러 간다
 # 누르는 것은 장면을 여는 버튼뿐이다 — 진단 묶음 미리보기(저장하지 않는다), 접속 코드 [만들기](스크래치 복사본의 data/secrets.json에만 —
 # 실제 데이터는 target_problem이 막는다), [미리 듣기](응답을 가로챈다 — 서버에 닿지 않는다). [시작]·[폴더 열기]·다운로드·'켜는 방법'
 # 칸은 누르지 않는다(서버를 켜거나 탐색기를 열거나 Windows 시작 프로그램을 바꾼다).
@@ -98,6 +100,7 @@ SCENES = [
      "steps": [("click", "#mon-diag-bundle"), ("wait", "#modal-root .modal"),
                ("click", "#modal-root .bundle-file > summary", "settings.json"),
                ("center", "#modal-root .bundle-file[open] mark", "<설정됨>")],
+     "viewport_height": 1300,       # 960에서는 본문이 47~65px 넘쳐 안내 첫 줄이 잘린다(측정) — 1300이면 넘치지 않는다
      "crop": ["#modal-root .modal"]},
     {"name": "server-home-start", "tab": "monitoring", "state": "", "crop": ["#mon-startup"]},
     {"name": "server-devices-code", "tab": "devices",
@@ -752,7 +755,7 @@ _SCROLL_TO_TOP_JS = """(el) => {
 _CENTER_JS = "(el) => el.scrollIntoView({ block: 'center' })"
 
 
-def shoot_scene(page, scene: dict, out, check) -> str:
+def _shoot_scene(page, scene: dict, out, check) -> str:
     """장면 하나(SCENES) — 탭을 누르고, 필요한 칸(needs)이 있는지 보고, 걸음(steps)을 밟은 뒤 가리고 확인해(check(where) — mask_and_check)
     자를 칸(crop)만 찍는다. 저장 경로를 돌려준다. 필요한 칸이 없거나 걸음이 실패하면 RuntimeError(먼저 만들 상태를 함께 알린다)."""
     name = scene["name"]
@@ -797,6 +800,20 @@ def shoot_scene(page, scene: dict, out, check) -> str:
     finally:
         if fake:
             page.unroute(fake)
+
+
+def shoot_scene(page, scene: dict, out, check) -> str:
+    """장면 하나를 찍는다(_shoot_scene) — 장면에 viewport_height가 있으면 그 높이의 창에서 찍고, 끝나면(중간에 멈춰도) 원래 창 크기로 되돌린다.
+    다음 장면·탭이 같은 창에서 이어 찍히므로 되돌리기는 finally가 맡는다."""
+    normal = page.viewport_size
+    tall = scene.get("viewport_height")
+    if tall:
+        page.set_viewport_size({"width": normal["width"], "height": tall})
+    try:
+        return _shoot_scene(page, scene, out, check)
+    finally:
+        if tall:
+            page.set_viewport_size(normal)
 
 
 def shoot(base_url: str, lang: str, out_dir: str, account: str = DEFAULT_ACCOUNT, computer: str = DEFAULT_COMPUTER,

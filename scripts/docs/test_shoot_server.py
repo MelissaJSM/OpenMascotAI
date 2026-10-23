@@ -346,6 +346,9 @@ def test_scenes_are_well_formed():
         assert not scene.get("needs") or scene["state"], f"{scene['name']}: needs가 있으면 state를 적는다"
         for step in scene.get("steps", ()):
             assert step[0] in s.STEP_KINDS and len(step) in (2, 3), (scene["name"], step)
+        # 이 장면만 창 높이를 키우는 값(viewport_height) — 기본 창(960)보다 큰 정수여야 뜻이 있다
+        height = scene.get("viewport_height")
+        assert height is None or (isinstance(height, int) and height > 960), scene["name"]
 
 
 # 장면이 누르고 기다리고 자르는 칸 — (장면 정의 속 글자, 관리 패널 파일, 그 칸을 만드는 글자). 패널이 id·클래스·글을 바꾸면 장면이 조용히
@@ -435,3 +438,42 @@ def test_preview_wav_is_a_silent_clip():
     with wave.open(io.BytesIO(data), "rb") as clip:
         assert (clip.getnchannels(), clip.getsampwidth(), clip.getframerate(), clip.getnframes()) == (1, 2, 8000, 16000)
         assert set(clip.readframes(clip.getnframes())) == {0}
+
+
+class _StubPage:
+    """창 크기만 흉내 내는 가짜 페이지(브라우저 없이) — set_viewport_size를 받은 순서대로 적는다."""
+
+    def __init__(self, width: int = 1440, height: int = 960):
+        self.viewport_size = {"width": width, "height": height}
+        self.sizes = []
+
+    def set_viewport_size(self, size: dict) -> None:
+        self.viewport_size = dict(size)
+        self.sizes.append(dict(size))
+
+
+def test_taller_window_scene_restores_the_window_even_when_it_fails(monkeypatch):
+    """viewport_height가 있는 장면은 그 높이의 창에서 찍고, 장면이 도중에 멈춰도(RuntimeError) 원래 창 크기로 되돌린다 — 다음 장면·탭이 같은
+    창에서 이어 찍힌다. 없는 장면은 창을 건드리지 않는다."""
+    heights = []
+
+    def fake_scene(page, scene, out, check):
+        heights.append(page.viewport_size["height"])           # 장면이 도는 동안의 창 높이
+        if scene.get("stop"):
+            raise RuntimeError("장면이 멈춤")
+        return "ok.png"
+
+    monkeypatch.setattr(s, "_shoot_scene", fake_scene)
+    tall = {"name": "tall", "viewport_height": 1300}
+    page = _StubPage()
+    assert s.shoot_scene(page, tall, None, None) == "ok.png"
+    assert heights == [1300]
+    assert page.sizes == [{"width": 1440, "height": 1300}, {"width": 1440, "height": 960}]
+    page = _StubPage()
+    with pytest.raises(RuntimeError, match="장면이 멈춤"):
+        s.shoot_scene(page, {**tall, "stop": True}, None, None)
+    assert page.viewport_size == {"width": 1440, "height": 960}
+    assert page.sizes[-1] == {"width": 1440, "height": 960}
+    page = _StubPage()
+    assert s.shoot_scene(page, {"name": "plain"}, None, None) == "ok.png"
+    assert page.sizes == []
