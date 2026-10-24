@@ -49,7 +49,7 @@ To talk out loud, also set 'Use speech recognition' on the 'Listening' card of t
 
 Everything you reach for often is in the tray icon menu. Right-clicking the character opens the same menu.
 
-![Tray menu](../images/client/tray-menu.png)
+![Tray menu](../images/client/context-menu.png)
 
 Four are worth knowing on day one.
 

@@ -89,7 +89,7 @@ SHOTLIST '3차 목록' 장면은 `--shots 이름…` 으로 찍습니다(그 카
 
 촬영하는 관리 패널에서는 [시작]을 누르지 않습니다 — 포트 정리가 이 PC에서 도는 실제 서버를 이전 실행의 잔여물로 보고 끌 수 있습니다. 찍은 그림은 스크래치(`--out`)에 두고 한 장씩 본 뒤 `docs/manual/ko/images/server/` · `docs/manual/en/images/server/` 로 옮깁니다(가림은 알려진 칸과 글 모양만 잡는다).
 
-**캐릭터 앱은 확인용 빌드를 `scripts/docs/shoot_client.py` 로 무인 촬영합니다.** 투명 오버레이라 화면을 밖에서 조작할 수 없어, 앱이 검사 인자로 스스로 창을 열고 그 창의 사각형을 로그(`shown rect=`)에 남기면 도구가 그 사각형만 잘라 저장합니다(`-settingstab`·`-mappingwindow`·`-confirmpreview`·`-contextmenu`·`-logsample`(예시 대화)·`-lockpreview`·`-jarvisconfirmpreview`, 언어 `-uilang`, 보기 `-uiview` — 모두 그 실행에서만, 아무것도 누르지 않는다). 창 밖의 바탕화면은 찍지 않고, 찍는 동안 화면 전체를 어두운 단색 창으로 덮어 둥근 창 모서리에도 바탕화면이 비치지 않게 합니다. 도구는 제품 이름이 확인용(`OpenMascotAI … Check`)인 빌드만 띄우고, 사용자의 캐릭터 앱이 켜져 있으면 찍지 않습니다. 트레이 메뉴(Windows 메뉴)와 바탕화면 위에 뜬 대화 장면은 손으로 찍습니다([`SHOTLIST.md`](SHOTLIST.md) '캐릭터 앱 — 직접 찍는 그림').
+**캐릭터 앱은 확인용 빌드를 `scripts/docs/shoot_client.py` 로 무인 촬영합니다.** 투명 오버레이라 화면을 밖에서 조작할 수 없어, 앱이 검사 인자로 스스로 창을 열고 그 창의 사각형을 로그(`shown rect=`)에 남기면 도구가 그 사각형만 잘라 저장합니다(`-settingstab`·`-mappingwindow`·`-confirmpreview`·`-contextmenu`·`-logsample`(예시 대화)·`-lockpreview`·`-jarvisconfirmpreview`, 언어 `-uilang`, 보기 `-uiview` — 모두 그 실행에서만, 아무것도 누르지 않는다). 창 밖의 바탕화면은 찍지 않고, 찍는 동안 화면 전체를 어두운 단색 창으로 덮어 둥근 창 모서리에도 바탕화면이 비치지 않게 합니다. 도구는 제품 이름이 확인용(`OpenMascotAI … Check`)인 빌드만 띄우고, 사용자의 캐릭터 앱이 켜져 있으면 찍지 않습니다. 바탕화면 위에 뜬 대화 장면은 손으로 찍습니다([`SHOTLIST.md`](SHOTLIST.md) '캐릭터 앱 — 직접 찍는 그림'). 트레이 메뉴는 캐릭터 우클릭 메뉴와 항목이 같아 그 그림(`context-menu.png`)을 씁니다.
 무엇을 어떤 상태로 찍을지는 [`SHOTLIST.md`](SHOTLIST.md)에 있습니다.
 
 ## 두 언어를 함께 고친다

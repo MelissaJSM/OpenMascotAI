@@ -49,7 +49,7 @@
 
 자주 쓰는 것들은 모두 트레이 아이콘 메뉴에 있습니다. 캐릭터를 오른쪽 클릭해도 같은 메뉴가 나옵니다.
 
-![트레이 메뉴](../images/client/tray-menu.png)
+![트레이 메뉴](../images/client/context-menu.png)
 
 처음에 알아 두면 좋은 것은 네 가지입니다.
 

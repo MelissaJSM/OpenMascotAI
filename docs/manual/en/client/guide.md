@@ -63,9 +63,7 @@ The size ranges from 30% to 300%, and you can also set it with 'Character size' 
 
 Clicking the character triggers a reaction for the part you touched. Head, body, arms and legs each react differently, and touching a sensitive spot repeatedly makes it shy, then cover up, then angry if you keep going. It calms down after about ten seconds. Turn these reactions off with 'Touch motion' in the 'Reactions' card of the 'Character' tab. While the character is waiting for a reply or speaking, click reactions and idle motions pause so they do not overlap the talking.
 
-Right-clicking the character opens the same menu as the tray icon, right where you clicked.
-
-![Character right-click menu](../images/client/context-menu.png)
+Right-clicking the character opens the same menu as the tray icon, right where you clicked (picture and items under [The system tray menu](#the-system-tray-menu) below).
 
 To hide the character for a while, uncheck 'Show character' in the tray menu. Check it again to bring the character back. The program keeps running. While hidden you cannot click the character, so use the tray menu to bring it back.
 
@@ -73,7 +71,7 @@ To hide the character for a while, uncheck 'Show character' in the tray menu. Ch
 
 Click the icon in the notification area at the right of the taskbar. Either mouse button works. Nearly every feature of the program is here. The menu has seven groups, and the menu you get by right-clicking the character has the same items.
 
-![Tray menu](../images/client/tray-menu.png)
+![Tray menu — the character's right-click menu is the same](../images/client/context-menu.png)
 
 **Open a window**
 
