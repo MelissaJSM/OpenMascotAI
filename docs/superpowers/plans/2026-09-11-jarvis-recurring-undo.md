@@ -1280,7 +1280,7 @@ namespace OpenMascotAI.Jarvis.Tests
         static extern uint GetLongPathNameW(string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
 
         /// <summary>
-        /// 8.3 짧은 이름(C:\Users\RPIO_D~1\…)을 긴 이름으로. GetLongPathName은 존재하는 경로만 받으므로,
+        /// 8.3 짧은 이름(C:\Users\<사용자>\…)을 긴 이름으로. GetLongPathName은 존재하는 경로만 받으므로,
         /// 지워진 파일은 존재하는 부모까지 올라가 긴 이름을 얻고 파일 이름을 다시 붙인다. 실패하면 입력 그대로.
         /// </summary>
         public static string LongPath(string path)
@@ -1351,7 +1351,7 @@ namespace OpenMascotAI.Jarvis.Tools
             if (string.IsNullOrWhiteSpace(originalPath)) return ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: 경로가 비었어요");
             if (File.Exists(originalPath) || Directory.Exists(originalPath))
                 return ToolOutcome.Failure("undo_stale", "그 뒤에 바뀌어서 되돌릴 수 없어요: 원래 자리에 이미 파일이 있어요");
-            // %TEMP%처럼 8.3 짧은 이름(RPIO_D~1)으로 온 경로는 $I의 긴 경로와 글자가 다르다 — 양쪽을 긴 이름으로 맞춘다.
+            // %TEMP%처럼 8.3 짧은 이름(<사용자>)으로 온 경로는 $I의 긴 경로와 글자가 다르다 — 양쪽을 긴 이름으로 맞춘다.
             var wanted = Native.Win32.LongPath(originalPath);
             string root;
             try { root = Path.GetPathRoot(originalPath); } catch (Exception) { root = null; }

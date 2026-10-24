@@ -9,8 +9,8 @@
 **Tech Stack:** Python 3.13 표준 라이브러리(`re`·`json`·`argparse`·`dataclasses`·`pathlib`), pytest.
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`(이미 있고 스펙 커밋 5d73c092가 있다).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`(이미 있고 스펙 커밋 5d73c092가 있다).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
 - 테스트는 `scripts/docs`처럼 모듈을 이름으로 import한다(`import check_simple_view as c`) — pytest가 테스트 파일 폴더를 sys.path 앞에 넣으므로 `__init__.py`는 만들지 않는다. 실행은 저장소 루트에서 `$PY -m pytest scripts/ui -q`.
 - 한국어가 든 파일은 heredoc 대신 Write/Edit 도구로 쓴다. 이 환경의 Write/Edit는 `\uXXXX` 같은 이스케이프를 실제 문자로 풀어 저장한 사고가 있었다 — `terms.json`을 쓴 뒤 Task 1의 "제어 문자 없음" 테스트로 확인한다(정규식의 `\\b`·`\\s`가 백스페이스 등으로 바뀌면 이 테스트와 경계 테스트가 실패한다).
 - 번역 게이트(`scripts/i18n`)는 클라이언트 C#·웹 JS·CSS·서버 `Core`만 검사하므로 `scripts/ui`의 한국어는 번역 표에 넣지 않는다.
@@ -46,7 +46,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_check_simple_view.py
 # 기본 화면 용어 검사기 테스트 — terms.json 형식과 규칙별 걸림·안 걸림, CLI 종료 코드.
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
+# 실행: (저장소 루트) C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
 # EN: Tests for the simple-view vocabulary gate (terms.json schema, per-rule hits and misses, CLI exit codes).
 # ──────────────────────────────────────────────────────────────────────────────
 import json
@@ -117,7 +117,7 @@ def test_glossary_records_user_decisions(terms):
 
 - [ ] **Step 2: 테스트가 실패하는지 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
 Expected: FAIL — `ModuleNotFoundError: No module named 'check_simple_view'`
 
 - [ ] **Step 3: `terms.json` 작성**
@@ -305,7 +305,7 @@ def load_terms(path: Path = TERMS_PATH) -> Terms:
 
 - [ ] **Step 5: 테스트가 통과하는지 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
 Expected: PASS — `6 passed`
 
 - [ ] **Step 6: 커밋**
@@ -447,7 +447,7 @@ def test_unknown_language_is_rejected(terms):
 
 - [ ] **Step 2: 테스트가 실패하는지 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
 Expected: FAIL — `AttributeError: module 'check_simple_view' has no attribute 'find_violations'`
 
 - [ ] **Step 3: 구현**
@@ -492,7 +492,7 @@ def find_violations(text: str, lang: str, terms: Terms, where: str = "") -> list
 
 - [ ] **Step 4: 테스트가 통과하는지 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
 Expected: PASS — `71 passed`(Task 1의 6 + 매개변수화 30 + 14 + 10 + 7 + 단일 4)
 
 - [ ] **Step 5: 커밋**
@@ -586,7 +586,7 @@ def test_cli_reports_bad_collected_file(tmp_path, capsys):
 
 - [ ] **Step 2: 테스트가 실패하는지 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
 Expected: FAIL — `AttributeError: module 'check_simple_view' has no attribute 'check_items'`
 
 - [ ] **Step 3: 구현**
@@ -657,12 +657,12 @@ if __name__ == "__main__":
 
 - [ ] **Step 4: 테스트가 통과하는지 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q`
 Expected: PASS — `82 passed`(Task 2까지 71 + 이번 11)
 
 - [ ] **Step 5: 명령줄을 직접 돌려 본다**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe scripts/ui/check_simple_view.py --self-check`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe scripts/ui/check_simple_view.py --self-check`
 Expected: `terms.json 정상 — 금지 규칙 35개 · 허용 문구 2개 · 용어 27개`, 종료 코드 0
 
 - [ ] **Step 6: 커밋**
@@ -697,10 +697,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 - [ ] **Step 2: 전체 확인**
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui scripts/docs -q`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui scripts/docs -q`
 Expected: PASS — `104 passed`(scripts/ui 82 + scripts/docs 22)
 
-Run: `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe scripts/ui/check_simple_view.py --self-check`
+Run: `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe scripts/ui/check_simple_view.py --self-check`
 Expected: `terms.json 정상 — 금지 규칙 35개 · 허용 문구 2개 · 용어 27개`
 
 - [ ] **Step 3: 커밋**

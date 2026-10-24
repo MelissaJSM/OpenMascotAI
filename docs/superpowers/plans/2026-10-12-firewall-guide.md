@@ -9,8 +9,8 @@
 **Tech Stack:** Markdown(깃북), 바닐라 ES 모듈 JS, CSS, pytest(정적 계약 테스트), `scripts/docs/check_manual.py`, `scripts/i18n/i18n_scan.py`.
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/firewall-guide`(이미 만들어져 있고 스펙 커밋 daa04dff가 있다).
-- 파이썬은 반드시 `C:\Users\RPIO_DEV_EX\.conda\envs\projectLucia\python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/firewall-guide`(이미 만들어져 있고 스펙 커밋 daa04dff가 있다).
+- 파이썬은 반드시 `C:\Users\<사용자>\.conda\envs\projectLucia\python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
 - 한국어가 든 파일은 heredoc 대신 Write/Edit 도구로 쓴다(셸 인코딩 사고 방지).
 - 커밋 메시지 끝에 `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>` 한 줄.
 - 설명서 규칙(`docs/manual/README.md`): 이모지 금지, 표 3열 이하, 링크는 상대 경로. 영어판은 번역이 아니라 영어 UI 이름에 맞춘 문서.
@@ -714,7 +714,7 @@ Expected: 게이트 테스트 실패(표에 없는 필수 키 2개).
 
 - [ ] **Step 2: 번역 파일 작성**
 
-스크래치 폴더 `C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\26cc1625-0df3-4637-b586-0c1765d18d0a\scratchpad\firewall_i18n.json` 에(Write 도구):
+스크래치 폴더 `C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\26cc1625-0df3-4637-b586-0c1765d18d0a\scratchpad\firewall_i18n.json` 에(Write 도구):
 
 ```json
 {

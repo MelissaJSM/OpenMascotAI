@@ -119,7 +119,7 @@ namespace OpenMascotAI.Tests.Layout
 
 **`-quit` 를 주면 안 된다.** `-runTests` 와 같이 쓰면 테스트가 돌기 전에 Unity가 종료되어,
 컴파일 오류 0인데 결과 XML도 없는 상태가 된다(실측). 테스트 러너는 끝나면 스스로 종료한다.
-`-testResults` 경로는 8.3 단축형(`RPIO_D~1`)이 아니라 **긴 절대 경로**여야 한다 — 단축형이면
+`-testResults` 경로는 8.3 단축형(`<사용자>`)이 아니라 **긴 절대 경로**여야 한다 — 단축형이면
 조용히 XML을 쓰지 않는다(실측). 빌드·컴파일 확인용 `-executeMethod` 에는 `-quit` 을 그대로 쓴다.
 
 기대: 컴파일 오류(`GuideSource` 없음). 로그에서 `error CS` 로 확인한다.

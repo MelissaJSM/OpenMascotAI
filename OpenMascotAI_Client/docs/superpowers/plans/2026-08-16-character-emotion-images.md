@@ -1436,7 +1436,7 @@ git commit -m "feat(client): 감정 이미지 카드 배선 — 슬롯별 변경
 - [ ] **Step 2: 컴파일 전체(Assembly-CSharp 포함)** — 배치 컴파일 로그 `error CS` 0건, `warning CS` 중 신규 파일 관련 0건.
 - [ ] **Step 3: 최종 코드 리뷰 요청** — superpowers:requesting-code-review로 Task 1~10 diff(`git diff master..HEAD`) 검토. 지적은 수리 후 `fix(client)` 커밋.
 - [ ] **Step 4: 검증 기록** — 이 문서 맨 아래에 "## 검증 기록" 절 추가: Task별 커밋 SHA, 테스트 수(Characters/Settings), 베이크 후 씬 GO 수, 남은 사람 스모크(스펙 §8 7항목) 체크리스트.
-- [ ] **Step 5: 메모리** — `C:\Users\USERNAME\.claude\projects\C--Users-RPIO-DEV-EX\memory\lucia-character-emotion-images.md`(type: project) 작성: 완료 커밋·테스트 수·함정(있으면)·미결 스모크, `MEMORY.md`에 한 줄 추가. `lucia-character-swap-system.md`의 "How to apply"에 감정 이미지 스펙 링크 한 줄.
+- [ ] **Step 5: 메모리** — `C:\Users\USERNAME\.claude\projects\C--Users-<사용자>\memory\lucia-character-emotion-images.md`(type: project) 작성: 완료 커밋·테스트 수·함정(있으면)·미결 스모크, `MEMORY.md`에 한 줄 추가. `lucia-character-swap-system.md`의 "How to apply"에 감정 이미지 스펙 링크 한 줄.
 - [ ] **Step 6: 커밋**
 
 ```bash

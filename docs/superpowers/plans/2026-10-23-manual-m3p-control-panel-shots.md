@@ -9,13 +9,13 @@
 **Tech Stack:** Python 3.13(conda `ProjectLucia` — pytest, 예시 데이터·관리 서버), uv 0.11 + Playwright 1.63.0(헤드리스 크로미움 1243), PowerShell 5.1(복사본·정션·프로세스), git(archive·rm·commit), 설명서 검사기 `scripts/docs/check_manual.py`, JS 문법 확인은 파이썬 `esprima`(conda `ProjectLucia`에 있다 — 브라우저 없이).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **캐릭터 앱 C7·C8을 구현한 커밋 `e1485be4` 또는 그 뒤에서 시작한다**(C9가 먼저 들어와도 된다 — C9는 관리 패널 웹 `OpenMascotAI_Server/Ui/web`도, 이 계획이 고치는 파일도 고치지 않는다). 확인: `Test-Path scripts/docs/seed_shots.py`가 `False`(이 계획을 아직 하지 않았다 — `True`면 누가 이미 한 것이니 멈추고 보고한다)이고 `Test-Path docs/manual/ko/images/server/asr.png`가 `True`. 시작 전에 `git status --short`에 이 문서(아직 커밋하지 않았다면 `?? docs/superpowers/plans/2026-10-23-manual-m3p-control-panel-shots.md`)와 추적하지 않는 `result.json`(있다면) 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **캐릭터 앱 C7·C8을 구현한 커밋 `e1485be4` 또는 그 뒤에서 시작한다**(C9가 먼저 들어와도 된다 — C9는 관리 패널 웹 `OpenMascotAI_Server/Ui/web`도, 이 계획이 고치는 파일도 고치지 않는다). 확인: `Test-Path scripts/docs/seed_shots.py`가 `False`(이 계획을 아직 하지 않았다 — `True`면 누가 이미 한 것이니 멈추고 보고한다)이고 `Test-Path docs/manual/ko/images/server/asr.png`가 `True`. 시작 전에 `git status --short`에 이 문서(아직 커밋하지 않았다면 `?? docs/superpowers/plans/2026-10-23-manual-m3p-control-panel-shots.md`)와 추적하지 않는 `result.json`(있다면) 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
 - 이 계획이 고치는 파일: `scripts/docs/`의 `shoot_server.py`·`test_shoot_server.py`·`run_manager.py`·`test_check_manual.py`와 새 `seed_shots.py`·`test_seed_shots.py`, `docs/manual/README.md`·`docs/manual/SHOTLIST.md`, `docs/manual/{ko,en}/` 아래 설명서 페이지 열 개씩(`server/monitoring.md`·`devices.md`·`logs.md`·`maintenance.md`·`character.md`·`tts-filter-rag.md`·`memory.md`, `getting-started/install-server.md`, `troubleshooting.md`)과 `images/server/`의 PNG. **관리 패널(`OpenMascotAI_Server/Ui/web`)과 서버 코드(`OpenMascotAI_Server/Core`)는 고치지 않는다.**
 - **겹치는 계획(M3C — 캐릭터 앱 설명서·그림, 따로 계획)**: `docs/manual/SHOTLIST.md`(클라이언트 절·4차 목록 클라이언트 표·진행 표시 마지막 줄), `docs/manual/README.md`(스크린샷 절의 클라이언트 문단), `troubleshooting.md`(클라이언트 절)를 M3C도 고칠 수 있다. 이 계획의 블록은 관리 패널 몫의 줄만 바꾼다. 어느 쪽이 먼저 들어오든 각 Task를 시작할 때 '바꾸기 전'을 실제 글에서 다시 확인한다(아래 규칙).
 - 이 계획의 모든 '바꾸기 전' 글은 커밋 `e1485be4`의 글에 Task 1부터 차례로 적용하며 그 시점에 파일 안에서 정확히 한 번 나오는 것을 스크립트로 확인했다(끝의 계획 검증 기록). **그 뒤 다른 일(예: M3C)이 같은 파일을 고쳤으면 '바꾸기 전'이 맞지 않을 수 있다 — 실행 전에 각 Task의 '바꾸기 전'을 실제 글에서 한 번 더 확인하고, 맞지 않으면 짐작해 고치지 말고 그 자리의 실제 글을 보고 '바꾸기 전'만 실제 글로 맞춘다(바꾼 뒤의 뜻은 그대로) — 판단이 서지 않으면 멈추고 보고한다.** 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글 기준이다. 새 파일은 처음부터 끝까지 블록 그대로 쓴다.
 - **줄끝**: 저장소는 LF(`.gitattributes` `* text=auto eol=lf` — `.ps1`·`.bat`·`.cmd`만 CRLF)이고 이 계획의 블록도 LF다. 이 계획이 고치는 파일은 모두 LF다(`git ls-files --eol <경로>`로 본다 — Git Bash의 `grep`은 CR을 숨긴다). 스크래치 도우미 `m3pshot.ps1`(Task 2 — 커밋하지 않는다)은 Write 도구로 쓴 뒤 BOM만 붙인다(Task 2 Step 2 — Windows PowerShell 5.1이 한글을 바로 읽게).
 - 표기: "편집 `경로`" = Edit 도구로 '바꾸기 전'을 '바꾼 뒤'로(여러 줄이면 묶음 전체가 한 번에 맞아야 한다), "새 파일 `경로`" = Write 도구로 그 내용 그대로. 그림 파일은 명령으로만 옮긴다(Copy-Item·`git rm`).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY` — PowerShell `$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"`)를 `-X utf8`로 — 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`. **`-I`는 쓰지 않는다** — `run_manager.py`·`seed_shots.py`는 같은 폴더(`scripts/docs`)의 모듈을 부르는데 `-I`는 스크립트 폴더를 경로에서 뺀다.
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY` — PowerShell `$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"`)를 `-X utf8`로 — 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`. **`-I`는 쓰지 않는다** — `run_manager.py`·`seed_shots.py`는 같은 폴더(`scripts/docs`)의 모듈을 부르는데 `-I`는 스크립트 폴더를 경로에서 뺀다.
 - 파일은 Edit·Write 도구로 고친다. **셸 heredoc·PowerShell here-string으로 파일·커밋 메시지를 쓰지 않는다**(이 환경의 셸은 역슬래시를 바꿔 쓴다). 이 환경의 Write/Edit는 역슬래시-u 이스케이프(`\` 뒤 `u`와 16진 넷)를 풀어 저장한 사고가 있었다 — 이 계획의 블록에는 그 꼴이 없다. 파이썬 글의 `\\`·`\n`과 정규식은 그대로 쓴다.
 - **무거운 작업은 Task 2(촬영)뿐이고 조정자가 승인한 뒤에만 한다.** 한 번에 하나다 — 다른 에이전트의 Unity·빌드·브라우저 확인이 돌고 있으면 끝날 때까지 기다린다(`Get-Process Unity, chrome-headless-shell, headless_shell -ErrorAction SilentlyContinue`로 본다). 이 PC는 무거운 부하에서 멈춘다(2026-10-22 하루 세 번) — 관리 서버와 촬영 도구를 띄우는 PowerShell 자신을 먼저 **논리 프로세서 4개(`ProcessorAffinity = 0xF`)·낮은 우선순위(`BelowNormal`)**로 묶어 자식(파이썬·uv·크로미움)이 물려받게 한다(도우미 `m3pshot.ps1`이 dot-source될 때 한다). Task 1·3·4·5는 가벼운 일(편집·pytest·검사기·파일 복사)이다.
 - **사용자의 실제 관리 패널·서버·데이터는 건드리지 않는다.** 촬영용 관리 서버는 스크래치 포트 3973(실제 관리 패널 3990~4009·서버 3545·3546·3982·3983·4595와 겹치지 않는다 — 계획을 쓸 때 3970~4009에 듣는 프로그램이 없었고 Windows 예약 포트 범위에도 들지 않았다; 실행 때 다시 본다). 실제 `OpenMascotAI_Server/data/`·사용자 앱 설정(LocalLow·HKCU `MelissaIndustry\OpenMascotAI`·Builds 폴더)·Windows 시작 프로그램(HKCU `…\CurrentVersion\Run`)에 쓰지 않는다. 촬영하는 관리 패널에서 **[시작]·'켜는 방법' 두 칸·[폴더 열기]·다운로드·[다시 등록]은 누르지 않는다**(서버를 켜면 포트 정리가 실제 서버를 끌 수 있고, 칸은 시작 프로그램을, [폴더 열기]는 탐색기를, 다운로드는 정션 너머 실제 `Models/`·`Lib/`를 건드린다). 누르는 것은 촬영 도구의 장면 걸음뿐이다(진단 묶음 미리보기 — 저장 안 함, 접속 코드 [만들기] — 복사본의 `data/secrets.json`에만, [미리 듣기] — 응답을 가로챈다).
@@ -62,7 +62,7 @@ Expected: HEAD가 `e1485be4`이거나 그 뒤(그 뒤면 `git log --oneline e148
 - [ ] **Step 2: 기준선**
 
 ```powershell
-$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"
+$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"
 & $PY -X utf8 -m pytest scripts/docs -p no:cacheprovider -q
 & $PY -X utf8 scripts/docs/check_manual.py docs/manual/ko docs/manual/en
 ```
@@ -1465,10 +1465,10 @@ Expected: 첫 줄 아무것도 없음(다른 Unity·헤드리스 브라우저가
 # 물려받는다(이 PC는 무거운 부하에서 멈춘다). 정션은 cmd rmdir로만 지운다 — Remove-Item -Recurse는 정션을 따라가 원본(실제 Lib·Models)을
 # 지울 수 있다.
 $ErrorActionPreference = "Stop"
-$Repo = "C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI"
+$Repo = "C:\Users\<사용자>\Documents\GitHub\OpenMascotAI"
 $Shot = $PSScriptRoot                                   # 이 파일이 든 폴더(<스크래치>\m3pshot)
 $J = Join-Path $env:TEMP "OpenMascotAI-docs"            # 복사본을 부르는 짧은 정션 — 화면 경로에 스크래치 폴더 이름이 나오지 않게
-$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"
+$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"
 $Tar = "$env:SystemRoot\System32\tar.exe"               # Windows의 bsdtar(Git의 GNU tar는 C:를 원격 주소로 읽는다)
 $Uv = (Get-Command uv -ErrorAction SilentlyContinue).Source   # PATH에 없으면 WinGet 설치 자리
 if (-not $Uv) { $Uv = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe\uv.exe" }

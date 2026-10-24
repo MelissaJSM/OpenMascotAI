@@ -119,7 +119,7 @@ def test_list_roots_nonempty():
 @pytest.mark.skipif(os.name != "nt", reason="8.3 짧은 이름은 Windows만")
 def test_list_dir_gives_long_paths_for_short_names(tmp_path):
     """참조 음성 미리듣기는 허용 폴더(사용자 폴더 등)를 글자로 먼저 비교한다(보고서 F18) — 선택기가 8.3 짧은 이름
-    (C:\\Users\\RPIO_D~1\\…)을 그대로 돌려주면 사용자 폴더 안의 파일도 거부된다. 선택기는 긴 경로를 준다."""
+    (C:\\Users\\USERNA~1\\…)을 그대로 돌려주면 사용자 폴더 안의 파일도 거부된다. 선택기는 긴 경로를 준다."""
     import ctypes
     (tmp_path / "voice.wav").write_bytes(b"RIFF")
     buf = ctypes.create_unicode_buffer(32768)

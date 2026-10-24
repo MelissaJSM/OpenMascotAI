@@ -12,15 +12,15 @@
 
 ## 0. 공통 규칙
 
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`. 클라이언트 `OpenMascotAI_Client/`(스크립트 루트 `Assets/Scripts/OpenMascotAI/`, 네임스페이스 = 폴더), 서버 `OpenMascotAI_Server/`, 문서 `docs/manual/{ko,en}/`.
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`. 클라이언트 `OpenMascotAI_Client/`(스크립트 루트 `Assets/Scripts/OpenMascotAI/`, 네임스페이스 = 폴더), 서버 `OpenMascotAI_Server/`, 문서 `docs/manual/{ko,en}/`.
 - **브랜치**: `feature/chat-sessions-client`(main 22a40a40에서). 커밋 메시지는 `feat(client): …`/`feat(web): …`/`docs(manual): …`/`docs(spec): …` 꼴 + 끝에 `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`. 저장소 루트의 추적 안 된 `result.json`은 커밋하지 않는다.
-- **파이썬**은 반드시 `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe`(시스템 python에는 pytest가 없다). 서버 pytest는 `OpenMascotAI_Server/`에서, i18n 게이트·설명서 검사는 저장소 루트에서.
+- **파이썬**은 반드시 `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe`(시스템 python에는 pytest가 없다). 서버 pytest는 `OpenMascotAI_Server/`에서, i18n 게이트·설명서 검사는 저장소 루트에서.
 - **Unity 배치**: 에디터가 프로젝트를 열고 있으면 배치 실행이 실패한다(`OpenMascotAI_Client/Temp/UnityLockfile`이 있으면 열려 있는 것 — 사용자에게 닫아 달라고 보고하고 멈춘다). 모든 Unity 실행은 아래 PowerShell 함수로(무거운 작업은 CPU를 제한한다 — PC WHEA 멈춤 이력):
 
 ```powershell
 function Invoke-Unity([string[]]$UnityArgs, [int]$TimeoutMin = 40) {
   $exe = "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe"
-  $proj = "C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI\OpenMascotAI_Client"
+  $proj = "C:\Users\<사용자>\Documents\GitHub\OpenMascotAI\OpenMascotAI_Client"
   if (Test-Path "$proj\Temp\UnityLockfile") { throw "Unity 에디터가 프로젝트를 열고 있다 — 닫은 뒤 다시" }
   $p = Start-Process -FilePath $exe -ArgumentList (@("-batchmode", "-projectPath", $proj) + $UnityArgs) -PassThru
   $p.ProcessorAffinity = 0xFFF; $p.PriorityClass = "BelowNormal"
@@ -81,7 +81,7 @@ function Invoke-Unity([string[]]$UnityArgs, [int]$TimeoutMin = 40) {
 - [ ] **Step 1: 브랜치**
 
 ```bash
-cd C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI && git checkout -b feature/chat-sessions-client main && git log --oneline -1
+cd C:/Users/<사용자>/Documents/GitHub/OpenMascotAI && git checkout -b feature/chat-sessions-client main && git log --oneline -1
 ```
 Expected: `22a40a40 chore(server): 대화 세션 마무리 …`.
 
@@ -2267,7 +2267,7 @@ Expected: 컴파일 0 에러; 첫 Bake 로그에 `[LogSessionPaneBaker] OK — �
 - [ ] **Step 5: i18n(client) — 씬·코드의 새 키 채우기**
 
 ```bash
-cd C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI
+cd C:/Users/<사용자>/Documents/GitHub/OpenMascotAI
 python scripts/i18n/i18n_scan.py sync
 python scripts/i18n/i18n_scan.py missing client
 ```
@@ -2334,7 +2334,7 @@ Expected: 실패 1건(`OrtUnityEnvTest.GetOrtLibPathExists`, 기존)뿐이고 `t
 - [ ] **Step 2: 플레이어 빌드(스크래치)**
 
 ```powershell
-$scratch = "C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\e40e1713-b6b0-480c-b402-073f98355de8\scratchpad"
+$scratch = "C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\e40e1713-b6b0-480c-b402-073f98355de8\scratchpad"
 cmd /c mklink /J "$env:TEMP\omabuild" "$scratch\build"     # 경로 260자 대비(먼저 New-Item -ItemType Directory "$scratch\build")
 Invoke-Unity @("-quit", "-executeMethod", "OpenMascotAI.EditorTools.PlayerBuild.Win64", "-buildDir", "$env:TEMP\omabuild", "-logFile", "$proj\Logs\sessions_build.log") -TimeoutMin 40
 Select-String "$proj\Logs\sessions_build.log" -Pattern "Build succeeded|Build failed|error CS" | Select-Object -Last 3
@@ -2344,7 +2344,7 @@ Expected: `Build succeeded`. 끝나면 정션만 `cmd /c rmdir "$env:TEMP\omabui
 - [ ] **Step 3: 무인 캡처 조건 확인**
 
 캡처는 **실제 대화 내용**이 찍히므로 스크래치에만 저장하고 설명서 교체는 하지 않는다(사용자 확인 뒤). 아래 셋 중 하나라도 아니면 캡처를 건너뛰고 보고에 적는다:
-1. 서버가 떠 있다 — 사용자 빌드 설정의 서버 주소로 `GET http://<serverHost>:3545/health`가 200(`$s = Get-Content "C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI\OpenMascotAI_Client\Builds\settings.json" | ConvertFrom-Json` 에서 호스트·포트 — 키 이름은 파일에서 읽어 확인).
+1. 서버가 떠 있다 — 사용자 빌드 설정의 서버 주소로 `GET http://<serverHost>:3545/health`가 200(`$s = Get-Content "C:\Users\<사용자>\Documents\GitHub\OpenMascotAI\OpenMascotAI_Client\Builds\settings.json" | ConvertFrom-Json` 에서 호스트·포트 — 키 이름은 파일에서 읽어 확인).
 2. 사용자가 PC를 쓰고 있지 않다 — `GetLastInputInfo`로 입력 유휴 60초 이상(클라 무인 캡처 요령 메모).
 3. 주 모니터가 켜져 있고 해상도를 실행 때마다 다시 읽는다(좌표 하드코딩 금지).
 
@@ -2894,7 +2894,7 @@ Pick one session under **Conversation** to export only that conversation. **All*
 - [ ] **Step 8: 검사·커밋**
 
 ```bash
-cd C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI
+cd C:/Users/<사용자>/Documents/GitHub/OpenMascotAI
 python scripts/docs/check_manual.py docs/manual/ko && python scripts/docs/check_manual.py docs/manual/en
 git diff --stat docs/manual
 ```
@@ -2914,7 +2914,7 @@ Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>"
 - [ ] **Step 1: 저장소 게이트 일괄**
 
 ```bash
-cd C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI
+cd C:/Users/<사용자>/Documents/GitHub/OpenMascotAI
 python -m pytest scripts/i18n -q -p no:cacheprovider
 python scripts/i18n/i18n_scan.py missing client && python scripts/i18n/i18n_scan.py missing web
 python scripts/docs/check_manual.py docs/manual/ko && python scripts/docs/check_manual.py docs/manual/en
@@ -2936,7 +2936,7 @@ Expected: 0 에러, 네 Verify 모두 `VERIFY OK`(`ServerFeatureUiBaker.Verify`�
 - [ ] **Step 3: 작업 트리 확인**
 
 ```bash
-cd C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI && git status --short && git log --oneline main..HEAD
+cd C:/Users/<사용자>/Documents/GitHub/OpenMascotAI && git status --short && git log --oneline main..HEAD
 ```
 Expected: 추적 안 된 것은 `result.json`과 `OpenMascotAI_Client/Logs/*`(.gitignore 대상인지 확인 — 아니면 커밋하지 않는다)뿐, 커밋 7개(Task 0·1·2·3·4·6·7).
 

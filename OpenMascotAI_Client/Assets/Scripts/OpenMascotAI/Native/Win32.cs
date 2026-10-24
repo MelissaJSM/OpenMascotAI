@@ -543,7 +543,7 @@ namespace OpenMascotAI.Native
         static extern uint GetLongPathNameW(string lpszShortPath, StringBuilder lpszLongPath, uint cchBuffer);
 
         /// <summary>
-        /// 8.3 짧은 이름(C:\Users\RPIO_D~1\…)을 긴 이름으로. GetLongPathName은 존재하는 경로만 받으므로,
+        /// 8.3 짧은 이름(C:\Users\USERNA~1\…)을 긴 이름으로. GetLongPathName은 존재하는 경로만 받으므로,
         /// 지워진 파일은 존재하는 부모까지 올라가 긴 이름을 얻고 파일 이름을 다시 붙인다. 실패하면 입력 그대로.
         /// </summary>
         public static string LongPath(string path)

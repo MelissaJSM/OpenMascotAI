@@ -9,7 +9,7 @@
 **Tech Stack:** Unity 6000.3.5f2(배치 모드), C#, EditMode(NUnit), Python 3(이동·using 보조 스크립트, 스크래치패드).
 
 **공통 명령** (Git Bash):
-- `UNITY="C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"`, `REPO=/c/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI`, `CLIENT="$REPO/OpenMascotAI_Client"`, `SCR="$CLIENT/Assets/Scripts/OpenMascotAI"`, `SCRATCH="C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/2dd89b57-7169-4209-b522-2d9612f39547/scratchpad"`.
+- `UNITY="C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"`, `REPO=/c/Users/<사용자>/Documents/GitHub/OpenMascotAI`, `CLIENT="$REPO/OpenMascotAI_Client"`, `SCR="$CLIENT/Assets/Scripts/OpenMascotAI"`, `SCRATCH="C:/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/2dd89b57-7169-4209-b522-2d9612f39547/scratchpad"`.
 - **게이트(EditMode)**: `"$UNITY" -batchmode -projectPath "$CLIENT" -runTests -testPlatform EditMode -testResults "$SCRATCH/em.xml" -logFile "$SCRATCH/em.log"` (**`-quit` 금지**, 한 번에 Unity 하나, 3~6분). 확인: `grep -c "error CS" "$SCRATCH/em.log"` → 0, `grep -o 'total="[0-9]*" passed="[0-9]*" failed="[0-9]*"' "$SCRATCH/em.xml" | head -1` → 기준선 `total="2054" passed="2053" failed="1"`(실패 1건은 `OrtUnityEnvTest.GetOrtLibPathExists` — 서드파티). 삭제/추가한 테스트만큼 total이 바뀐다(태스크마다 기대값 명시). **후기 정정(2026-09-17, Task 9)**: 집필 당시 기준선 2054는 Task 1 착수 전 별도 드리프트(추정 2027)를 반영하지 못한 값이었다. Task 2에서 `AudioResamplerTests`(6건, `[Test]` 6개) 삭제 이후 나머지 태스크는 순증감 없이 이동·분할만 했고, Task 9에서 실측한 최종 EditMode 기준선은 `total="2021" passed="2020" failed="1"`(실패 1건은 여전히 `OrtUnityEnvTest`)이다.
 - **씬 스캔**: `"$UNITY" -batchmode -quit -projectPath "$CLIENT" -executeMethod OpenMascotAI.EditorTools.SceneMissingScriptScan.Scan -logFile "$SCRATCH/scan.log"` → 로그에서 스캔 결과 줄 확인(missing 0). 클래스의 네임스페이스는 `grep -n "^namespace" "$SCR/Editor/SceneMissingScriptScan.cs"`로 먼저 확인해 `-executeMethod` 인자를 맞춘다.
 - **빌드**(단계 끝): `"$UNITY" -batchmode -quit -projectPath "$CLIENT" -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 -buildDir "$SCRATCH/build-client" -logFile "$SCRATCH/build.log"` → `[PlayerBuild] Succeeded`.
@@ -208,6 +208,6 @@ print("using added in", touched, "files")
 
 ### Task 9: 마무리 — 빌드·i18n·스펙 상태
 
-- [x] **Step 1: 전체 게이트** — EditMode 기준선(기대 total 기록), 씬 스캔 0, Win64 빌드 `[PlayerBuild] Succeeded`, 저장소 루트 `/c/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/i18n -q` 통과.
+- [x] **Step 1: 전체 게이트** — EditMode 기준선(기대 total 기록), 씬 스캔 0, Win64 빌드 `[PlayerBuild] Succeeded`, 저장소 루트 `/c/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/i18n -q` 통과.
 - [x] **Step 2: 잔재 검색** — `grep -rn "MySQLManager\|Jarvis.Tools.Native\|OpenMascotAI.Server.SettingController" "$CLIENT/Assets" --include=*.cs` → 0. `find "$SCR" -name '*.cs' | xargs -I{} sh -c 'ns=$(grep -m1 -oE "^namespace [A-Za-z0-9_.]+" {} | cut -d" " -f2); d=$(dirname {} | sed "s#$SCR/##; s#/#.#g"); [ "$ns" != "OpenMascotAI.$d" ] && echo "{} $ns"'` → Intro/Model(asmdef 루트 예외)·Editor·ThirdParty 외 0.
 - [x] **Step 3: 스펙 상태 줄** — `- 상태: 구현 완료(2026-09-17) — EditMode N/N+1·씬 스캔 0·Win64 빌드·i18n OK. 사용자 수동 §6-4 대기.` 계획 체크박스 `[x]`. 커밋 `docs(client): 3차 정리 2단계 완료`.

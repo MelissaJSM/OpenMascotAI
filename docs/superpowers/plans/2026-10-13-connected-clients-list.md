@@ -14,8 +14,8 @@
 
 ## 공통 준비
 
-- 저장소 루트 `C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI`(아래 `ROOT`), 서버 `ROOT/OpenMascotAI_Server`(아래 `SERVER`), 클라 `ROOT/OpenMascotAI_Client`.
-- **파이썬은 반드시 절대경로** `C:/Users/RPIO_DEV_EX/.conda/envs/projectLucia/python.exe`(아래 `PY`). 셸의 `python`은 시스템 파이썬이라 서버 의존성이 없다.
+- 저장소 루트 `C:/Users/<사용자>/Documents/GitHub/OpenMascotAI`(아래 `ROOT`), 서버 `ROOT/OpenMascotAI_Server`(아래 `SERVER`), 클라 `ROOT/OpenMascotAI_Client`.
+- **파이썬은 반드시 절대경로** `C:/Users/<사용자>/.conda/envs/projectLucia/python.exe`(아래 `PY`). 셸의 `python`은 시스템 파이썬이라 서버 의존성이 없다.
 - 서버 pytest는 `SERVER`에서: `cd SERVER && PY -m pytest <파일> -q`. i18n 게이트·설명서 검사기는 `ROOT`에서.
 - 커밋 메시지는 한국어라 heredoc 대신 **Write 도구로 UTF-8 파일에 쓰고 `git commit -F <파일>`**(인코딩 깨짐 방지). 메시지 끝에 빈 줄 뒤 `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
 - 작업 브랜치 `feat/connected-clients-list`에서 커밋하고 Task 7에서 main에 병합한다(저장소 관례). `result.json`(루트의 추적 안 된 파일)은 절대 add 하지 않는다.
@@ -746,7 +746,7 @@ git commit -F <메시지 파일>
 
 PowerShell:
 ```powershell
-& "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath "C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI\OpenMascotAI_Client" -runTests -testPlatform EditMode -testFilter "OpenMascotAI.Server.Protocol.Tests.ServerUrlsTests" -testResults "<스크래치패드>\serverurls.xml" -logFile "<스크래치패드>\unity-serverurls.log" -quit
+& "C:\Program Files\Unity\Hub\Editor\6000.3.5f2\Editor\Unity.exe" -batchmode -projectPath "C:\Users\<사용자>\Documents\GitHub\OpenMascotAI\OpenMascotAI_Client" -runTests -testPlatform EditMode -testFilter "OpenMascotAI.Server.Protocol.Tests.ServerUrlsTests" -testResults "<스크래치패드>\serverurls.xml" -logFile "<스크래치패드>\unity-serverurls.log" -quit
 Select-String -Path "<스크래치패드>\serverurls.xml" -Pattern '<test-run ' | Select-Object -First 1
 ```
 Expected: `result="Passed"`, `failed="0"`, `total`은 기존 ServerUrlsTests 수 + 3. 결과 XML이 없으면 로그에서 `error CS`를 찾는다(컴파일 오류 0이어야 한다). 3~5분 걸린다(timeout 600000).

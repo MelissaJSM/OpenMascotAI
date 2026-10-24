@@ -6,7 +6,7 @@
 
 **Architecture:** `Core/llm/prompts.py`에 `IMAGE_LOOKUP_BLOCK` 상수와 `image_lookup` 키워드를 더해 **마지막 user 메시지에만** 블록을 끼운다(system·히스토리·바이트 고정 지시문 불변). `Core/jarvis/turn.py::_prepare_tool_context`가 "첨부 있음 ∧ 도구 목록에 web_search 있음"일 때만 켠다. 실측은 기존 `devtools/eval/web_autosearch_battery.py`에 `--mode image`를 더하고, 케이스·사진 준비·판정은 새 `devtools/eval/prompts_image.py`가 맡는다(위키미디어 공용 PD/CC0 사진은 실행 때 내려받아 캐시, 합성 카드는 PIL).
 
-**Tech Stack:** Python 3.13(conda `ProjectLucia`, `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe`), pytest, Pillow, urllib(표준), llama-server(Qwen3.8-27B + mmproj). 서버 루트 = `OpenMascotAI_Server/`(모든 `pytest`·`python -m` 명령은 여기서). 브랜치 `feat/image-lookup-hint`(스펙 커밋 c36786a3 위).
+**Tech Stack:** Python 3.13(conda `ProjectLucia`, `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe`), pytest, Pillow, urllib(표준), llama-server(Qwen3.8-27B + mmproj). 서버 루트 = `OpenMascotAI_Server/`(모든 `pytest`·`python -m` 명령은 여기서). 브랜치 `feat/image-lookup-hint`(스펙 커밋 c36786a3 위).
 
 ---
 
@@ -112,7 +112,7 @@ def test_empty_block_constant_means_no_hint(monkeypatch):
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `cd OpenMascotAI_Server && C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/llm/test_llm_prompts_image.py -q`
+Run: `cd OpenMascotAI_Server && C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/llm/test_llm_prompts_image.py -q`
 Expected: 5 failed — `AttributeError: module 'Core.llm.prompts' has no attribute 'IMAGE_LOOKUP_BLOCK'` / `TypeError: ... unexpected keyword argument 'image_lookup'`
 
 - [ ] **Step 3: 구현**
@@ -189,7 +189,7 @@ def build_jarvis_chat_messages(user_input, history_log, emotion, has_image=False
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/llm/test_llm_prompts_image.py tests/llm/test_llm_prompts_web.py tests/llm/test_llm_prompts.py -q`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/llm/test_llm_prompts_image.py tests/llm/test_llm_prompts_web.py tests/llm/test_llm_prompts.py -q`
 Expected: 모두 passed (`test_web_addendum_text_is_pinned`의 해시 그대로 통과 — [웹 검색] 지시문은 손대지 않았다)
 
 - [ ] **Step 5: 커밋**
@@ -260,7 +260,7 @@ def test_jarvis_turn_without_web_tools_has_no_lookup_block(env, monkeypatch):
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/server/test_ws_chat_web_tools.py -q -k lookup_block`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/server/test_ws_chat_web_tools.py -q -k lookup_block`
 Expected: `test_image_turn_gets_the_lookup_block_in_the_user_message` FAIL(`assert '[사진 확인]' in …`), 나머지 2건 PASS(아직 아무 데도 블록이 없으니까 — 구현 뒤에도 그대로 PASS여야 한다)
 
 - [ ] **Step 3: 구현**
@@ -289,7 +289,7 @@ Expected: `test_image_turn_gets_the_lookup_block_in_the_user_message` FAIL(`asse
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/server/test_ws_chat_web_tools.py tests/server/test_ws_chat_jarvis_stream.py tests/server/test_ws_chat_jarvis_new_tools.py tests/server/test_prefix_warmup.py -q`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/server/test_ws_chat_web_tools.py tests/server/test_ws_chat_jarvis_stream.py tests/server/test_ws_chat_jarvis_new_tools.py tests/server/test_prefix_warmup.py -q`
 Expected: 모두 passed (`test_prefix_warmup.py`가 없으면 그 경로는 빼고 `tests/server -q -k warmup`으로 확인)
 
 - [ ] **Step 5: 커밋**
@@ -398,7 +398,7 @@ def test_commons_thumb_returns_thumb_url_for_cc0(monkeypatch):
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_prompts_image.py -q`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_prompts_image.py -q`
 Expected: `ModuleNotFoundError: No module named 'devtools.eval.prompts_image'`
 
 - [ ] **Step 3: 구현**
@@ -597,7 +597,7 @@ devtools/eval/images/
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_prompts_image.py -q`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_prompts_image.py -q`
 Expected: 8 passed
 
 - [ ] **Step 5: 커밋**
@@ -654,7 +654,7 @@ def test_summarize_image_renders_table_with_each_case():
 
 - [ ] **Step 2: 실패 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_web_autosearch_battery.py -q`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_web_autosearch_battery.py -q`
 Expected: `ImportError: cannot import name 'score_image'`
 
 - [ ] **Step 3: 구현**
@@ -773,7 +773,7 @@ async def _run_one(text: str, *, jarvis: dict | None, executed: list, image_ids:
 
 - [ ] **Step 4: 통과 확인**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_web_autosearch_battery.py tests/devtools/test_prompts_image.py -q`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/devtools/test_web_autosearch_battery.py tests/devtools/test_prompts_image.py -q`
 Expected: 모두 passed
 
 - [ ] **Step 5: 커밋**
@@ -791,12 +791,12 @@ git commit -m "feat(devtools): 배터리 --mode image — 사진 15장 스테이
 
 - [ ] **Step 1: 서버 전체 pytest**
 
-Run: `cd OpenMascotAI_Server && C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest -q -p no:cacheprovider 2>&1 | tail -5`
+Run: `cd OpenMascotAI_Server && C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest -q -p no:cacheprovider 2>&1 | tail -5`
 Expected: `… passed` (기준 4762 + 새 테스트 18; `tests/manager/test_supervisor.py` 2건은 main에서 이미 실패 중이면 그대로 둔다 — 메모리 기록 2026-09-09)
 
 - [ ] **Step 2: i18n 게이트**
 
-Run: `cd .. && C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest scripts/i18n -q`
+Run: `cd .. && C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest scripts/i18n -q`
 Expected: 44 passed (프롬프트 상수는 줄마다 `# loc-ignore`, 화면 문구 추가 없음)
 
 - [ ] **Step 3: 깨진 게 있으면 고치고 커밋**
@@ -824,7 +824,7 @@ git commit -m "test(server): 사진 확인 블록 게이트 통과 정리"
 import json, os, platform, sqlite3, subprocess, sys, time
 from types import SimpleNamespace
 
-ROOT = r"C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI\OpenMascotAI_Server"
+ROOT = r"C:\Users\<사용자>\Documents\GitHub\OpenMascotAI\OpenMascotAI_Server"
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT); sys.path.insert(0, ROOT)
 
@@ -877,24 +877,24 @@ else:
     raise SystemExit("health timeout")
 ```
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe <scratchpad>\launch_llm.py`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe <scratchpad>\launch_llm.py`
 Expected: `backend: cuda | ctx: 13312 | mmproj: mmproj-BF16.gguf` … `ready in NNs` (mmproj가 `-`면 사진을 못 본다 — DB의 MMPROJ_PATH/모델 폴더 확인)
 
 OpenMascotAI 서버(관리 패널)가 이미 떠 있어 llama-server가 돌고 있으면 이 단계는 건너뛴다(같은 포트).
 
 - [ ] **Step 2: 기준선(블록 없음)**
 
-Run: `cd OpenMascotAI_Server && C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -X utf8 -m devtools.eval.web_autosearch_battery --mode image --character lucia --no-tts --no-image-hint`
+Run: `cd OpenMascotAI_Server && C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -X utf8 -m devtools.eval.web_autosearch_battery --mode image --character lucia --no-tts --no-image-hint`
 Expected: 첫 실행은 공용 사진 11장 내려받기(케이스당 2초 쉼) → 15케이스 진행 줄 → `### image / lucia / 블록 OFF(기준선) — PASS|FAIL` 표. 429가 나면 1분 뒤 다시(캐시된 장은 다시 받지 않는다).
 
 - [ ] **Step 3: 블록 ON**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -X utf8 -m devtools.eval.web_autosearch_battery --mode image --character lucia --no-tts`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -X utf8 -m devtools.eval.web_autosearch_battery --mode image --character lucia --no-tts`
 Expected: `### image / lucia / 블록 ON — PASS` (양성 검색 ≥ 8/10, 정답 ≥ 7/10, 음성 ≤ 1/5)
 
 - [ ] **Step 4: (선택) 자비스 변형**
 
-Run: `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -X utf8 -m devtools.eval.web_autosearch_battery --mode image --character lucia --no-tts --jarvis`
+Run: `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -X utf8 -m devtools.eval.web_autosearch_battery --mode image --character lucia --no-tts --jarvis`
 Expected: 표 — 합격선은 같이 적용하되 참고용(자비스는 첫 호출만 사진을 본다, 스펙 §3-4)
 
 - [ ] **Step 5: 판정과 기록**
@@ -985,7 +985,7 @@ If you attach a picture and ask what something in it is, the character turns the
 
 - [ ] **Step 5: 설명서 검사 게이트**
 
-Run: `cd <repo root> && C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest scripts/i18n -q && C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest OpenMascotAI_Server/tests/manager/test_web_ui_static.py -q`
+Run: `cd <repo root> && C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest scripts/i18n -q && C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest OpenMascotAI_Server/tests/manager/test_web_ui_static.py -q`
 Expected: 모두 passed (설명서 페이지 목록·링크 검사 포함)
 
 - [ ] **Step 6: 커밋**

@@ -2,7 +2,7 @@
 # Core/manager/browse.py
 # 웹 파일 선택기 백엔드 — 디렉터리 목록 조회 (QFileDialog 대체) + 탐색기로 폴더 열기.
 # 관리 서버는 127.0.0.1 전용이므로 로컬 사용자 자신의 파일 탐색 용도다.
-# 경로는 긴 이름으로 돌려주고(8.3 짧은 이름 RPIO_D~1 → 긴 이름), 처음 여는 곳은 사용자 폴더다 — 참조 음성 미리듣기
+# 경로는 긴 이름으로 돌려주고(8.3 짧은 이름 USERNA~1 → 긴 이름), 처음 여는 곳은 사용자 폴더다 — 참조 음성 미리듣기
 # (tts_preview, 보고서 F18)가 허용 폴더(사용자 폴더 등)를 경로 글자로 먼저 비교하므로 짧은 이름이면 그 안의 파일도 거부된다.
 # 네트워크(UNC)·장치 이름 공간 경로는 파일 시스템을 건드리기 전에 글자로 거부한다(path_guard, 검토 W3 #1) — GET /api/browse는
 # 쓰기가 아니라 Origin을 보지 않으므로, 패널 밖 요청이 \\서버\공유를 주면 원격 SMB 접속(계정 정보 전송)이 생길 수 있었다.
@@ -29,7 +29,7 @@ def list_roots() -> list[str]:
 
 
 def long_path(path: str) -> str:
-    """Windows 8.3 짧은 이름(C:\\Users\\RPIO_D~1 등)을 긴 이름으로 푼다 — 이름만 늘리고 링크·정션·subst 드라이브는 그대로
+    """Windows 8.3 짧은 이름(C:\\Users\\USERNA~1 등)을 긴 이름으로 푼다 — 이름만 늘리고 링크·정션·subst 드라이브는 그대로
     둔다(GetLongPathNameW). 다른 OS거나 풀지 못하면(없는 경로 등) 받은 그대로. 네트워크·장치 경로는 부르지 않고 받은 그대로
     (GetLongPathNameW도 원격 공유에 접속한다)."""
     if os.name != "nt" or path_guard.is_remote_or_device(path):

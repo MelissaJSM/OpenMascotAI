@@ -108,7 +108,7 @@ git rev-list --count HEAD
 저장소 밖 스크래치패드에 만든다 — 규칙 파일 자체가 계정명을 담고 있어 커밋되면 안 된다.
 
 ```bash
-SCRATCH="/c/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/0ec7b6e9-3b65-450e-92f9-cf8c5d5dd28d/scratchpad"
+SCRATCH="/c/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/0ec7b6e9-3b65-450e-92f9-cf8c5d5dd28d/scratchpad"
 printf '<계정명>==>USERNAME\n' > "$SCRATCH/replace-rules.txt"   # <계정명>은 실제 값으로
 cat "$SCRATCH/replace-rules.txt"
 ```
@@ -129,7 +129,7 @@ git status --short
 ```bash
 export PATH="$PATH:/c/Users/USERNAME/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe"
 cd /c/Users/USERNAME/Documents/GitHub/OpenMascotAI
-SCRATCH="/c/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/0ec7b6e9-3b65-450e-92f9-cf8c5d5dd28d/scratchpad"
+SCRATCH="/c/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/0ec7b6e9-3b65-450e-92f9-cf8c5d5dd28d/scratchpad"
 uv run --with git-filter-repo git-filter-repo --replace-text "$SCRATCH/replace-rules.txt" --force
 ```
 

@@ -9,12 +9,12 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 `tests/manager/test_web_ui_static.py`·기본 화면 문구 게이트 `tests/manager/test_basic_view_copy.py`·`tests/runtime/test_openmascotai.py`), Python(`scripts/i18n` 번역 도구·게이트, `scripts/ui` 금지어 검사기·수집기), playwright(`uv run`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **5d단계가 끝난 HEAD `1cc7b4b9`("5d 마무리 ②")에서 시작한다.** 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **5d단계가 끝난 HEAD `1cc7b4b9`("5d 마무리 ②")에서 시작한다.** 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
 - 이 계획의 모든 '바꾸기 전' 글은 HEAD `1cc7b4b9`의 복사본에 Task 1부터 차례로 적용하며, 그 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(아래 계획 검증 기록). **실행 전에 각 Task의 '바꾸기 전'을 실제 HEAD에서 한 번 더 확인하고(5d 검토 수정 커밋이 뒤에 들어올 수 있다), 맞지 않으면 짐작해 고치지 말고 그 자리의 실제 글을 보고 '바꾸기 전'만 실제 글로 맞춘다(바꾼 뒤의 뜻은 그대로) — 판단이 서지 않으면 멈추고 보고한다.** 이 계획에는 통째로 다시 쓰는 파일이 없다(새 파일은 `js/dialog.js` 하나).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q -p no:cacheprovider`, 44개)는 저장소 루트에서 돌린다. **번역 도구(`scripts/i18n/i18n_scan.py`)는 환경 변수 `PYTHONIOENCODING=utf-8`을 주고 돌린다** — 이 PC의 cp949 콘솔에서 `sync`가 '−' 출력 때 죽는다(PowerShell: `$env:PYTHONIOENCODING = "utf-8"`, Git Bash: 명령 앞에 `PYTHONIOENCODING=utf-8 `).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q -p no:cacheprovider`, 44개)는 저장소 루트에서 돌린다. **번역 도구(`scripts/i18n/i18n_scan.py`)는 환경 변수 `PYTHONIOENCODING=utf-8`을 주고 돌린다** — 이 PC의 cp949 콘솔에서 `sync`가 '−' 출력 때 죽는다(PowerShell: `$env:PYTHONIOENCODING = "utf-8"`, Git Bash: 명령 앞에 `PYTHONIOENCODING=utf-8 `).
 - 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로 고친다. **셸 heredoc으로 코드를 쓰지 않는다** — 이 환경의 셸은 역슬래시를 바꿔 쓴다(`\\` → `\`, `\n`이 줄바꿈이 된다 — 이 계획을 쓰는 중에도 재현됐다). 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 이 계획의 '바꾸기 전'·'바꾼 뒤'·새 코드에는 `\u`가 없다(그런 줄 — `js/i18n.js`의 `keyOf`·`table` 주석 — 은 건드리지 않는다). JS 글자열 안의 `\n`(예전 확인 창 문장을 잇던 줄바꿈)과 테스트의 정규식 `\w`·`\s`·`\(`는 그대로 쓴다(풀리지 않는다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
 - '바꾸기 전'이 여러 줄이면 그 묶음 전체가 한 번에 맞아야 한다(Edit의 old_string). 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글을 기준으로 정확히 한 번 나온다. 새 파일(`js/dialog.js`)은 Write로 쓴다. 테스트 파일·`style.css`·`tabs/memory.js`에 덧붙이는 블록은 그 파일 맨 끝에 붙인다(첫 줄의 빈 줄까지 그대로).
-- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형(`test_js_modules_have_balanced_brackets` — `js/` 폴더를 훑으므로 새 `dialog.js`도 저절로 들어간다), 상대 import 경로, 이름 import(`test_js_named_imports_resolve_to_exports` — 탭 모듈의 새 `import { confirmDialog … } from "…/dialog.js"`도 본다). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
+- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형(`test_js_modules_have_balanced_brackets` — `js/` 폴더를 훑으므로 새 `dialog.js`도 저절로 들어간다), 상대 import 경로, 이름 import(`test_js_named_imports_resolve_to_exports` — 탭 모듈의 새 `import { confirmDialog … } from "…/dialog.js"`도 본다). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 모듈 최상위 상수로 두는 문구는 `// loc-key`. 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞춘다 — 저장소 루트에서 `PYTHONIOENCODING=utf-8`로 `$PY scripts/i18n/i18n_scan.py sync` → 저장소 밖(스크래치 폴더)에 Write로 채움 JSON → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구를 표에서 지운다(− 숫자 — 예전 확인 창 문장들). 채움 파일은 `[{"ko", "ctx", "en"}]` 목록 모양(문맥 없는 줄은 `"ctx": ""`). 영어는 기존 이름과 맞춘다(Apply settings·Restart·Discard changes·Save as profile·Restore previous text·Create·Create new·Restore from backup·Create a backup file now·Low spec·Restore·Build merged model·Notes to remember 등), 대시는 ` - `.
 - 창 글 규칙(공통 설계 §5-4, 승인 시안 panel-d.html): 제목은 하려는 일을 묻는 말("…할까요?" — 입력 창은 하는 일 이름 "대화 이름 바꾸기"), 본문은 목록 — "지워지는 것: …"·"남는 것: …"·되돌릴 수 있는지(자동 백업이 켜져 있어야 되돌릴 수 있는 일은 그렇다고, 아니면 "되돌릴 수 없습니다"), 버튼은 [취소](또는 상황에 맞는 이름 — 받기 취소 창의 [계속 받기], 다시 시작 창의 [나중에 하기]) + 하는 일 이름. 지우거나 덮거나 버리는 일만 빨강(`danger: true` — 첫 포커스는 [취소]), 폼만 바꾸거나 저장·다시 시작하는 일은 파랑. 창 안의 대괄호는 지금 화면에 있는 버튼 이름에만(그 창의 [취소] 포함), 카드 이름은 따옴표. 새로 읽는 일(되돌리기·처음으로·프로필 불러오기·언어·변경 취소·설정 칸 저장)의 창은 `dirty.js`가 아는 것만 사라진다고 말한다 — "[설정 적용]을 누르지 않은 설정 변경"(5d 최종 검토 — 그 밖의 저장하지 않은 입력은 아직 셀 수 없다; [변경 취소]·언어 창만 "저장하지 않은 다른 입력(기억 탭에서 쓰던 글 등)도 사라집니다"를 늘 붙인다 — 버리는 것 자체가 그 창의 일이라서). 사용자 데이터(기억 내용·고른 파일 이름)는 `{label, text, user: true}` 줄 — `data-user-text`로 그려 금지어 검사에서 뺀다.
 - 용어(공통 설계 §5-1, `scripts/ui/terms.json`): 서버(메인 서버 아님 — '관리 서버'도 창 글에 쓰지 않는다: 문구 게이트가 따로 본다)·관리 패널·데이터(DB 아님)·대화 기록·기억·캐릭터 앱·대화 모델·캐릭터 말투(LoRA)·접속 코드(토큰 아님)·그래픽카드. 관리 패널 말투는 합니다체.
@@ -23,7 +23,7 @@
 - Expected의 테스트 수는 5d 끝(`1cc7b4b9`) 복사본에서 잰 값이다(웹 계약 162개 → Task 1 뒤 166 → 168 → 169 → 170 → 171 → 172 → Task 7 뒤 174, 기본 화면 문구 게이트 10 → Task 1 뒤 11 → Task 7 뒤 12, 번역 게이트 44, `tests/runtime/test_openmascotai.py` 48). **실제 HEAD에 5d 검토 수정 커밋이 더 들어와 테스트가 늘었으면 `passed` 수만 다를 수 있다 — `failed` 수와 실패하는 테스트 이름이 같으면 된다.**
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task에 적은 파일만. 푸시하지 않는다.
 - 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
-- uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 7).
+- uv 경로: `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 7).
 - 실제 관리 패널(`openmascotai.py`)은 3990~4009 포트를 쓴다 — 이 계획의 확인용 관리 서버는 **3986**에 PowerShell `Start-Process -PassThru`로 띄우고(Task 7), 끌 때는 받은 PID로 그 프로세스만 끈다 — 같은 이름의 실행기를 다른 작업도 띄우므로 스크립트 이름으로 골라 끄지 않는다. PowerShell을 다른 프로그램(파이썬 등)에서 부를 때는 출력을 파이프로 받지 않는다 — `Start-Process`로 띄운 서버가 그 파이프를 물려받아 부른 쪽이 끝나지 않는다. PID는 파일에 써서 받는다.
 - **안전·개인정보**: 확인용 관리 서버(Task 7)는 이 PC의 실제 데이터(`OpenMascotAI_Server/data/` — 대화·기억·설정·백업)를 쓴다. **창은 열어 보고 [취소]·Esc·바깥 누르기로만 닫는다 — 창의 하는 일 버튼(모두 지우기·되돌리기·처음으로 되돌리기·삭제·덮어쓰기·불러오기·받기 취소·끄기·새로 만들기·종료·지금 업데이트·저장하고 다시 시작·외부 서비스로 바꾸기·그래도 시작·언어 바꾸기 등)은 누르지 않는다.** 하는 일 버튼 쪽 동작은 계획을 검증할 때 스크래치 복사본(새 데이터)에서, **모든 POST·PUT·DELETE를 브라우저 안에서 가짜로 답해** 확인했다(아래 검증 기록 — 스크래치 서버에도 닿지 않았다). 예외는 하나 — 칸을 만졌으면 끝에 [변경 취소]의 창에서 [변경 버리기]로 되돌린다(저장된 설정을 다시 불러올 뿐 데이터·설정 파일에는 아무것도 쓰지 않는다). 기억 탭은 실제 대화 제목·기억이 보이므로 이 확인에서 열지 않는다(입력 창은 가짜 글로 — Task 7 Step 8).
 
@@ -4484,7 +4484,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import argparse
 import sys
 
-sys.path.insert(0, "C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/scripts/docs")
+sys.path.insert(0, "C:/Users/<사용자>/Documents/GitHub/OpenMascotAI/scripts/docs")
 import run_manager as rm  # 가져오는 순간 작업 폴더·sys.path·FFmpeg 경로가 run_manager.py와 똑같이 맞춰진다
 
 
@@ -4500,7 +4500,7 @@ if __name__ == "__main__":
 ```
 
 Run(PowerShell — 띄우고 PID를 적어 둔다):
-`$probe = Start-Process -FilePath "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3986" -WindowStyle Hidden -PassThru; $probe.Id`
+`$probe = Start-Process -FilePath "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3986" -WindowStyle Hidden -PassThru; $probe.Id`
 몇 초 뒤 `Get-NetTCPConnection -LocalPort 3986 -State Listen -ErrorAction SilentlyContinue | Select-Object OwningProcess`에 그 PID가 보이면 준비됐다.
 
 브라우저로 확인한다(개발자 도구 콘솔을 열어 둔다). **이 서버는 실제 데이터를 쓴다 — 창은 열어 보고 [취소]·Esc·바깥 누르기로만 닫는다. 창의 하는 일 버튼은 누르지 않는다**(작업 환경의 '안전·개인정보' — 하는 일 쪽은 계획을 검증할 때 스크래치 복사본에서 가짜 응답으로 확인했다, 아래 검증 기록).

@@ -12,7 +12,7 @@
 
 ## 0. 공통 규칙
 
-- 작업 디렉터리: 서버 코드는 `OpenMascotAI_Server/`, 저장소 루트는 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`. pytest는 `OpenMascotAI_Server/`에서 돌린다(`tests/conftest.py`가 DB_PATH를 tmp로 격리한다).
+- 작업 디렉터리: 서버 코드는 `OpenMascotAI_Server/`, 저장소 루트는 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`. pytest는 `OpenMascotAI_Server/`에서 돌린다(`tests/conftest.py`가 DB_PATH를 tmp로 격리한다).
 - 새 모듈 머리글은 저장소 관례(한국어 설명 + `EN:` 요약 줄)를 따른다. 새 공개 함수·메서드는 docstring을 단다.
 - 화면에 보이는 한국어 문구는 `Core/runtime/ui_text.py`의 `ui_str`(고정)·`ui_text`(값이 끼는 문구)로 만든다(서버 CLAUDE.md 4항). **새 모듈**에서 화면에 안 보이는 한국어 리터럴(`print`·`logger.*`·`f"..."`)이 있는 줄은 전부 같은 줄 끝에 `# loc-ignore`를 단다(허용 목록에 없는 새 파일은 스캐너가 그대로 본다). 기존 파일에 새로 넣는 `print`/`logger` 줄도 같다. Task 9의 `violations` 검사로 확인한다.
 - DB 메서드 실패는 예외 대신 `None`/`False`/`[]`(기존 관례). 서비스 실패는 `{ok: False, error[, error_i18n]}`.
@@ -2615,7 +2615,7 @@ import os
 import sqlite3
 import sys
 
-ROOT = r"C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI\OpenMascotAI_Server"
+ROOT = r"C:\Users\<사용자>\Documents\GitHub\OpenMascotAI\OpenMascotAI_Server"
 sys.path.insert(0, ROOT)
 import Core.runtime.server_config as server_config   # noqa: E402
 

@@ -11,7 +11,7 @@
 **스펙:** `docs/superpowers/specs/2026-09-22-web-manual-links-design.md`
 
 **작업 규칙(전 태스크 공통):**
-- 저장소 루트는 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`. 서버 pytest는 `OpenMascotAI_Server` 안에서 `C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest …`로 돌린다(`pytest.ini`: testpaths=tests, pythonpath=.). i18n 게이트는 저장소 루트에서 같은 파이썬으로.
+- 저장소 루트는 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`. 서버 pytest는 `OpenMascotAI_Server` 안에서 `C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest …`로 돌린다(`pytest.ini`: testpaths=tests, pythonpath=.). i18n 게이트는 저장소 루트에서 같은 파이썬으로.
 - 웹 JS 규칙: `t()` 인자는 문자열 리터럴만, 모듈 최상위 상수에서 `t()` 금지, 서버·파일에서 온 문자열은 `innerHTML` 금지(이 작업은 문구를 JS에서 만들지 않으므로 `t()`를 쓰지 않는다).
 - 파일 인코딩 UTF-8·LF 유지. 한글이 든 파일은 heredoc이 아니라 Write/Edit 도구로 쓴다(이스케이프 풀림 사고 이력).
 - 커밋은 태스크마다. 메시지 끝에 `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
@@ -104,7 +104,7 @@ def test_docs_link_wiring():
 
 Run (in `OpenMascotAI_Server`):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/manager/test_web_ui_static.py -q -k "docs"
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/manager/test_web_ui_static.py -q -k "docs"
 ```
 Expected: 3건 FAIL — `FileNotFoundError: … docs.js` (아직 없음). `test_js_modules_have_balanced_brackets`도 같은 이유로 FAIL.
 
@@ -191,7 +191,7 @@ export function install() {
 
 Run (in `OpenMascotAI_Server`):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/manager/test_web_ui_static.py -q -k "docs or balanced"
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/manager/test_web_ui_static.py -q -k "docs or balanced"
 ```
 Expected: `test_docs_pages_cover_every_sidebar_tab_except_about` PASS, `test_docs_pages_point_to_existing_manual_files` PASS, `test_js_modules_have_balanced_brackets` PASS, `test_docs_link_wiring` **FAIL**(index.html·main.js 배선 아직 없음: `id="docs-link" 누락`).
 
@@ -269,7 +269,7 @@ import * as docs from "./docs.js";
 
 Run (in `OpenMascotAI_Server`):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest tests/manager/test_web_ui_static.py -q
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest tests/manager/test_web_ui_static.py -q
 ```
 Expected: 전부 PASS(기존 + 신규 3).
 
@@ -291,8 +291,8 @@ git commit -m "feat(web): 사이드바 '이 탭 설명서' 링크·About 설명�
 
 Run (저장소 루트):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py sync
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py missing web
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py sync
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py missing web
 ```
 Expected: `missing web` 출력에 두 키 — `"이 탭 설명서 ↗"`, `"현재 탭의 설명서를 새 창에서 엽니다"`. (다른 키가 섞여 나오면 그것도 채운다.)
 
@@ -307,8 +307,8 @@ Write 도구로 스크래치패드에 `web_docs_i18n.json`을 만든다(heredoc 
 ```
 Run (저장소 루트):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py fill web <스크래치패드>/web_docs_i18n.json
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py report
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py fill web <스크래치패드>/web_docs_i18n.json
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe scripts/i18n/i18n_scan.py report
 ```
 Expected: `report`가 `OK`(pending 0).
 
@@ -316,7 +316,7 @@ Expected: `report`가 `OK`(pending 0).
 
 Run (저장소 루트):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest scripts/i18n -q
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest scripts/i18n -q
 ```
 Expected: `44 passed`.
 
@@ -337,7 +337,7 @@ git commit -m "i18n(web): 탭별 설명서 링크 문구 영어 번역"
 
 Run (in `OpenMascotAI_Server`):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe -m pytest -q -p no:cacheprovider
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe -m pytest -q -p no:cacheprovider
 ```
 Expected: 전부 PASS(기준선 2498 + 3). `test_supervisor` 2건은 main에서 이미 실패 중이면 그대로 보고(메모리 `tts-warmup-background-2026-09-09`).
 
@@ -345,7 +345,7 @@ Expected: 전부 PASS(기준선 2498 + 3). `test_supervisor` 2건은 main에서 
 
 Run (in `OpenMascotAI_Server`, 백그라운드):
 ```
-C:\Users\RPIO_DEV_EX\.conda\envs\ProjectLucia\python.exe scripts/docs/run_manager.py --port 3990
+C:\Users\<사용자>\.conda\envs\ProjectLucia\python.exe scripts/docs/run_manager.py --port 3990
 ```
 그 뒤 curl로:
 ```

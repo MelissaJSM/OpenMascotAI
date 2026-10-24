@@ -9,19 +9,19 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), FastAPI(관리 서버 라우트), pytest(웹 정적 계약 `tests/manager/test_web_ui_static.py`·기본 화면 문구 게이트 `tests/manager/test_basic_view_copy.py`·서버 테스트), Python 단일 파일 도구(`scripts/i18n` 번역 도구·게이트, `scripts/ui` 금지어 검사기·수집기·새 동작 점검기 — 표준 라이브러리만, playwright는 실행할 때만 `uv run`), playwright(`uv run`, Task 14의 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **7단계 최종 검토 수정 `559b72ba`와 그 뒤 캐릭터 앱 C1·C2 커밋들(`9189d913`~`32624a91` — 클라이언트와 `scripts/ui/check_client_copy.py`·`client_copy_gate.json`·그 테스트, 관리 패널 쪽은 캐릭터 앱 화면 이름 `Ui/web/js/client_screens.js`와 그 테스트·번역 표)이 들어간 HEAD `32624a91`에서 시작한다.** 시작 전에 `git status --short`에 다른 일의 미커밋 변경이 없어야 한다(아직 커밋하지 않은 계획 문서 `?? docs/superpowers/plans/…`는 괜찮다 — 그 파일은 이 계획의 커밋에 넣지 않는다).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **7단계 최종 검토 수정 `559b72ba`와 그 뒤 캐릭터 앱 C1·C2 커밋들(`9189d913`~`32624a91` — 클라이언트와 `scripts/ui/check_client_copy.py`·`client_copy_gate.json`·그 테스트, 관리 패널 쪽은 캐릭터 앱 화면 이름 `Ui/web/js/client_screens.js`와 그 테스트·번역 표)이 들어간 HEAD `32624a91`에서 시작한다.** 시작 전에 `git status --short`에 다른 일의 미커밋 변경이 없어야 한다(아직 커밋하지 않은 계획 문서 `?? docs/superpowers/plans/…`는 괜찮다 — 그 파일은 이 계획의 커밋에 넣지 않는다).
 - 이 계획의 모든 '바꾸기 전' 글은 HEAD `32624a91`의 복사본에 Task 1부터 차례로 적용하며, 그 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(아래 계획 검증 기록). **실행 전에 각 Task의 '바꾸기 전'을 실제 HEAD에서 한 번 더 확인하고, 맞지 않으면 짐작해 고치지 말고 그 자리의 실제 글을 보고 '바꾸기 전'만 실제 글로 맞춘다(바꾼 뒤의 뜻은 그대로 — 다른 커밋이 더한 줄은 살린다) — 판단이 서지 않으면 멈추고 보고한다.** 통째로 다시 쓰는 파일은 `scripts/ui/collect_panel.py`·`scripts/ui/test_collect_panel.py` 둘(Task 12 — 거의 모든 줄이 바뀐다, 앞 내용의 sha256을 적어 둔다), 새 파일은 `Ui/web/js/voice_file_notes.js`(Task 7)·`tests/diagnosis_rules.py`(Task 11)·`scripts/ui/check_panel_behavior.py`와 그 테스트(Task 13).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 서버 테스트·웹 계약은 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`scripts/i18n`)·`scripts/ui`는 저장소 루트에서 돌린다. 번역 도구는 Task 1이 끝나면 `PYTHONIOENCODING` 없이도 cp949 콘솔에서 죽지 않는다 — Task 1 전에는 `PYTHONIOENCODING=utf-8`을 주고 돌린다(PowerShell: `$env:PYTHONIOENCODING = "utf-8"`, Git Bash: 명령 앞에 `PYTHONIOENCODING=utf-8 `).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 서버 테스트·웹 계약은 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`scripts/i18n`)·`scripts/ui`는 저장소 루트에서 돌린다. 번역 도구는 Task 1이 끝나면 `PYTHONIOENCODING` 없이도 cp949 콘솔에서 죽지 않는다 — Task 1 전에는 `PYTHONIOENCODING=utf-8`을 주고 돌린다(PowerShell: `$env:PYTHONIOENCODING = "utf-8"`, Git Bash: 명령 앞에 `PYTHONIOENCODING=utf-8 `).
 - 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로 고친다. **셸 heredoc으로 코드를 쓰지 않고, `$PY -`에 heredoc을 넘기지도 않는다** — 이 환경의 셸은 역슬래시를 바꿔 쓰고(`\\` → `\`), `cat`·`python -`이 표준 입력을 기다리며 끝나지 않는 일이 이 계획을 쓰는 중에도 두 번 있었다. 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 이 계획의 '바꾸기 전'·'바꾼 뒤'·새 코드에는 `\u`가 없다. JS·파이썬 글자열 안의 `\n`·`\\`와 정규식 `\w`·`\s`·`\(`·`\.`는 그대로 쓴다(풀리지 않는다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
 - '바꾸기 전'이 여러 줄이면 그 묶음 전체가 한 번에 맞아야 한다(Edit의 old_string). 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글을 기준으로 정확히 한 번 나온다. 테스트 파일에 덧붙이는 블록은 그 파일 맨 끝에 붙인다(첫 줄의 빈 줄까지 그대로). 통째로 쓰는 파일(Task 12)은 Write로 쓰기 전에 지금 내용의 sha256이 적힌 값과 같은지 본다(`$PY -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" <파일>`) — 다르면 멈추고 보고한다.
-- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다(괄호 균형·상대 import 경로·이름 import). 커밋 전 자체 점검으로 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다. 문법 검사는 실행 중 오류를 못 잡는다 — Task 14의 브라우저 확인을 건너뛰지 않는다.
+- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다(괄호 균형·상대 import 경로·이름 import). 커밋 전 자체 점검으로 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다. 문법 검사는 실행 중 오류를 못 잡는다 — Task 14의 브라우저 확인을 건너뛰지 않는다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 모듈 최상위 상수로 두는 문구는 `// loc-key`. 서버의 새 화면 문구는 `ui_str`·`ui_fields`·`ui_text`로. 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞춘다 — 저장소 루트에서 `$PY scripts/i18n/i18n_scan.py sync` → 저장소 밖(스크래치 폴더)에 Write로 채움 JSON → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구를 표에서 지운다(− 숫자). `fill`은 이미 있는 줄의 영어도 바꾼다(Task 8의 영어 다듬기). 채움 파일은 `[{"ko", "ctx", "en"}]` 목록 모양(문맥 없는 줄은 `"ctx": ""`). 영어는 기존 이름과 맞춘다(Apply settings·Show advanced·Restore previous text·Low spec·Restore·Server log·Chat model log 등), 대시는 ` - `.
 - 글 규칙(공통 설계 §5-4): 합니다체, 다시 시작을 권할 때는 대상을, 대괄호는 지금 화면에 있는 버튼 이름에만, 고급 전용을 가리킬 때는 "'고급 설정 보기'를 켜고 …", 모든 알림은 다음 할 일까지, 한 줄에 대시를 겹쳐 쓰지 않는다(이 계획의 새 문구 모두 대시는 많아야 하나 — 검증 기록), 기술 원문은 '▸ 자세히'(`tech`)에만. 용어(`scripts/ui/terms.json`): 서버·관리 패널('관리 서버'·'메인 서버'·'DB'는 기본 화면 글에 쓰지 않는다 — Task 6이 '관리 서버'를 규칙으로 막는다)·대화 기록·기억·캐릭터 앱·대화 모델·캐릭터 말투(LoRA)·접속 코드·그래픽카드. 탭 이름 홈·캐릭터·기억·대화 모델·목소리·듣기·다운로드·기기 연결·데이터·업데이트·정보·기록·진단.
 - 창 규칙(6단계 그대로): 창은 `js/dialog.js`의 `confirmDialog`, 창 글은 이름이 …Dialog인 함수가 만들고, 답 바로 아래에 "창이 열린 동안" 주석과 함께 그사이 바뀌었을 수 있는 것을 다시 본다. 창을 여는 곳은 파일마다 수를 고정했다(`DIALOG_SITES` — 이 계획으로 `provider_mode.js` 2·`character.js` 1이 빠져 합계 37 → 34).
 - CPU 사용을 낮게(이 PC의 멈춤 이력): Task마다 적힌 테스트 파일과 문구·번역 게이트만, 관리 서버 하나·헤드리스 브라우저 하나씩. 서버 테스트를 넓게 도는 것은 Task 14에서 한 번(전체 서버 테스트는 돌리지 않는다).
 - Expected의 테스트 수는 기준(`32624a91`) 복사본에서 잰 값이다(웹 계약 `test_web_ui_static.py` 201 → Task 2 뒤 202 → Task 6 203 → 204 → 205 → 206 → 207 → Task 11 뒤 208, 기본 화면 문구 게이트 14 → Task 5 뒤 15 → Task 8 뒤 18 → Task 11 뒤 19, 번역 게이트 44 → Task 1 뒤 45, `scripts/ui` 106 + 1 건너뜀 → Task 6 뒤 109 → Task 12 뒤 146 + 2 건너뜀 → Task 13 뒤 190 + 2 건너뜀). **실제 HEAD에 다른 커밋이 더 들어와 테스트가 늘었으면 `passed` 수만 다를 수 있다 — `failed` 수와 실패하는 테스트 이름이 같으면 된다.**
 - `git add`는 각 Task에 적은 파일만. 푸시하지 않는다. 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
-- uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 14).
+- uv 경로: `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 14).
 - 실제 관리 패널(`openmascotai.py`)은 3990~4009 포트를 쓴다 — 이 계획의 확인용 관리 서버는 **3986**에 PowerShell `Start-Process -PassThru`로 띄우고(Task 14), 끌 때는 받은 PID로 그 프로세스만 끈다 — 같은 이름의 실행기를 다른 작업도 띄우므로 스크립트 이름으로 골라 끄지 않는다. 수집기와 동작 점검기의 기본 주소도 3986이다(Task 12·13 — 쓰고 있는 관리 패널 3990이 아니다). PowerShell을 다른 프로그램에서 부를 때는 출력을 파이프로 받지 않는다 — `Start-Process`로 띄운 서버가 그 파이프를 물려받아 부른 쪽이 끝나지 않는다.
 - **안전·개인정보**: 확인용 관리 서버(Task 14)는 이 PC의 실제 데이터(`OpenMascotAI_Server/data/` — 대화·기억·설정·API 키·백업)를 쓴다. **손으로 하는 확인에서는 [설정 적용]·[저장]·[프로필로 저장]과 창의 하는 일 버튼을 누르지 않고, 키 칸에 키를 넣지 않고, 기억 탭은 열지 않는다.** 수집기(Task 12)와 동작 점검기(Task 13)는 GET이 아닌 `/api/` 요청을 모두 브라우저 안에서 가짜로 답해 서버에 닿지 않게 하고(답한 요청을 센다), 파일 고르기 목록(`GET /api/browse`)도 가짜로 답한다 — 사용자 디스크를 나열하지 않는다. 결과 파일은 git이 추적하지 않는 `.superpowers/ui-audit/` 아래에 쓴다(로그 줄 같은 사용자 데이터가 섞일 수 있다).
 
@@ -75,7 +75,7 @@
 ---
 ### Task 1: 도구 — 번역 도구는 cp949 콘솔에서도 UTF-8로, 테스트 머리 주석의 로컬 경로 빼기
 
-번역 도구(`scripts/i18n/i18n_scan.py`)는 이 PC의 한국어 Windows 콘솔(cp949)에서 `sync`가 클라 표를 저장한 뒤 '−'(빼기 기호)를 찍다 `UnicodeEncodeError`로 죽어 웹 표를 남기지 못했다 — 그동안 `PYTHONIOENCODING=utf-8`로 비켜 갔다(관리 패널 5a 구현자 메모). `main()`이 맨 먼저 표준 출력·오류를 UTF-8로 바꾼다(`scripts/ui/check_simple_view.py`의 `_utf8_stdout`와 같은 규칙 — 바꾸지 못해도 계속한다). 함께 `scripts/ui` 테스트 둘의 머리 주석에 적힌 로컬 사용자 경로(`C:/Users/RPIO_DEV_EX/…`)를 "conda ProjectLucia 환경의 파이썬"으로 바꾼다(공개 저장소 위생 — 2단계 후속).
+번역 도구(`scripts/i18n/i18n_scan.py`)는 이 PC의 한국어 Windows 콘솔(cp949)에서 `sync`가 클라 표를 저장한 뒤 '−'(빼기 기호)를 찍다 `UnicodeEncodeError`로 죽어 웹 표를 남기지 못했다 — 그동안 `PYTHONIOENCODING=utf-8`로 비켜 갔다(관리 패널 5a 구현자 메모). `main()`이 맨 먼저 표준 출력·오류를 UTF-8로 바꾼다(`scripts/ui/check_simple_view.py`의 `_utf8_stdout`와 같은 규칙 — 바꾸지 못해도 계속한다). 함께 `scripts/ui` 테스트 둘의 머리 주석에 적힌 로컬 사용자 경로(`C:/Users/<사용자>/…`)를 "conda ProjectLucia 환경의 파이썬"으로 바꾼다(공개 저장소 위생 — 2단계 후속).
 
 **Files:**
 - Modify: `scripts/i18n/i18n_scan.py` (머리 주석, 새 `_utf8_stdout`, `main`)
@@ -165,7 +165,7 @@ test_check_simple_view.py — 머리 주석:
 
 바꾸기 전:
 ```python
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
+# 실행: (저장소 루트) C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
 ```
 바꾼 뒤:
 ```python
@@ -177,7 +177,7 @@ test_collect_panel.py — 머리 주석:
 
 바꾸기 전:
 ```python
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
+# 실행: (저장소 루트) C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
 ```
 바꾼 뒤:
 ```python
@@ -8003,7 +8003,7 @@ import sys
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--repo", default="C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI")
+    parser.add_argument("--repo", default="C:/Users/<사용자>/Documents/GitHub/OpenMascotAI")
     parser.add_argument("--port", type=int, default=3986)
     args = parser.parse_args()
     sys.path.insert(0, args.repo + "/scripts/docs")
@@ -8016,7 +8016,7 @@ if __name__ == "__main__":
 ```
 
 Run(PowerShell — 띄우고 PID를 적어 둔다):
-`$probe = Start-Process -FilePath "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3986" -WindowStyle Hidden -PassThru; $probe.Id`
+`$probe = Start-Process -FilePath "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3986" -WindowStyle Hidden -PassThru; $probe.Id`
 몇 초 뒤 `Get-NetTCPConnection -LocalPort 3986 -State Listen -ErrorAction SilentlyContinue | Select-Object OwningProcess`에 그 PID가 보이면 준비됐다.
 
 - [ ] **Step 3: 브라우저로 이 계획이 바꾼 화면 보기(실제 데이터 — 저장하지 않는 동작만)**
@@ -8061,7 +8061,7 @@ PID를 잃었으면 명령 줄에 **자기 스크래치 폴더 경로**와 `--po
 
 실제 데이터(기억·대화·이름)가 그림에 남지 않게 커밋된 트리를 스크래치 폴더에 풀어 새 데이터로 띄운다(6단계 캡처와 같은 방법):
 Run(Git Bash, 저장소 루트): `mkdir -p <스크래치 폴더>/after8_copy && git archive HEAD | tar -x -C <스크래치 폴더>/after8_copy`
-Run(PowerShell): `Get-NetTCPConnection -LocalPort 3985 -State Listen -ErrorAction SilentlyContinue`(비어 있어야 한다) → `$copy = Start-Process -FilePath "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--repo", "<스크래치 폴더>/after8_copy", "--port", "3985" -WindowStyle Hidden -PassThru; $copy.Id`
+Run(PowerShell): `Get-NetTCPConnection -LocalPort 3985 -State Listen -ErrorAction SilentlyContinue`(비어 있어야 한다) → `$copy = Start-Process -FilePath "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--repo", "<스크래치 폴더>/after8_copy", "--port", "3985" -WindowStyle Hidden -PassThru; $copy.Id`
 Run(저장소 루트): `uv run --quiet --offline --with "playwright==1.63.0" python scripts/docs/shoot_server.py --base-url http://127.0.0.1:3985 --lang ko --out .superpowers/ui-audit/after-8/ko` 와 같은 명령의 `--lang en --out .superpowers/ui-audit/after-8/en`.
 Expected: 두 폴더에 탭마다 그림(하위 탭·외부 서비스 화면 포함 — `shoot_server.py`가 정한 목록). 끝나면 `Stop-Process -Id <$copy.Id> -Force -Confirm:$false`로 끄고 포트 3985가 비었는지 본 뒤 `<스크래치 폴더>/after8_copy`를 지운다. `.superpowers/ui-audit/after-8/README.txt`에 기준 커밋·방법(스크래치 복사본·새 데이터·3985)·그림 목록을 적는다(git 추적 밖).
 

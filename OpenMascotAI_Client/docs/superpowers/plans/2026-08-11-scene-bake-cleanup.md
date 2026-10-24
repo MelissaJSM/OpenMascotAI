@@ -672,7 +672,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
 - [ ] **Step 2: 베이크 실행**
 
 ```powershell
-$bakeLog = "C:\Users\RPIO_D~1\AppData\Local\Temp\claude\...\scratchpad\bake.log"  # 스크래치패드 실경로 사용
+$bakeLog = "C:\Users\<사용자>\AppData\Local\Temp\claude\...\scratchpad\bake.log"  # 스크래치패드 실경로 사용
 Start-Process -FilePath $unity -ArgumentList @('-batchmode','-quit','-projectPath',$proj,'-executeMethod','ProjectLucia.EditorTools.UiBakeTool.RunBatch','-logFile',$bakeLog) -Wait -NoNewWindow
 Select-String -Path $bakeLog -Pattern "\[UiBake\]"
 ```

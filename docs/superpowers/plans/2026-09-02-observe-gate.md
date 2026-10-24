@@ -1444,7 +1444,7 @@ namespace OpenMascotAI.Capture.Sampling
 
 Run (PowerShell):
 ```powershell
-$LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\compile-task8.log"
+$LOG="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\compile-task8.log"
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -quit -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -logFile $LOG; Select-String -Path $LOG -Pattern "error CS" | Select-Object -First 5
 ```
 Expected: 출력 없음(`error CS` 0건). `ObserveSendPolicy.cs.meta`·`ObserveSendPolicyTests.cs.meta`가 생성됨.
@@ -1453,8 +1453,8 @@ Expected: 출력 없음(`error CS` 0건). `ObserveSendPolicy.cs.meta`·`ObserveS
 
 Run (PowerShell):
 ```powershell
-$XML="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task8.xml"
-$LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task8.log"
+$XML="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task8.xml"
+$LOG="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task8.log"
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -runTests -testPlatform EditMode -testFilter "ObserveSendPolicyTests" -testResults $XML -logFile $LOG
 Select-String -Path $XML -Pattern '<test-run ' | ForEach-Object { $_.Line -replace '.*(total="\d+").*(passed="\d+").*(failed="\d+").*','$1 $2 $3' }
 ```
@@ -1592,7 +1592,7 @@ namespace OpenMascotAI.Windows
 
 Run (PowerShell):
 ```powershell
-$LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\compile-task9.log"
+$LOG="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\compile-task9.log"
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -quit -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -logFile $LOG; Select-String -Path $LOG -Pattern "error CS" | Select-Object -First 5
 ```
 Expected: 출력 없음. `ScreenMeta.cs.meta`·`ForegroundProbe.cs.meta` 생성.
@@ -1727,7 +1727,7 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 
 Run (PowerShell):
 ```powershell
-$LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\compile-task10.log"
+$LOG="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\compile-task10.log"
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -quit -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -logFile $LOG; Select-String -Path $LOG -Pattern "error CS" | Select-Object -First 5
 ```
 Expected: 출력 없음. (`OnScreenChanged` 구독처는 `ServerClient.cs` 한 곳뿐 — `grep -rn OnScreenChanged Assets/Scripts`로 재확인.)
@@ -1736,8 +1736,8 @@ Expected: 출력 없음. (`OnScreenChanged` 구독처는 `ServerClient.cs` 한 �
 
 Run (PowerShell):
 ```powershell
-$XML="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task10.xml"
-$LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task10.log"
+$XML="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task10.xml"
+$LOG="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\editmode-task10.log"
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -runTests -testPlatform EditMode -testResults $XML -logFile $LOG
 Select-String -Path $XML -Pattern '<test-run ' | ForEach-Object { $_.Line -replace '.*(total="\d+").*(passed="\d+").*(failed="\d+").*','$1 $2 $3' }
 Select-String -Path $XML -Pattern 'result="Failed"' | Select-String -Pattern 'test-case' | ForEach-Object { ($_.Line -replace '.*name="([^"]+)".*','$1') } | Select-Object -Unique
@@ -1762,10 +1762,10 @@ Claude-Session: https://claude.ai/code/session_016P2UPDUcp4VjfkacNptJGL"
 - [x] **Step 1: 실 DB 스키마 마이그레이션 확인 (읽기 전용 사본)**
 
 ```bash
-cd SRV && cp Data/lucia.db "C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/ab95b15a-6365-4e4e-8fdf-03ae23e1f95f/scratchpad/lucia-smoke.db" && venv/Scripts/python.exe - <<'EOF'
+cd SRV && cp Data/lucia.db "C:/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/ab95b15a-6365-4e4e-8fdf-03ae23e1f95f/scratchpad/lucia-smoke.db" && venv/Scripts/python.exe - <<'EOF'
 import sqlite3
 from Core.db.sql_schema import ensure_schema
-p = "C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/ab95b15a-6365-4e4e-8fdf-03ae23e1f95f/scratchpad/lucia-smoke.db"
+p = "C:/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/ab95b15a-6365-4e4e-8fdf-03ae23e1f95f/scratchpad/lucia-smoke.db"
 con = sqlite3.connect(p); ensure_schema(con)
 cols = {c[1] for c in con.execute("pragma table_info(serverSettings)")}
 row = con.execute("select observe_speak_cooldown_sec, observe_speak_max_per_hour, observe_dynamic_pass_count, observe_dynamic_cooldown_sec from serverSettings where id=1").fetchone()
@@ -1783,8 +1783,8 @@ Expected: 전부 PASS.
 
 Run (PowerShell):
 ```powershell
-$LOG="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\build-task11.log"
-$OUT="C:\Users\RPIO_D~1\AppData\Local\Temp\claude\C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\build-observe-gate"
+$LOG="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\build-task11.log"
+$OUT="C:\Users\<사용자>\AppData\Local\Temp\claude\C--Users-<사용자>-Documents-GitHub-OpenMascotAI\ab95b15a-6365-4e4e-8fdf-03ae23e1f95f\scratchpad\build-observe-gate"
 & "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -quit -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 -buildDir $OUT -logFile $LOG
 Select-String -Path $LOG -Pattern "Build succeeded|Build Finished|error CS|Error building" | Select-Object -First 5
 ```

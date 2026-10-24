@@ -595,7 +595,7 @@ Expected: `True` (아니면 중단하고 보고)
 - [ ] **Step 2: 재패키징 실행** (릴리즈 zip ~1.5GB 다운로드 포함 — 오래 걸림.
   Bash `run_in_background: true`로 실행하고 완료 통지를 기다릴 것)
 
-Run: `python scripts/repackage_gptsovits.py --out "C:\Users\RPIO_D~1\AppData\Local\Temp\claude\GptSoVits.zip"`
+Run: `python scripts/repackage_gptsovits.py --out "C:\Users\<사용자>\AppData\Local\Temp\claude\GptSoVits.zip"`
 Expected: "목록 비교 통과", "해제 검증 통과", "완료! 업로드할 파일: ..." 출력. 종료 코드 0.
 
 - [ ] **Step 3: 결과 보고**

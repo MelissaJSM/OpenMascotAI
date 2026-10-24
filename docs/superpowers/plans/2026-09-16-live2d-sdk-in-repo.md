@@ -9,7 +9,7 @@
 **Tech Stack:** Unity 6000.3.5f2 Editor API(EditorWindow, UnityWebRequest, IPreprocessBuildWithReport), .NET `GZipStream`, NUnit EditMode.
 
 **공통 명령** (Git Bash):
-- `UNITY="C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"`, `REPO="C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI"`, `CLIENT="$REPO/OpenMascotAI_Client"`, `SCRATCH`=세션 스크래치패드.
+- `UNITY="C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"`, `REPO="C:/Users/<사용자>/Documents/GitHub/OpenMascotAI"`, `CLIENT="$REPO/OpenMascotAI_Client"`, `SCRATCH`=세션 스크래치패드.
 - 컴파일+EditMode(설치기 스위트만): `"$UNITY" -batchmode -projectPath "$CLIENT" -runTests -testPlatform EditMode -testFilter "OpenMascotAI.EditorTools.Live2DSdk" -testResults "$SCRATCH/l2d.xml" -logFile "$SCRATCH/l2d.log"` (**`-quit` 금지**). `error CS` 0 확인: `grep -c "error CS" "$SCRATCH/l2d.log"`.
 - 전체 EditMode: `-testFilter` 없이 같은 명령, 결과 `"$SCRATCH/editmode.xml"`. 기준선: 실패는 `OrtUnityEnvTest.GetOrtLibPathExists` 1건만 허용.
 - 결과 집계: `grep -o 'total="[0-9]*" passed="[0-9]*" failed="[0-9]*"' "$SCRATCH/l2d.xml" | head -1`

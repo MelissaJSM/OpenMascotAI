@@ -2542,7 +2542,7 @@ MSG
 - [ ] **Step 2: 컴파일**
 
 ```bash
-LOG="C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/3149f65c-0d93-4d36-bf50-a6fcff915766/scratchpad/unity-compile.log"
+LOG="C:/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/3149f65c-0d93-4d36-bf50-a6fcff915766/scratchpad/unity-compile.log"
 "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -quit -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -logFile "$LOG"; echo "exit=$?"; grep -c "error CS" "$LOG"
 ```
 Expected: `exit=0`, `error CS` 0건. 오류가 있으면 `grep "error CS" "$LOG"`로 위치를 보고 해당 태스크 코드를 고친다(흔한 실수: `ResponseTextProcess` 반환형 변경으로 `void`를 기대한 람다, `_isWaitingForChatResult`에 대입하는 잔여 코드).
@@ -2550,12 +2550,12 @@ Expected: `exit=0`, `error CS` 0건. 오류가 있으면 `grep "error CS" "$LOG"
 - [ ] **Step 3: EditMode 테스트**
 
 ```bash
-XML="C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/3149f65c-0d93-4d36-bf50-a6fcff915766/scratchpad/editmode.xml"
+XML="C:/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/3149f65c-0d93-4d36-bf50-a6fcff915766/scratchpad/editmode.xml"
 LOG2="${XML%.xml}.log"
 "C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -projectPath "C:/Users/USERNAME/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client" -runTests -testPlatform EditMode -testResults "$XML" -logFile "$LOG2"; echo "exit=$?"
 python - <<'PY'
 import re,io,os
-x=io.open(os.environ.get("XML") or r"C:/Users/RPIO_D~1/AppData/Local/Temp/claude/C--Users-RPIO-DEV-EX-Documents-GitHub-OpenMascotAI/3149f65c-0d93-4d36-bf50-a6fcff915766/scratchpad/editmode.xml",encoding="utf-8").read()
+x=io.open(os.environ.get("XML") or r"C:/Users/<사용자>/AppData/Local/Temp/claude/C--Users-<사용자>-Documents-GitHub-OpenMascotAI/3149f65c-0d93-4d36-bf50-a6fcff915766/scratchpad/editmode.xml",encoding="utf-8").read()
 m=re.search(r'<test-run[^>]*total="(\d+)"[^>]*passed="(\d+)"[^>]*failed="(\d+)"',x); print("total/passed/failed:",m.groups())
 print(re.findall(r'<test-case[^>]*fullname="([^"]+)"[^>]*result="Failed"',x))
 PY

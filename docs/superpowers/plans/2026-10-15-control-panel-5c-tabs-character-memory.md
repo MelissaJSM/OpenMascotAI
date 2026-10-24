@@ -9,13 +9,13 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 `tests/manager/test_web_ui_static.py`·기본 화면 문구 게이트 `tests/manager/test_basic_view_copy.py`·관련 서버 테스트), Python(서버 문구 셋, `scripts/i18n` 번역 도구·게이트, `scripts/ui` 금지어 검사기·수집기), playwright(`uv run`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **5b단계(`docs/superpowers/plans/2026-10-15-control-panel-5b-tabs-downloads-devices.md` — 다운로드·기기 연결 탭)가 끝난 HEAD에서 시작한다.** 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **5b단계(`docs/superpowers/plans/2026-10-15-control-panel-5b-tabs-downloads-devices.md` — 다운로드·기기 연결 탭)가 끝난 HEAD에서 시작한다.** 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
 - 이 계획의 모든 '바꾸기 전' 글은 5a 끝 HEAD `93b12bec`의 복사본에 Task 1부터 차례로 적용하며, 그 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(아래 계획 검증 기록). 5b가 먼저 들어오며 같은 파일 몇 개를 고친다 — `css/style.css`·`i18n/en.json`·`busy.js`·`client_screens.js`·`tests/manager/test_web_ui_static.py`·`tests/manager/test_basic_view_copy.py`. 그래서 그 파일들의 편집은 5b가 건드리지 않는 줄에 기대거나 파일 끝에 덧붙이게 짰다(5b 계획 초안 끝 상태에 이 계획을 다시 적용해 본 결과는 검증 기록). **실행 전에 각 Task의 '바꾸기 전'을 실제 HEAD에서 한 번 더 확인하고, 맞지 않으면 짐작해 고치지 말고 그 자리의 실제 글을 보고 '바꾸기 전'만 실제 글로 맞춘다(바꾼 뒤의 뜻은 그대로) — 판단이 서지 않으면 멈추고 보고한다.**
 - `tabs/memory.js`는 Task 4에서 통째로 다시 쓴다 — 쓰기 전에 `git diff --quiet 93b12bec -- OpenMascotAI_Server/Ui/web/js/tabs/memory.js`가 출력 없이 0으로 끝나야 한다(이 계획이 기대한 파일 그대로인지). 다르면 쓰지 말고 멈춰서 보고한다.
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다. **번역 도구(`scripts/i18n/i18n_scan.py`)는 환경 변수 `PYTHONIOENCODING=utf-8`을 주고 돌린다** — 이 PC의 cp949 콘솔에서 `sync`가 '−' 출력 때 죽는다(PowerShell: `$env:PYTHONIOENCODING = "utf-8"`, Git Bash: 명령 앞에 `PYTHONIOENCODING=utf-8 `).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다. **번역 도구(`scripts/i18n/i18n_scan.py`)는 환경 변수 `PYTHONIOENCODING=utf-8`을 주고 돌린다** — 이 PC의 cp949 콘솔에서 `sync`가 '−' 출력 때 죽는다(PowerShell: `$env:PYTHONIOENCODING = "utf-8"`, Git Bash: 명령 앞에 `PYTHONIOENCODING=utf-8 `).
 - 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로, 또는 저장소 밖에 Write로 쓴 `$PY` 패치 스크립트로 고친다. **셸 heredoc으로 코드를 쓰지 않는다** — 이 환경의 셸은 역슬래시를 바꿔 쓴다(`\\` → `\`, 정규식이 깨진다 — 계획을 쓰는 중에도 재현됐다). 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 새 코드에 `\u`를 쓰지 않고, 이미 `\u0001`·`\u0002`가 든 줄(`js/i18n.js`의 `keyOf`·`table` 주석, `js/tabs/monitoring.js`의 `renderClients` 서명 줄)은 old_string에 넣지 않는다(아래 편집은 모두 그 줄을 피한다). 정규식의 `\d`·`\s`·`\{`는 그대로 쓴다(풀리지 않는다 — 디스크 바이트로 확인했다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
 - '바꾸기 전'이 여러 줄이면 그 묶음 전체가 한 번에 맞아야 한다(Edit의 old_string). 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글을 기준으로 정확히 한 번 나온다. 새 파일(`Create`)과 통째로 다시 쓰는 파일은 Write로 쓴다. 테스트 파일·`style.css`·`client_screens.js`에 덧붙이는 블록은 그 파일 맨 끝에 붙인다(첫 줄의 빈 줄까지 그대로 — 5b가 같은 파일 끝에 먼저 덧붙여 두었어도 그 뒤에 붙인다).
-- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형(`test_js_modules_have_balanced_brackets` — `js/` 폴더를 훑으므로 새 모듈 `row_focus.js`도 저절로 들어간다), 상대 import 경로(`test_js_relative_imports_resolve`), 이름 import(`test_js_named_imports_resolve_to_exports`). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
+- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형(`test_js_modules_have_balanced_brackets` — `js/` 폴더를 훑으므로 새 모듈 `row_focus.js`도 저절로 들어간다), 상대 import 경로(`test_js_relative_imports_resolve`), 이름 import(`test_js_named_imports_resolve_to_exports`). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 모듈 최상위 상수로 두는 문구는 `// loc-key`(한 줄에 문자열이 여럿이면 그 줄 전부가 키), 화면에 안 보이는 한국어 비교 값은 `// loc-ignore`. 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞춘다 — 저장소 루트에서 `PYTHONIOENCODING=utf-8`로 `$PY scripts/i18n/i18n_scan.py sync` → 저장소 밖(스크래치 폴더)에 Write로 채움 JSON → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구를 표에서 지운다(− 숫자). 채움 파일은 `[{"ko", "ctx", "en"}]` 목록 모양(문맥 번역 `t("…", { ctx: "…" })`이 섞여 있다 — 문맥 없는 줄은 `"ctx": ""`). 채움 파일에 이미 표에 있는 문구가 있으면 영어를 그 값으로 바꾼다(Task 4의 '직접 남기는 기억' → "Notes to remember"가 그렇다).
 - 용어(공통 설계 §5-1, `scripts/ui/terms.json`): 기억(장기기억·사실 기억 아님)·캐릭터 앱(클라이언트 아님)·캐릭터 말투(LoRA)(LoRA 단독 금지)·목소리(참조 음성 아님)·대화 기록(캐릭터 앱의 '로그' 창)·서버(메인 서버 아님)·다시 시작·데이터(DB 아님). 관리 패널 말투는 합니다체. 대괄호는 실제 버튼 이름에만 쓴다(탭·카드 이름은 따옴표). 고급 화면만 가리킬 때는 "'고급 설정 보기'를 켜고 …". 영어는 `en.json`의 기존 이름(Character name·Character concept·Apply settings·Restore previous text·Memory·Start a new conversation·Refresh list)과 맞춘다.
 - DOM id는 탭 접두사를 따른다 — 캐릭터 `ch-*`(컨셉 재료 칸 `cp-*`), 기억 `mem-*`. 다른 코드·테스트가 쓰는 옛 id(`ch-name`·`ch-concept`·`ch-concept-undo`·`ch-generate`·`ch-generate-status`·`ch-user-*`·`cp-*`·`ch-profiles`·`ch-profile-*`·`mem-note`·`mem-note-save`·`mem-note-count`·`mem-grid`·`mem-refresh`·`mem-session-*`·`mem-new-conversation`·`mem-clear-*`·`mem-log`·`mem-stats`)는 그대로 두고, 새 카드·칸만 새 id(`ch-name-card`·`ch-material-card`·`ch-concept-card`·`ch-user-more`·`ch-material-more`·`ch-generate-row`·`ch-stop-server`·`ch-generate-more`·`ch-profiles-title`·`ch-profile-more`·`mem-card`·`mem-note-card`·`mem-list-card`·`mem-sessions-card`·`mem-log-card`·`mem-reset-card`·`mem-range`·`mem-*-status`·`mem-*-more`·`mem-*-title`).
@@ -24,7 +24,7 @@
 - Expected의 테스트 수는 5a 끝(`93b12bec`) 복사본에서 잰 값이다(웹 계약 138개 → Task 1 뒤 139 → 140 → 141 → 143 → Task 5 뒤 144, 기본 화면 문구 게이트 6 → Task 3 뒤 7 → Task 5 뒤 8, 번역 게이트 44). **5b가 먼저 들어와 같은 두 파일에 테스트를 더하므로 실제 수는 그만큼 많다 — `passed`·`deselected` 수만 다를 수 있고, `failed` 수와 실패하는 테스트 이름이 같으면 된다.**
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task에 적은 파일만. 푸시하지 않는다.
 - 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
-- uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 5).
+- uv 경로: `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 5).
 - 실제 관리 패널(`openmascotai.py`)은 3990~4009 포트를 쓰고, 5a 확인은 3985·5b 확인은 3986을 썼다 — 이 계획의 확인용 관리 서버는 **3987**에 PowerShell `Start-Process -PassThru`로 띄우고(Task 5), 끌 때는 받은 PID로 그 프로세스만 끈다 — 같은 이름의 실행기를 다른 작업도 띄우므로 스크립트 이름으로 골라 끄지 않는다(수집기가 실제 패널에 붙으면 `POST /api/ui/dirty`로 미적용 표시를 지운다). PowerShell을 다른 프로그램(파이썬 등)에서 부를 때는 출력을 파이프로 받지 않는다 — `Start-Process`로 띄운 서버가 그 파이프를 물려받아 부른 쪽이 끝나지 않는다(계획 검증 중 재현). PID는 파일에 써서 받는다.
 
 ---
@@ -770,7 +770,7 @@ Expected: PASS — `139 passed`
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q -p no:cacheprovider`
 Expected: PASS — `44 passed`
 
-자체 점검(선택): `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < OpenMascotAI_Server/Ui/web/js/tabs/character.js`(`main.js`·`dirty.js`·`tabs/llm/api_view.js`도) — 출력 없이 종료 코드 0.
+자체 점검(선택): `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < OpenMascotAI_Server/Ui/web/js/tabs/character.js`(`main.js`·`dirty.js`·`tabs/llm/api_view.js`도) — 출력 없이 종료 코드 0.
 
 - [ ] **Step 8: 커밋**
 
@@ -3945,7 +3945,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import argparse
 import sys
 
-sys.path.insert(0, "C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/scripts/docs")
+sys.path.insert(0, "C:/Users/<사용자>/Documents/GitHub/OpenMascotAI/scripts/docs")
 import run_manager as rm  # 가져오는 순간 작업 폴더·sys.path·FFmpeg 경로가 run_manager.py와 똑같이 맞춰진다
 
 
@@ -3961,7 +3961,7 @@ if __name__ == "__main__":
 ```
 
 Run(PowerShell — 띄우고 PID를 적어 둔다):
-`$probe = Start-Process -FilePath "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3987" -WindowStyle Hidden -PassThru; $probe.Id`
+`$probe = Start-Process -FilePath "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3987" -WindowStyle Hidden -PassThru; $probe.Id`
 몇 초 뒤 `Get-NetTCPConnection -LocalPort 3987 -State Listen -ErrorAction SilentlyContinue | Select-Object OwningProcess`에 그 PID가 보이면 준비됐다.
 
 브라우저로 확인한다(개발자 도구 콘솔을 열어 둔다). **이 서버는 실제 데이터(`data/`)를 쓴다 — [설정 적용]·[컨셉 만들기]·[서버 잠시 멈추기]·[프로필로 저장]·[불러오기]·두 탭의 [삭제]·[저장]·[이어서 하기]·[이름 바꾸기]·[새 대화 시작]·'초기화' 두 버튼은 누르지 않는다**(동작은 계획을 검증할 때 API 응답을 브라우저에서 가로채 확인했다 — 아래 검증 기록). 칸을 만졌으면 끝에 [변경 취소]로 되돌린다.

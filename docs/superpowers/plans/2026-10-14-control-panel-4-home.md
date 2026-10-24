@@ -9,11 +9,11 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 `tests/manager/test_web_ui_static.py`·기본 화면 문구 게이트 `tests/manager/test_basic_view_copy.py`), Python(`scripts/i18n` 번역 도구·게이트, `scripts/ui` 금지어 검사기·수집기), playwright(`uv run`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. 1·2·3a·3b단계가 끝난 HEAD `389ad864`에서 시작한다. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. 1·2·3a·3b단계가 끝난 HEAD `389ad864`에서 시작한다. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
 - 모든 '바꾸기 전' 글은 `389ad864`를 `git archive`로 꺼낸 복사본에 Task 1부터 차례로 적용하며, 그 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(편집 148곳). Task마다 빨간 단계가 적힌 수만큼 실패하고, 초록 단계(웹 계약 테스트·번역 게이트)가 통과하고, 고친 JS가 Node ESM 문법 검사를 통과하고, 관리 서버를 띄워 브라우저로 모든 탭이 오류 없이 열리는 것까지 확인했다. 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다(`389ad864` 뒤에 그 파일이 바뀌었을 수 있다).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다.
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다.
 - 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로, 또는 저장소 밖에 Write로 쓴 `$PY` 패치 스크립트로 고친다. **셸 heredoc으로 코드를 쓰지 않는다** — 이 환경의 셸은 역슬래시를 바꿔 쓴다(`\\` → `\`, 정규식이 깨진다 — 계획 검증 중에도 재현됐다). 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 새 코드에 `\u`를 쓰지 않고, 이미 `\u0001`·`\u0002`가 든 줄(`js/tabs/monitoring.js` `renderClients` 안 `const sig = …` 줄, `js/i18n.js`의 `keyOf`)은 old_string에 넣지 않는다(아래 편집은 모두 그 줄을 피한다 — 그래서 `renderClients`는 `monitoring.js`에 그대로 둔다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
-- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다. 새 모듈은 그 파일의 괄호 균형 목록(`test_js_modules_have_balanced_brackets`)에 넣는다 — Task 1~5에 그 Edit가 있고, Task 8이 목록을 `js/` 폴더 훑기로 바꾼다. 상대 import 경로(`test_js_relative_imports_resolve`)와 이름 import(`test_js_named_imports_resolve_to_exports`)도 실제 파일과 대조된다. 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
+- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다. 새 모듈은 그 파일의 괄호 균형 목록(`test_js_modules_have_balanced_brackets`)에 넣는다 — Task 1~5에 그 Edit가 있고, Task 8이 목록을 `js/` 폴더 훑기로 바꾼다. 상대 import 경로(`test_js_relative_imports_resolve`)와 이름 import(`test_js_named_imports_resolve_to_exports`)도 실제 파일과 대조된다. 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 모듈 최상위 상수로 두는 문구는 `// loc-key`, 화면에 안 보이는 한국어 비교 값은 `// loc-ignore`. 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞춘다 — 저장소 루트에서 `$PY scripts/i18n/i18n_scan.py sync` → 저장소 밖(스크래치 폴더)에 Write로 채움 JSON → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구를 표에서 지운다(− 숫자). 문맥 번역(`t("…", { ctx: "…" })`)이 있으면 채움 파일을 `[{"ko", "ctx", "en"}]` 목록 모양으로 쓴다(Task 5).
 - 용어(공통 설계 §5-1): 대화 모델·캐릭터 말투(LoRA)·목소리·음성 인식·감정 분석·그래픽카드(메모리)·캐릭터 앱·서버·관리 패널·다시 시작. 탭 이름: 홈·캐릭터·기억·대화 모델·목소리·듣기·다운로드·기기 연결·데이터·업데이트·정보·기록·진단(영어 Home·Character·Memory·Chat model·Voice & listening·Downloads·Devices·Data·Update(s)·About·Logs & diagnostics). 관리 패널 말투는 합니다체. 사이드바 스위치 영어 이름은 "Show advanced".
 - 홈의 DOM id는 탭 id(`monitoring`)를 따라 `mon-` 접두사를 쓴다 — 남기는 옛 id(`mon-startstop`·`mon-restart`·`mon-db-error*`·`mon-diag-copy`·`mon-diag-bundle`·`mon-autostart-*`·`mon-setup`·`mon-clients*`)는 다른 코드·테스트·CSS가 쓰므로 그대로, 새 요소도 `mon-`(예: `mon-status-*`·`mon-part-*`·`mon-problem-*`·`mon-step-*`·`mon-gpu-mem-*`). '기록·진단'으로 옮기는 표시등은 id 그대로(`lamp-*`·`st-*`), 실행 정보 줄만 `logs-runtime`.
@@ -22,7 +22,7 @@
 - Expected의 테스트 수는 계획을 검증한 값이다(`389ad864` 웹 계약 111개 → Task마다 +1 → Task 7 뒤 118개, 번역 게이트 44개). 다른 작업이 같은 파일에 테스트를 더했으면 `passed` 수만 다를 수 있다 — `failed` 수와 실패하는 테스트가 같으면 된다.
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task에 적은 파일만. 푸시하지 않는다.
 - 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
-- uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 8).
+- uv 경로: `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 8).
 - 실제 관리 패널(`openmascotai.py`)은 3990~4009 포트를 쓴다 — 확인용 관리 서버는 3980에 띄우고(Task 8), 끌 때는 그 프로세스만 끈다(수집기가 실제 패널에 붙으면 `POST /api/ui/dirty`로 미적용 표시를 지운다).
 
 ---
@@ -552,7 +552,7 @@ Expected: PASS(주석만 바뀌었다)
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q -p no:cacheprovider`
 Expected: PASS — `44 passed`
 
-자체 점검(선택): `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < OpenMascotAI_Server/Ui/web/js/gpu_meter.js`(`usage_summary.js`·`tabs/logs/usage.js`도) — 출력 없이 종료 코드 0.
+자체 점검(선택): `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < OpenMascotAI_Server/Ui/web/js/gpu_meter.js`(`usage_summary.js`·`tabs/logs/usage.js`도) — 출력 없이 종료 코드 0.
 
 - [ ] **Step 9: 커밋**
 
@@ -4962,7 +4962,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import argparse
 import sys
 
-sys.path.insert(0, "C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/scripts/docs")
+sys.path.insert(0, "C:/Users/<사용자>/Documents/GitHub/OpenMascotAI/scripts/docs")
 import run_manager as rm  # 가져오는 순간 작업 폴더·sys.path·FFmpeg 경로가 run_manager.py와 똑같이 맞춰진다
 
 

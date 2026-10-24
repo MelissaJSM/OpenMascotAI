@@ -37,8 +37,8 @@
 - 씬 함정: 씬의 PrefabInstance 오버라이드가 프리팹 값을 이긴다. 씬 한글은 `\uXXXX`로 저장된다(검색은 `scripts/i18n` 스캐너로).
 
 ### 1.4 게이트(조정자가 커밋 전에 돌린다)
-- 서버: `cd OpenMascotAI_Server && PYTHONUTF8=1 "C:/Users/RPIO_DEV_EX/.conda/envs/projectLucia/python.exe" -m pytest -q -p no:cacheprovider` → 실패 0(메인 서버를 띄운 상태가 아니어야 한다).
-- i18n: 저장소 루트에서 `PYTHONUTF8=1 "C:/Users/RPIO_DEV_EX/.conda/envs/projectLucia/python.exe" -m pytest scripts/i18n -q` → 통과.
+- 서버: `cd OpenMascotAI_Server && PYTHONUTF8=1 "C:/Users/<사용자>/.conda/envs/projectLucia/python.exe" -m pytest -q -p no:cacheprovider` → 실패 0(메인 서버를 띄운 상태가 아니어야 한다).
+- i18n: 저장소 루트에서 `PYTHONUTF8=1 "C:/Users/<사용자>/.conda/envs/projectLucia/python.exe" -m pytest scripts/i18n -q` → 통과.
 - 클라이언트(Unity 에디터가 열려 있지 않을 때):
   - EditMode: `"C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe" -batchmode -projectPath <repo>/OpenMascotAI_Client -runTests -testPlatform EditMode -testResults <scratch>/editmode.xml -logFile <scratch>/editmode.log` → 기준선 2057/2058(실패 1건 `OrtUnityEnvTest.GetOrtLibPathExists`는 서드파티 기존 실패) + 새 테스트 전부 통과, 로그에 `error CS` 0.
   - 빌드: `Unity.exe -batchmode -quit -projectPath <repo>/OpenMascotAI_Client -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 -buildDir <scratch>/build_gate -logFile <scratch>/build_gate.log` → 종료 코드 0.

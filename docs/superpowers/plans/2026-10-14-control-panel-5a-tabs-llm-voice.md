@@ -9,12 +9,12 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 `tests/manager/test_web_ui_static.py`·기본 화면 문구 게이트 `tests/manager/test_basic_view_copy.py`), Python(서버 등록부·미리 듣기 라우트, `scripts/i18n` 번역 도구·게이트, `scripts/ui` 금지어 검사기·수집기), playwright(`uv run`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **홈 단계(`docs/superpowers/plans/2026-10-14-control-panel-4-home.md` Task 1~8)가 끝난 HEAD에서 시작한다.** 홈 단계 검토의 후속 커밋('▸ 자세히' 본문 글자 선택·요약 삼각형 표시, 영어 "Go to Updates" 같은 것)이 더 들어와 있어도 된다 — 이 계획의 편집은 그 줄들에 기대지 않는다. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **홈 단계(`docs/superpowers/plans/2026-10-14-control-panel-4-home.md` Task 1~8)가 끝난 HEAD에서 시작한다.** 홈 단계 검토의 후속 커밋('▸ 자세히' 본문 글자 선택·요약 삼각형 표시, 영어 "Go to Updates" 같은 것)이 더 들어와 있어도 된다 — 이 계획의 편집은 그 줄들에 기대지 않는다. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
 - 모든 '바꾸기 전' 글은 홈 단계 끝 상태(`3be41f84` + 홈 Task 2~8을 적용한 복사본)에 Task 1부터 차례로 적용하며, 그 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(편집 154곳). Task마다 빨간 단계가 적힌 수만큼 실패하고, 초록 단계(웹 계약 테스트·번역 게이트·관련 서버 테스트)가 통과하고, 고친 JS가 Node ESM 문법 검사를 통과하고, 관리 서버를 띄워 브라우저로 두 탭이 오류 없이 그려지는 것까지 확인했다. 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다(홈 단계 뒤 그 파일이 바뀌었을 수 있다 — 홈 단계가 만든 `goto.js`·`main.js`·`tabs/monitoring.js`·`client_screens.js`가 특히 그렇다).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다.
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다.
 - 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로, 또는 저장소 밖에 Write로 쓴 `$PY` 패치 스크립트로 고친다. **셸 heredoc으로 코드를 쓰지 않는다** — 이 환경의 셸은 역슬래시를 바꿔 쓴다(`\\` → `\`, 정규식이 깨진다 — 계획 검증 중에도 재현됐다). 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 새 코드에 `\u`를 쓰지 않고, 이미 `\u0001`·`\u0002`가 든 줄(`js/tabs/monitoring.js` `renderClients` 안 `const sig = …` 줄, `js/i18n.js`의 `keyOf`)은 old_string에 넣지 않는다(아래 편집은 모두 그 줄을 피한다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
 - '바꾸기 전'이 여러 줄이면 그 묶음 전체가 한 번에 맞아야 한다(Edit의 old_string). 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글을 기준으로 정확히 한 번 나온다. 새 파일(`Create`)은 Write로 통째로 쓴다. 테스트 파일·`style.css`에 덧붙이는 블록은 그 파일 맨 끝에 붙인다(첫 줄의 빈 줄 두 개까지 그대로).
-- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형(`test_js_modules_have_balanced_brackets`, 홈 단계부터 `js/` 폴더를 훑는다 — 새 모듈은 저절로 들어간다), 상대 import 경로(`test_js_relative_imports_resolve`), 이름 import(`test_js_named_imports_resolve_to_exports`). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
+- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형(`test_js_modules_have_balanced_brackets`, 홈 단계부터 `js/` 폴더를 훑는다 — 새 모듈은 저절로 들어간다), 상대 import 경로(`test_js_relative_imports_resolve`), 이름 import(`test_js_named_imports_resolve_to_exports`). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 모듈 최상위 상수로 두는 문구는 `// loc-key`, 화면에 안 보이는 한국어 비교 값은 `// loc-ignore`. 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞춘다 — 저장소 루트에서 `$PY scripts/i18n/i18n_scan.py sync` → 저장소 밖(스크래치 폴더)에 Write로 채움 JSON → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구를 표에서 지운다(− 숫자). 채움 파일은 `[{"ko", "ctx", "en"}]` 목록 모양으로 쓴다(문맥 번역 `t("…", { ctx: "…" })`이 섞여 있다 — 문맥 없는 줄은 `"ctx": ""`). 채움 파일에 이미 표에 있는 문구가 있으면 영어를 그 값으로 바꾼다(Task 5의 '저사양' → "Low spec"이 그렇다).
 - 용어(공통 설계 §5-1, `scripts/ui/terms.json`): 대화 모델·캐릭터 말투(LoRA)·목소리·음성 인식·감정 분석·그래픽카드(메모리)·캐릭터 앱·서버·관리 패널·다시 시작·외부 서비스·이 컴퓨터. 기본 화면에는 LLM·TTS·ASR·GPU·VRAM·MTP·SWA·KV·컨텍스트·토큰·양자화·샘플링 이름·엔진 이름(llama.cpp·CUDA·Vulkan·FFmpeg…)을 쓰지 않는다 — 고급 카드의 이름표는 기술 용어를 그대로 두고, 숨긴 값 알림이 쉬운 이름으로 가리킨다(이 계획의 결정). 관리 패널 말투는 합니다체. 영어는 `en.json`의 기존 이름(Chat model·Voice·Speech recognition·Emotion analysis·Graphics card·Character app·Show advanced·Apply settings)과 맞춘다.
 - DOM id는 탭 접두사를 따른다 — 대화 모델 `llm-*`·외부 서비스 `api-*`·목소리 `tf-*`·듣기 `asr-*`. 다른 코드·테스트·CSS가 쓰는 옛 id(`llm-model-select`·`llm-lora-select`·`tf-mode`를 뺀 `tf-*`·`asr-enable`·`asr-model`·`asr-dl-*` 등)는 그대로 두고, 새 카드·칸만 새 id(`llm-model-card`·`llm-perf`·`llm-gpu-card`·`llm-sampling`·`api-service-card`·`api-detail-card`·`tf-voice-card`·`tf-device`·`tf-ref-fold`·`asr-listen-card`·`asr-detail-card`…).
@@ -24,7 +24,7 @@
 - **실행 전 덧붙임(2026-10-15):** 실제 홈 단계 끝 HEAD는 `e09a6fc5`(홈 Task 1~8 + 검토 후속 커밋들 + 마무리 커밋)다. 그 HEAD에서 이 계획의 154개 앵커를 다시 확인했고, 홈 후속이 바꾼 `goto.js` 머리 주석(부르는 곳 목록) 한 곳만 맞지 않아 Task 3의 그 '바꾸기 전'·'바꾼 뒤'를 실제 글로 고쳤다 (바꾼 뒤에도 `status_card.js`·`resources.js`가 남는다 — 홈 테스트가 요구). 홈 후속 테스트가 3개 늘어 웹 계약 테스트 수는 위 값보다 **3개 많고**(홈 끝 121 → … → Task 9 뒤 131), 빨강 단계의 `deselected` 수도 3개 많다 — 실패 수·실패하는 테스트 이름은 그대로다.
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task에 적은 파일만. 푸시하지 않는다.
 - 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
-- uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 10).
+- uv 경로: `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 지금 uv가 고르는 최신 playwright(1.64)는 이 PC에 깔린 크로미움(빌드 1243)과 맞지 않아 실행이 실패한다 — `--offline --with "playwright==1.63.0"`으로 고정한다(Task 10).
 - 실제 관리 패널(`openmascotai.py`)은 3990~4009 포트를 쓰고, 홈 단계 확인용 관리 서버는 3980을 썼다 — 이 계획의 확인용 관리 서버는 **3985**에 띄우고(Task 10), 끌 때는 띄울 때 받은 PID로 그 프로세스만 끈다 — 같은 이름의 실행기를 다른 작업도 띄우므로 스크립트 이름으로 골라 끄지 않는다(수집기가 실제 패널에 붙으면 `POST /api/ui/dirty`로 미적용 표시를 지운다).
 
 ---
@@ -860,7 +860,7 @@ Expected: PASS — `119 passed`
 Run(저장소 루트): `$PY -m pytest scripts/i18n -q -p no:cacheprovider`
 Expected: PASS — `44 passed`
 
-자체 점검(선택): `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < OpenMascotAI_Server/Ui/web/js/tabs/llm.js`(`levels.js`·`tabs/llm/model_select.js`도) — 출력 없이 종료 코드 0.
+자체 점검(선택): `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < OpenMascotAI_Server/Ui/web/js/tabs/llm.js`(`levels.js`·`tabs/llm/model_select.js`도) — 출력 없이 종료 코드 0.
 
 - [ ] **Step 9: 커밋**
 
@@ -5273,7 +5273,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import argparse
 import sys
 
-sys.path.insert(0, "C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/scripts/docs")
+sys.path.insert(0, "C:/Users/<사용자>/Documents/GitHub/OpenMascotAI/scripts/docs")
 import run_manager as rm  # 가져오는 순간 작업 폴더·sys.path·FFmpeg 경로가 run_manager.py와 똑같이 맞춰진다
 
 
@@ -5289,7 +5289,7 @@ if __name__ == "__main__":
 ```
 
 Run(PowerShell — 띄우고 PID를 적어 둔다):
-`$probe = Start-Process -FilePath "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3985" -WindowStyle Hidden -PassThru; $probe.Id`
+`$probe = Start-Process -FilePath "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3985" -WindowStyle Hidden -PassThru; $probe.Id`
 몇 초 뒤 `Get-NetTCPConnection -LocalPort 3985 -State Listen -ErrorAction SilentlyContinue | Select-Object OwningProcess`에 그 PID가 보이면 준비됐다.
 
 브라우저로 확인한다(개발자 도구 콘솔을 열어 둔다). **[설정 적용]·[키 저장]·[삭제]·맨 위 [이 컴퓨터 (그래픽카드)]/[외부 서비스 (API)]는 누르지 않는다** — 맨 위 두 버튼은 확인 뒤 저장하고 서버를 다시 띄운다(외부 서비스 화면·[연결 확인] 결과는 계획을 검증할 때 API 응답을 가로채 확인했다 — 아래 검증 기록). 라디오·칸을 만졌으면 끝에 [변경 취소]로 되돌린다.

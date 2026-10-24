@@ -9,7 +9,7 @@
 **Tech Stack:** Unity 6000.3.5f2, C#, EditMode(NUnit). MonoBehaviour 배선은 실빌드 수동 체크리스트(스펙 §3)로 검증한다.
 
 **공통 명령** (Git Bash):
-- `UNITY="C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"`, `CLIENT="C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client"`, `SCRATCH`=세션 스크래치패드.
+- `UNITY="C:/Program Files/Unity/Hub/Editor/6000.3.5f2/Editor/Unity.exe"`, `CLIENT="C:/Users/<사용자>/Documents/GitHub/OpenMascotAI/OpenMascotAI_Client"`, `SCRATCH`=세션 스크래치패드.
 - 컴파일+EditMode: `"$UNITY" -batchmode -projectPath "$CLIENT" -runTests -testPlatform EditMode -testResults "$SCRATCH/editmode.xml" -logFile "$SCRATCH/editmode.log"` (**`-quit` 금지**). 기준선: 실패는 `OrtUnityEnvTest.GetOrtLibPathExists`(서드파티) 1건만 허용, 로그에 `error CS` 0.
 - 결과 집계: `grep -o 'total="[0-9]*" passed="[0-9]*" failed="[0-9]*"' "$SCRATCH/editmode.xml" | head -1`
 - 빌드: `"$UNITY" -batchmode -quit -projectPath "$CLIENT" -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 -buildDir "$SCRATCH/build-emotion" -logFile "$SCRATCH/build.log"` → 로그에 `[PlayerBuild] Succeeded`.

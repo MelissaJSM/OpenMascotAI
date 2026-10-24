@@ -10,9 +10,9 @@
 
 **작업 환경:**
 - 이 계획은 ① 계획 `docs/superpowers/plans/2026-10-13-control-panel-3a-server-diagnosis.md`가 끝난 뒤에 실행한다(게이트 파일 `tests/manager/test_basic_view_copy.py`를 ①이 만든다).
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 계획 문서(`?? docs/superpowers/plans/…`) 말고는 없어야 한다(다른 단계의 미커밋 변경이 이 계획의 커밋에 섞이지 않게). 웹 JS·HTML·CSS는 고치지 않는다(`Ui/web/i18n/en.json`은 번역 도구가 고친다).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 계획 문서(`?? docs/superpowers/plans/…`) 말고는 없어야 한다(다른 단계의 미커밋 변경이 이 계획의 커밋에 섞이지 않게). 웹 JS·HTML·CSS는 고치지 않는다(`Ui/web/i18n/en.json`은 번역 도구가 고친다).
 - 문구는 2단계 뒤의 탭 이름(홈·캐릭터·기억·대화 모델·목소리·듣기·다운로드·기기 연결·데이터·업데이트·정보·기록·진단)과 영어 이름(Home·Character·Memory·Chat model·Voice & listening·Downloads·Devices·Data·Update·About·Logs & diagnostics)을 쓴다.
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다.
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다.
 - 서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`scripts/i18n`, 지금 44개)와 `scripts/ui`는 저장소 루트에서 돌린다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 화면 문구는 `ui_str`·`ui_text`·`ui_fields`, 로그·원문은 감싸지 않는다(로그는 자동 제외 — `tech` 원문은 한국어를 넣지 않는다). 새 한국어 문구는 Task마다 `$PY scripts/i18n/i18n_scan.py sync` → 스크래치 폴더에 채움 파일 → `fill web <파일>` → `missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구도 표에서 지운다(− 숫자).
 - 한국어·역슬래시가 든 파일은 Bash heredoc 대신 Write/Edit 도구로 쓴다. `\uXXXX` 이스케이프는 쓰지 않는다.
@@ -4040,7 +4040,7 @@ Co-Authored-By: {구현 모델 이름} <noreply@anthropic.com>"
 
 다른 무거운 작업이 없을 때 돌린다. 실제 서버가 3545·3982에 떠 있으면 `test_supervisor` 일부가 포트 때문에 실패할 수 있다 — 그때는 서버를 끄고 다시 돌린다.
 
-Run(`OpenMascotAI_Server` 폴더에서, PowerShell): `Measure-Command { & C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest -q -p no:cacheprovider | Tee-Object -Variable out | Out-Host }; $out[-1]`
+Run(`OpenMascotAI_Server` 폴더에서, PowerShell): `Measure-Command { & C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest -q -p no:cacheprovider | Tee-Object -Variable out | Out-Host }; $out[-1]`
 Expected: PASS — 마지막 줄 `N passed`(실패 0). 걸린 시간(`TotalSeconds`)을 보고에 적는다.
 
 - [ ] **Step 2: 스크립트 게이트**

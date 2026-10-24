@@ -9,7 +9,7 @@
 **Tech Stack:** Python 3.13(conda `ProjectLucia`), pytest, pyflakes 3.4.
 
 **공통 명령** (Git Bash, 작업 디렉터리 `OpenMascotAI_Server`):
-- `PY=/c/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`, `SRV=/c/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/OpenMascotAI_Server`, `SCRATCH`=세션 스크래치패드.
+- `PY=/c/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`, `SRV=/c/Users/<사용자>/Documents/GitHub/OpenMascotAI/OpenMascotAI_Server`, `SCRATCH`=세션 스크래치패드.
 - 게이트: `cd "$SRV" && "$PY" -m pytest -q -p no:cacheprovider 2>&1 | tail -2` → `2479 passed, 2 skipped`(경고 1건은 jieba의 pkg_resources — 무시). 수집 수 확인: `"$PY" -m pytest --co -q 2>/dev/null | tail -1` → `2481 tests collected`.
 - pyflakes: `"$PY" -m pyflakes Core openmascotai.py`.
 - 잔재 검색: `grep -rn "Core\.ai\b\|Core/ai/" Core tests Ui scripts devtools README.md --include=*.py --include=*.md --include=*.js`.

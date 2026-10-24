@@ -9,8 +9,8 @@
 **Tech Stack:** Python 3.13(FastAPI·pytest), 바닐라 ES 모듈 JS, CSS, playwright(`uv run --with playwright`).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`(이미 있다 — 스펙 커밋 0ff1e926까지).
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`(이미 있다 — 스펙 커밋 0ff1e926까지).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다.
 - 서버 테스트는 `OpenMascotAI_Server` 폴더에서 `$PY -m pytest <파일> -q`, 스크립트 테스트는 저장소 루트에서 `$PY -m pytest scripts/ui -q`.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싼다. index.html의 한국어 글·`title`은 번역 표(`Ui/web/i18n/en.json`)에 영어가 있어야 하고, 저장소 루트에서 `$PY -m pytest scripts/i18n -q`가 통과해야 한다.
 - 한국어가 든 파일은 heredoc 대신 Write/Edit 도구로 쓴다. 이 환경의 Write/Edit는 `\uXXXX` 같은 이스케이프를 풀어 저장한 사고가 있었다 — JS·JSON에 `\u`를 쓰지 않는다.
@@ -793,7 +793,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 # ──────────────────────────────────────────────────────────────────────────────
 # scripts/ui/test_collect_panel.py
 # 관리 패널 기본 화면 글 수집기의 순수 함수 테스트 — 주소 만들기·항목 만들기·수집 스크립트 계약·검사기 연결.
-# 실행: (저장소 루트) C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
+# 실행: (저장소 루트) C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe -m pytest scripts/ui -q
 # EN: Pure-function tests for the control-panel simple-view collector (URL, items, collect-script contract, checker hook).
 # ──────────────────────────────────────────────────────────────────────────────
 import pytest
@@ -1018,7 +1018,7 @@ Run(저장소 루트, 백그라운드): `$PY scripts/docs/run_manager.py --port 
 
 Run(저장소 루트):
 `uv run --quiet --with playwright python scripts/ui/collect_panel.py --out .superpowers/ui-audit/baseline-phase1.json`
-(uv는 `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv` — PATH에 없으면 이 경로로)
+(uv는 `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv` — PATH에 없으면 이 경로로)
 
 Expected: 종료 코드 1(위반 있음 — 탭 내용은 2~6단계에서 바뀐다). 마지막 줄 `검사 N개 · 위반 M건`과, 위반을 `where`·규칙별로 센 표를 보고에 적는다:
 `$PY -c "import json,collections,sys; sys.path.insert(0,'scripts/ui'); import check_simple_view as c; items=json.load(open('.superpowers/ui-audit/baseline-phase1.json',encoding='utf-8')); vs=c.check_items(items,c.load_terms()); print(collections.Counter(v.where for v in vs).most_common()); print(collections.Counter(v.rule_id for v in vs).most_common(15))"`

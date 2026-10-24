@@ -9,10 +9,10 @@
 **Tech Stack:** Unity 6000.3.5f2(C# — 순수 asmdef `OpenMascotAI.Settings`·`OpenMascotAI.Layout` + Assembly-CSharp의 GUI·Editor 베이커), NUnit EditMode, Python 3.13(conda `ProjectLucia` — `scripts/i18n` 번역 도구·게이트, `scripts/ui` 정적 게이트, 관리 패널 정적 테스트), PIL(캡처, Task 9).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **C1 계획(`docs/superpowers/plans/2026-10-16-character-app-c1-foundation.md`)을 끝까지 구현한 커밋(HEAD `9abb6313` 또는 그 뒤)에서 시작한다** — 확인: `Test-Path scripts/ui/check_client_copy.py, scripts/ui/client_copy_gate.json, OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/SettingsViewFilter.cs`가 모두 `True`. 시작 전에 `git status --short`에 `?? result.json`과 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게 — 관리 패널 일이 `OpenMascotAI_Server/` 아래를 고치는 중이면 그 일이 끝난 뒤에 시작한다. Task 4는 관리 패널의 번역 표 `OpenMascotAI_Server/Ui/web/i18n/en.json`까지 다시 쓴다).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **C1 계획(`docs/superpowers/plans/2026-10-16-character-app-c1-foundation.md`)을 끝까지 구현한 커밋(HEAD `9abb6313` 또는 그 뒤)에서 시작한다** — 확인: `Test-Path scripts/ui/check_client_copy.py, scripts/ui/client_copy_gate.json, OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/GUI/SettingsUi/SettingsViewFilter.cs`가 모두 `True`. 시작 전에 `git status --short`에 `?? result.json`과 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게 — 관리 패널 일이 `OpenMascotAI_Server/` 아래를 고치는 중이면 그 일이 끝난 뒤에 시작한다. Task 4는 관리 패널의 번역 표 `OpenMascotAI_Server/Ui/web/i18n/en.json`까지 다시 쓴다).
 - 이 계획의 모든 '바꾸기 전' 글은 HEAD `9abb6313`(C1 구현 끝 — 관리 패널 7단계의 마지막 커밋 `559b72ba` 포함)의 `git archive`에 Task 1부터 차례로 적용하며 그 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(아래 계획 검증 기록). **실행 전에 각 Task의 '바꾸기 전'을 실제 글에서 한 번 더 확인하고, 맞지 않으면 짐작해 고치지 말고 그 자리의 실제 글을 보고 '바꾸기 전'만 실제 글로 맞춘다(바꾼 뒤의 뜻은 그대로) — 판단이 서지 않으면 멈추고 보고한다.** 특히 Task 4의 관리 패널 파일 넷(`client_screens.js`·`tabs/asr.js`·`tabs/devices/remote.js`·`tests/manager/test_web_ui_static.py`)은 관리 패널 7단계 후속 일이 아직 고칠 수 있다 — 그 넷의 '바꾸기 전'은 HEAD `9abb6313` 기준이니 그 뒤 커밋이 같은 곳을 고쳤으면 다시 맞춘다. 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글 기준이다. 통째로 다시 쓰는 파일은 없다.
 - 표기: "편집 `경로`" = Edit 도구로 '바꾸기 전'을 '바꾼 뒤'로(여러 줄이면 묶음 전체가 한 번에 맞아야 한다), "새 파일 `경로`" = Write 도구로 그 내용 그대로, "채움 `이름`" = 저장소 밖(스크래치 폴더)에 그 이름으로 Write한 뒤 번역 도구 `fill client`에 넘긴다, "웹 채움 `이름`" = 같은 꼴로 `fill web`에 넘긴다.
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY` — PowerShell `$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"`) — 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`. **번역 도구(`scripts/i18n/i18n_scan.py`)·정적 게이트(`scripts/ui/check_client_copy.py`)는 환경 변수 `PYTHONIOENCODING=utf-8`을 주고 돌린다**(이 PC의 cp949 콘솔에서 '−' 출력 때 멈춘다 — PowerShell `$env:PYTHONIOENCODING = "utf-8"`를 한 번 해 둔다). 관리 패널 테스트는 `OpenMascotAI_Server` 폴더에서 돈다(그 폴더의 `pytest.ini`).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY` — PowerShell `$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"`) — 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`. **번역 도구(`scripts/i18n/i18n_scan.py`)·정적 게이트(`scripts/ui/check_client_copy.py`)는 환경 변수 `PYTHONIOENCODING=utf-8`을 주고 돌린다**(이 PC의 cp949 콘솔에서 '−' 출력 때 멈춘다 — PowerShell `$env:PYTHONIOENCODING = "utf-8"`를 한 번 해 둔다). 관리 패널 테스트는 `OpenMascotAI_Server` 폴더에서 돈다(그 폴더의 `pytest.ini`).
 - **번역 표(`OpenMascotAI_Client/Assets/Resources/Localization/en.json`·`OpenMascotAI_Server/Ui/web/i18n/en.json`)는 도구로만 바꾼다**(손 편집 금지). Task 4는 옛 탭 이름·배지·창 제목이 씬과 관리 패널에서 사라지므로 `sync`를 한 번 돈다(두 표에서 남은 옛 항목을 지우고 새 키를 빈 영어로 넣는다) — 그다음 `fill client`·`fill web`으로 영어를 채운다. Task 5·6은 새 키만 생겨 `fill client`("없는 항목은 추가")만 쓴다. 확인은 `$PY scripts/i18n/i18n_scan.py missing client`·`missing web`이 `[]`, `report`가 `OK`, `$PY -m pytest scripts/i18n scripts/ui -q -p no:cacheprovider`가 `150 passed, 1 skipped`. 채움 파일은 `[{"ko", "ctx", "en"}]` 목록 모양, 한국어·기호를 글자 그대로(이스케이프 없이) 쓴다.
 - 파일은 Edit·Write 도구로 고친다. **셸 heredoc으로 코드를 쓰지 않는다**(이 환경의 셸은 역슬래시를 바꿔 쓴다). 이 환경의 Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 이 계획의 코드 블록에는 `\u`가 없다. C#·파이썬의 `\n`·`\"`·`\\`·정규식 `\s`는 그대로 쓴다.
 - 클라이언트 규칙(`OpenMascotAI_Client/CLAUDE.md`): 네임스페이스 = 폴더, 순수 로직은 asmdef(`Settings`·`Layout`)에 두고 EditMode 테스트, MonoBehaviour·런타임 UI는 Assembly-CSharp(`GUI/…`, 런타임 생성 — 씬에 굽지 않는다). 화면에 보이는 새 한국어는 `Loc.T`/`Loc.F`, 상수로 두는 문구는 선언 줄에 `// loc-key`, 화면에 안 보이는 한국어(로그·오브젝트 이름·자비스 도구 결과)는 `Debug.Log*` 안이거나 `// loc-ignore`. `Assets/Tests`는 번역 검사 밖이다.
@@ -89,7 +89,7 @@ Expected: `LinkType`이 `Junction`이고 `Target`이 `<스크래치>\c2unity`. (
 # c2unity.ps1 — 캐릭터 앱 C2 계획의 Unity 검사 도우미(스크래치 전용). 쓰는 법: . "<스크래치>\c2unity\c2unity.ps1"
 # 실제 저장소의 클라이언트를 스크래치 사본에 맞추고(Sync-Scratch), Unity를 배치로 한 번 돌리며(Invoke-ScratchUnity — CPU 제한), 결과 XML을 읽는다(Read-TestRun).
 # 베이크(Task 4)는 사본에서 돌리고, 사본에서 내용이 바뀐 파일을 보고(Show-BakeChanges) 씬 하나만 실제 저장소로 옮긴다(Copy-BakedScene).
-$Repo  = "C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI"
+$Repo  = "C:\Users\<사용자>\Documents\GitHub\OpenMascotAI"
 $Live  = "$Repo\OpenMascotAI_Client"
 # %TEMP%는 8.3 짧은 이름(사용자 이름이 길면 "…~1" 꼴)일 수 있다 — Unity에 짧은 이름 경로를 주면 에디터의 Resources.Load가 null을 돌려
 # GraphicsPresetDesignTests 등 9개가 실패한다(2026-10-16 확인). 그래서 긴 이름으로 바꾼 정션 경로를 Unity에 준다.
@@ -211,7 +211,7 @@ Expected: `Saving results to` 두 줄 — 테스트 러너가 늘 남기는 사�
 - [ ] **Step 5: 스크립트 게이트·관리 패널 테스트 기준선**
 
 ```powershell
-$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"; $env:PYTHONIOENCODING = "utf-8"
+$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"; $env:PYTHONIOENCODING = "utf-8"
 & $PY -m pytest scripts/i18n scripts/ui -q -p no:cacheprovider
 & $PY scripts/ui/check_client_copy.py
 Push-Location OpenMascotAI_Server; & $PY -m pytest tests/manager/test_web_ui_static.py -q -p no:cacheprovider; Pop-Location
@@ -4763,7 +4763,7 @@ Expected: `total=B+48`(C1 끝이 3306이면 3354), `failed=1`(Task 0과 같은 `
 - [ ] **Step 2: 스크립트 게이트·번역 표·관리 패널 테스트**
 
 ```powershell
-$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"; $env:PYTHONIOENCODING = "utf-8"
+$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"; $env:PYTHONIOENCODING = "utf-8"
 & $PY -m pytest scripts/i18n scripts/ui -q -p no:cacheprovider
 & $PY scripts/i18n/i18n_scan.py missing client
 & $PY scripts/i18n/i18n_scan.py missing web
@@ -4988,7 +4988,7 @@ if __name__ == "__main__":
 먼저 확인한다: ① 사용자의 캐릭터 앱이 켜져 있지 않아야 한다 — 앱은 단일 인스턴스 가드가 있어, 켜져 있으면 확인용 빌드가 그 창을 앞으로 가져오고 바로 끝난다. `Get-Process OpenMascotAI -ErrorAction SilentlyContinue | Select-Object Id, Path`에 `c2build`가 아닌 경로가 보이면 멈추고 사용자에게 잠시 꺼 달라고 보고한다(사용자 앱을 대신 끄지 않는다). ② 이 컴퓨터의 서버(관리 패널)가 꺼져 있으면 시작 화면이 30초 뒤 스스로 넘어간다. 앱은 바탕화면 위에 1~3분 뜬다(누르지 않는다). PowerShell(`$B` = `<스크래치>\c2build`, `$O` = `<스크래치>\c2out`):
 
 ```powershell
-$PY = "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe"; $B = "<스크래치>\c2build"; $O = "<스크래치>\c2out"; $R = "C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI"
+$PY = "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe"; $B = "<스크래치>\c2build"; $O = "<스크래치>\c2out"; $R = "C:\Users\<사용자>\Documents\GitHub\OpenMascotAI"
 $Walk = "Debug,Live2D,Graphic,Jarvis,Voice,Server,Etc,Lock,Update,Guide,About"
 & $PY "<스크래치>\c2run.py" $B $O simple_ko --lang ko --expect 10 --seconds 200 -- -uitextdump "$O\simple_ko.json" -settingstab $Walk -settingstabdelay 10 -settingstabstep 2.5
 & $PY "<스크래치>\c2check.py" $R "$O\simple_ko.json" --present "캐릭터" "그래픽" "자비스" "소리·마이크" "서버 연결" "일반" "잠금" "업데이트" "도움말" "정보" "고급 설정 보기" "바로 저장" "스피커" "마이크" "비밀번호 변경" "설정 초기화" --absent "개발자 도구" "서버 포트 번호" "텍스처 품질" "MyIP" "측정 시작" "사운드" "음성" "기타" "디버그" "즉시 적용" "캐릭터 매핑" "고급 설정에서 바꾼 값이 1개 있어요 (포트 번호)" --no-where settings/Debug settings/Sound settings/Password settings/Reset

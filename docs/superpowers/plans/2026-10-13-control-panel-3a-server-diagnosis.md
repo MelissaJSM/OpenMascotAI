@@ -9,9 +9,9 @@
 **Tech Stack:** Python 3.13(FastAPI·pytest), `scripts/ui` 용어 검사기, `scripts/i18n` 번역 도구.
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 계획 문서(`?? docs/superpowers/plans/…`) 말고는 없어야 한다 — 다른 단계(1단계 기반·2단계 탭 이동)의 미커밋 변경이 이 계획의 커밋(`en.json` 포함)에 섞이지 않게. 이 계획은 웹 JS·HTML·CSS를 고치지 않는다(`Ui/web/i18n/en.json`은 번역 도구가 고친다).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 계획 문서(`?? docs/superpowers/plans/…`) 말고는 없어야 한다 — 다른 단계(1단계 기반·2단계 탭 이동)의 미커밋 변경이 이 계획의 커밋(`en.json` 포함)에 섞이지 않게. 이 계획은 웹 JS·HTML·CSS를 고치지 않는다(`Ui/web/i18n/en.json`은 번역 도구가 고친다).
 - 문구는 2단계 뒤의 탭 이름(홈·캐릭터·기억·대화 모델·목소리·듣기·다운로드·기기 연결·데이터·업데이트·정보·기록·진단)을 쓴다. 2단계보다 먼저 실행해도 동작은 같고 화면 이름만 앞선다. 영어 탭 이름은 Home·Character·Memory·Chat model·Voice & listening·Downloads·Devices·Data·Update·About·Logs & diagnostics로 썼다.
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다.
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다.
 - 서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`scripts/i18n`, 지금 44개)와 용어 검사기 테스트(`scripts/ui`)는 저장소 루트에서 돌린다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 화면에 보이는 서버 문구는 `ui_text`·`ui_str`·`ui_fields`로 만들고, 화면에 안 보이는 한국어(로그는 자동 제외, 오류 문구 매칭 패턴 등)는 같은 줄에 `# loc-ignore`. 새 한국어 문구는 Task마다 `$PY scripts/i18n/i18n_scan.py sync` → 스크래치 폴더에 채움 파일 작성 → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`인지 확인한다. 채움 파일은 저장소 밖에 둔다(커밋하지 않는다).
 - 한국어·역슬래시가 든 파일은 Bash heredoc 대신 Write/Edit 도구로 쓴다(heredoc은 `\\`·`\uXXXX`를 바꿔 버린다). `\uXXXX` 이스케이프는 쓰지 않는다. 정규식(`r"\berror:…"`, `r"\[winerror 10013\]"`)은 글자 그대로 옮기고, Task 1 Step 6의 바이트 확인으로 본다.

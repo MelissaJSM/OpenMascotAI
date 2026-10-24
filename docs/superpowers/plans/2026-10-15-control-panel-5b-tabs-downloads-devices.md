@@ -9,12 +9,12 @@
 **Tech Stack:** 바닐라 ES 모듈 JS·HTML·CSS(빌드 없음), pytest(웹 정적 계약 테스트 `tests/manager/test_web_ui_static.py`·`tests/manager/test_registry.py`·기본 화면 문구 게이트 `tests/manager/test_basic_view_copy.py`·서버 `tests/manager/test_manager_app.py`·`tests/runtime/test_model_registrys.py`), Python(관리 서버 기동 점검·다운로드 매니저·상태 라우트·등록부, `scripts/i18n` 번역 도구·게이트, `scripts/ui` 금지어 검사기·수집기), playwright(`uv run`, 마지막 확인만).
 
 **작업 환경:**
-- 저장소 루트 `C:\Users\RPIO_DEV_EX\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **5a단계(`docs/superpowers/plans/2026-10-14-control-panel-5a-tabs-llm-voice.md` Task 1~10과 검토 후속·마무리·최종 검토 커밋 — `93b12bec`)가 끝난 HEAD에서 시작한다.** `OpenMascotAI_Server/Ui/web/js/busy.js`(`export function setBusy(btn, on)`·`export function isBusy(btn)`)가 있어야 한다 — 없거나 이름이 다르면 시작하지 말고 보고한다(Task 2·4가 그것을 import한다). 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
+- 저장소 루트 `C:\Users\<사용자>\Documents\GitHub\OpenMascotAI`, 브랜치 `feature/user-centered-ui`. **5a단계(`docs/superpowers/plans/2026-10-14-control-panel-5a-tabs-llm-voice.md` Task 1~10과 검토 후속·마무리·최종 검토 커밋 — `93b12bec`)가 끝난 HEAD에서 시작한다.** `OpenMascotAI_Server/Ui/web/js/busy.js`(`export function setBusy(btn, on)`·`export function isBusy(btn)`)가 있어야 한다 — 없거나 이름이 다르면 시작하지 말고 보고한다(Task 2·4가 그것을 import한다). 시작 전에 `git status --short`에 `?? result.json`과 아직 커밋하지 않은 이 계획 문서 말고는 없어야 한다(다른 일의 미커밋 변경이 이 계획의 커밋에 섞이지 않게).
 - 모든 '바꾸기 전' 글은 5a 끝 HEAD `93b12bec`의 복사본(`git archive 93b12bec`)에 Task 1부터 차례로 적용하며, 그 단계 시점에 파일 안에서 줄 단위로 정확히 한 번 나오는 것을 스크립트로 확인했다(편집 83곳). 실행 전에 실제 HEAD에서 앵커를 다시 확인하고(아래 '실행 전 확인'), 찾을 수 없으면 짐작해 고치지 말고 멈춰서 보고한다. 5a가 만진 공용 파일(`style.css`·`en.json`·`test_web_ui_static.py`·`test_basic_view_copy.py`·`client_screens.js`·`busy.js`·`hidden_values.js`·`gpu_util.js`·`api_view.js`·`model_select.js`)에는 되도록 기대지 않았다 — `style.css`는 다운로드 탭 옛 규칙 두 곳·머리 주석·바쁜 버튼 주석의 부르는 곳만, `busy.js`는 머리 주석의 부르는 곳 한 줄만(Task 2·4), `test_web_ui_static.py`는 다운로드·기기 연결 테스트와 5a의 캐릭터 앱 화면 이름 집합 한 줄(Task 4)만, `client_screens.js`는 이름 둘을 더하는 세 곳만 고친다. 덧붙이는 블록은 파일 맨 끝이라 5a가 끝에 무엇을 더했든 상관없다.
-- 파이썬은 반드시 `C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다. 번역 도구(`scripts/i18n/i18n_scan.py`)는 이 PC의 cp949 콘솔에서 '−'를 찍다 죽는다 — **늘 환경 변수 `PYTHONIOENCODING=utf-8`을 붙여 돌린다**(PowerShell `$env:PYTHONIOENCODING = "utf-8"`, bash `PYTHONIOENCODING=utf-8 $PY …`).
+- 파이썬은 반드시 `C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe`(아래 `$PY`). 셸의 `python`은 시스템 파이썬이라 pytest가 없다. pytest에는 늘 `-p no:cacheprovider`를 붙인다. 웹 계약 테스트·서버 테스트는 `OpenMascotAI_Server` 폴더에서, 번역 게이트(`$PY -m pytest scripts/i18n -q`, 44개)는 저장소 루트에서 돌린다. 번역 도구(`scripts/i18n/i18n_scan.py`)는 이 PC의 cp949 콘솔에서 '−'를 찍다 죽는다 — **늘 환경 변수 `PYTHONIOENCODING=utf-8`을 붙여 돌린다**(PowerShell `$env:PYTHONIOENCODING = "utf-8"`, bash `PYTHONIOENCODING=utf-8 $PY …`).
 - 파일은 Edit(바꾸기 전 → 바꾼 뒤를 정확히 맞춰)·Write 도구로, 또는 저장소 밖에 Write로 쓴 `$PY` 패치 스크립트로 고친다. **셸 heredoc으로 코드를 쓰지 않는다** — 이 환경의 셸은 역슬래시를 바꿔 쓴다(`\\` → `\`, `"\n"`이 실제 줄바꿈이 된다 — 이 계획을 검증하면서도 두 번 재현됐다). Write/Edit는 `\uXXXX` 이스케이프를 풀어 저장한 사고가 있었다 — 새 코드에 `\u`를 쓰지 않는다(아래 편집은 `\u`가 든 줄을 old_string에 넣지 않는다). 채움 JSON도 한국어·기호를 글자 그대로 쓴다.
 - '바꾸기 전'이 여러 줄이면 그 묶음 전체가 한 번에 맞아야 한다(Edit의 old_string). 같은 파일의 편집은 적힌 순서대로(위에서 아래로) 한다 — 뒤 편집의 '바꾸기 전'은 앞 편집이 끝난 글을 기준으로 정확히 한 번 나온다. 새 파일(`Create`)과 Task 2의 `tabs/library.js`(거의 다 바뀐다 — '파일 전체')는 Write로 통째로 쓴다(Write 전에 Read). 테스트 파일·`style.css`에 덧붙이는 블록은 그 파일 맨 끝에 붙인다(첫 줄의 빈 줄까지 그대로).
-- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형·상대 import 경로·이름 import(`js/` 폴더를 훑으므로 새 모듈은 저절로 들어간다). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/RPIO_DEV_EX/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
+- 웹 JS는 Node 없이 정적 계약 테스트로 지킨다 — 괄호 균형·상대 import 경로·이름 import(`js/` 폴더를 훑으므로 새 모듈은 저절로 들어간다). 커밋 전 자체 점검으로 새로 만들거나 고친 모듈의 문법을 playwright에 딸린 Node로 본다 — `"C:/Users/<사용자>/.conda/envs/ProjectHiyori_Server/Lib/site-packages/playwright/driver/node.exe" --input-type=module --check < 파일.js`(출력 없이 종료 코드 0이면 통과). `node --check 파일.js`는 형식 표시 없는 ES 모듈에서 깨진 파일도 0으로 끝나므로 쓰지 않는다.
 - 서버 규칙(`OpenMascotAI_Server/CLAUDE.md` 4번): 웹 JS의 새 한국어 문구는 `t()`로 감싸고, 모듈 최상위 상수로 두는 문구는 `// loc-key`, 화면에 안 보이는 한국어 비교 값은 `// loc-ignore`. 문구를 더하거나 지우는 Task는 커밋 전에 번역 표를 도구로 맞춘다 — 저장소 루트에서 `$PY scripts/i18n/i18n_scan.py sync` → 저장소 밖(스크래치 폴더)에 Write로 채움 JSON → `$PY scripts/i18n/i18n_scan.py fill web <파일>` → `$PY scripts/i18n/i18n_scan.py missing web`이 `[]`. `sync`는 코드에서 사라진 옛 문구를 표에서 지운다(− 숫자). 채움 파일은 `[{"ko", "ctx", "en"}]` 목록 모양(문맥 번역 `t("…", { ctx: "…" })`이 섞여 있다 — 문맥 없는 줄은 `"ctx": ""`).
 - 용어(공통 설계 §5-1, `scripts/ui/terms.json`): 대화 모델·캐릭터 말투(LoRA)·목소리·음성 인식·감정 분석·그래픽카드(메모리)·캐릭터 앱·서버·관리 패널·다시 시작·접속 코드(예전 '접속 토큰')·외부 서비스·이 컴퓨터. 기본 화면에는 엔진·부품 이름(llama.cpp·CUDA·Vulkan·GptSoVits·FFmpeg·ONNX)·QAT·토큰·0.0.0.0·127.0.0.1·클라이언트·메인 서버를 쓰지 않는다 — 고급 '받을 주소' 카드는 기술 이름을 그대로 둔다. 버튼 이름은 동사 '받기'로 맞춘다([받기]·[다시 받기]·[전부 받기]). 대괄호는 실제 버튼 이름에만. 관리 패널 말투는 합니다체. 영어는 `en.json`의 기존 이름(Chat model·Character style (LoRA)·Graphics card·Character app·Apply settings·Start)과 맞추고, 캐릭터 앱 화면 이름(설정 창 '서버' 탭·'서버 IP' 칸)의 영어는 캐릭터 앱 번역 표와 같은 말(Server·Server IP — 웹 계약 테스트가 대조한다).
 - DOM id는 그대로 둔다 — 다운로드 탭 `lib-*`(설명서 촬영 `scripts/docs/shoot_server.py`가 `#lib-subtab-qat`·`#lib-subtab-lora`를 누른다), 기기 연결 탭 `mon-*`(다른 기기 접속 카드 — 2단계에서 탭만 옮긴 id)·`dev-*`. 새 칸만 새 id(`lib-state-*`·`lib-desc-*`·`lib-more-*`·`lib-pc-mem`·`lib-model-none`·`lib-lora-none`·`dev-addresses`·`dev-address-note`·`dev-vpn-hint`·`dev-address-off`·`dev-code-warn`·`dev-hosts-card`).
@@ -24,7 +24,7 @@
 - Expected의 테스트 수는 이 계획을 `93b12bec` 복사본에 처음부터 재생해 얻은 값이다(웹 계약 138개 → Task 2 뒤 139 → 140 → 141 → Task 5 뒤 142, 기본 화면 문구 게이트 6 → Task 6 뒤 7, 번역 게이트 44). HEAD가 그보다 뒤라 같은 파일에 테스트가 더해졌으면 `passed`·`deselected` 수만 다를 수 있다 — `failed` 수와 실패하는 테스트 이름이 같으면 된다.
 - 추적하지 않는 `result.json`(저장소 루트)은 건드리지 않는다. `git add`는 각 Task에 적은 파일만. 푸시하지 않는다.
 - 커밋 메시지 끝 줄 `Co-Authored-By:`의 모델 이름(아래 예시는 `Claude Opus 5.5`)은 구현하는 모델의 이름으로 바꿔 쓴다.
-- uv 경로: `C:/Users/RPIO_DEV_EX/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 이 PC에 깔린 크로미움(빌드 1243)에 맞춰 `--offline --with "playwright==1.63.0"`으로 고정한다(Task 6).
+- uv 경로: `C:/Users/<사용자>/AppData/Local/Microsoft/WinGet/Packages/astral-sh.uv_Microsoft.Winget.Source_8wekyb3d8bbwe/uv`(PATH에 없으면). 이 PC에 깔린 크로미움(빌드 1243)에 맞춰 `--offline --with "playwright==1.63.0"`으로 고정한다(Task 6).
 - 실제 관리 패널(`openmascotai.py`)은 3990~4009 포트를 쓰고, 5a 확인용 관리 서버는 3985를 썼다 — 이 계획의 확인용 관리 서버는 **3986**에 띄우고(Task 6), 끌 때는 띄울 때 받은 PID로 그 프로세스만 끈다 — 같은 이름의 실행기를 다른 작업도 띄우므로 스크립트 이름으로 골라 끄지 않는다(수집기가 실제 패널에 붙으면 `POST /api/ui/dirty`로 미적용 표시를 지운다).
 - **실행 전 확인(시작할 때 한 번):** HEAD가 `93b12bec`보다 뒤면 이 계획의 '바꾸기 전' 글이 그 HEAD에서도 그대로인지 본다 — 특히 5a가 만진 곳: `test_web_ui_static.py`의 `test_listen_card_basic_and_advanced_details` 안 `assert screens == {…}` 줄(Task 4), `client_screens.js`의 세 곳(Task 4), `busy.js` 머리 주석의 부르는 곳 줄(Task 2·4), `style.css`의 옛 다운로드 실패 행·배지 구역(Task 2)과 머리 주석·`.is-busy` 주석(Task 6). 다르면 그 '바꾸기 전'·'바꾼 뒤'를 실제 글에 맞춰 고친 뒤 시작한다(뜻은 같게).
 
@@ -3419,7 +3419,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 import argparse
 import sys
 
-sys.path.insert(0, "C:/Users/RPIO_DEV_EX/Documents/GitHub/OpenMascotAI/scripts/docs")
+sys.path.insert(0, "C:/Users/<사용자>/Documents/GitHub/OpenMascotAI/scripts/docs")
 import run_manager as rm  # 가져오는 순간 작업 폴더·sys.path·FFmpeg 경로가 run_manager.py와 똑같이 맞춰진다
 
 
@@ -3435,7 +3435,7 @@ if __name__ == "__main__":
 ```
 
 Run(PowerShell — 띄우고 PID를 적어 둔다):
-`$probe = Start-Process -FilePath "C:/Users/RPIO_DEV_EX/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3986" -WindowStyle Hidden -PassThru; $probe.Id`
+`$probe = Start-Process -FilePath "C:/Users/<사용자>/.conda/envs/ProjectLucia/python.exe" -ArgumentList "<스크래치 폴더>/probe_run_manager.py", "--port", "3986" -WindowStyle Hidden -PassThru; $probe.Id`
 몇 초 뒤 `Get-NetTCPConnection -LocalPort 3986 -State Listen -ErrorAction SilentlyContinue | Select-Object OwningProcess`에 그 PID가 보이면 준비됐다.
 
 브라우저로 확인한다(개발자 도구 콘솔을 열어 둔다). **[받기]·[전부 받기]·[다시 받기]·[업데이트]·접속 코드 [만들기]·[새로 만들기]·[끄기]·[설정 적용]은 누르지 않는다** — 실제로 받거나 사용자 설정·접속 코드를 바꾼다(받기 중·실패·새 버전·접속 코드 만들기는 계획을 검증할 때 API 응답·WS 프레임을 가로채 확인했다 — 아래 검증 기록). 체크 칸을 만졌으면 끝에 [변경 취소]로 되돌린다.
