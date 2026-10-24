@@ -14,7 +14,7 @@
 | 파일 | 장면 | 들어갈 곳 | 상태 |
 |---|---|---|---|
 | `desktop.png` | 바탕화면 위 캐릭터·입력창·상태등 | client/guide.md 화면 구성, getting-started/install-client.md, 저장소 README | 그대로 — 바뀐 화면이 없다(다시 찍게 되면 직접) |
-| `chat.png` | 말풍선에 답이 떠 있고 감정 카드가 보이는 대화 | client/guide.md 대화하기, getting-started/first-run.md, 저장소 README | **직접 찍기**(아래 '직접 찍는 그림') — 옛 그림의 답에 옛 이름 '관찰 모드'(지금은 리얼톡)가 보이고, 빈 입력창의 흐린 안내 글이 없다 |
+| `chat.png` | 말풍선에 답이 떠 있고 감정 카드가 보이는 대화 | client/guide.md 대화하기, getting-started/first-run.md, 저장소 README | 새 화면 — 완료(2026-10-24 사용자가 직접 찍음 — 아래 '직접 찍는 그림', 검은 여백은 내용 둘레 40px로 맞춰 자름) |
 | `capture-gallery.png` | Pause 캡처 뒤 썸네일 띠 | client/guide.md 화면을 보여 주며 묻기 | 그대로 — 바뀐 화면이 없다 |
 | `jarvis-confirm.png` | 자비스 확인 창(`컴퓨터를 절전 모드로 바꿀까요?`) | client/guide.md 자비스, client/jarvis.md | 새 화면 — 완료. 찍는 법: `-jarvisconfirmpreview`(도구를 실행하지 않고 확인 창만 띄웠다 닫는다). 확인 문장이 사람 말로 바뀌었다(옛 그림의 `전원 동작 'sleep'을(를) 실행할까요?`) |
 | `tray-menu.png` | 옛 트레이 아이콘 메뉴 | 쓰는 곳 없음 — 트레이 메뉴는 캐릭터 우클릭 메뉴와 같은 표(일곱 묶음 22항목)라 `context-menu.png`를 쓴다 | 지움(2026-10-24 사용자 결정) |
@@ -129,7 +129,7 @@
 
 - [x] 캐릭터 앱 무인 촬영 — 한국어('캐릭터 앱' 표의 '다시 찍기'와 새 그림, '캐릭터 앱 — 찍기 전에' 먼저)
 - [x] 캐릭터 앱 무인 촬영 — 영어
-- [ ] 캐릭터 앱 직접 촬영 — `chat.png`(한국어·영어)
+- [x] 캐릭터 앱 직접 촬영 — `chat.png`(한국어·영어)
 - [x] 관리 패널 자동 촬영 — 한국어(탭 11장 + 3장, '촬영 전 확인' 먼저)
 - [x] 관리 패널 자동 촬영 — 영어
 - [x] devices.md·logs.md에 그림 줄 넣기, 옛 음성인식 탭 그림 지우기(한국어·영어)
