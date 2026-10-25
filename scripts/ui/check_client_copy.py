@@ -7,11 +7,13 @@
 #   ③ 해요체 — 화면 문구에 '…니다'로 끝나는 문장과 '…니까'로 끝나는 물음이 없어야 한다(캐릭터 앱 말투, 공통 설계 §5-4).
 #   ④ 관리 패널 화면 이름 — 캐릭터 앱 Intro/Model/PanelScreens.cs의 이름(문맥 "관리 패널 화면")의 영어가 관리 패널 번역표(OpenMascotAI_Server/Ui/web/i18n/en.json)의
 #      같은 이름과 같아야 한다(관리 패널 테스트가 캐릭터 앱 이름을 보는 것의 반대 방향 — 스펙 §10-1 다 ④·§13).
+#   ⑤ 개발자 호칭 — 말풍선 대사가 모든 사용자를 개발자 이름으로 부르던 것(점검 R7)이 돌아오지 않게, 한국어 '멜리사'와 영어 낱말 'Melissa'를 막는다
+#      (개발자 표기 '멜리사J'·'MelissaJSM'은 걸리지 않는다 — 뒤에 영문자가 붙는다).
 # 화면 문구 = 캐릭터 앱 번역표 키(scripts/i18n/i18n_scan.py가 C# Loc.T/F·// loc-key·씬·프리팹에서 모은 한국어 원문)와 그 영어. 표에 없는 한국어 전용
 # 글 둘도 본다: 도움말 요약본(GUI/Guide/GuideViewer.Sections.cs — 설명서 말투라 ③은 빼고)·자비스 도구 결과(JarvisHost/JarvisHost.Tools.cs의
 # '도구 결과' 주석 줄 — 모델이 사용자에게 옮겨 말하는 글이라 ②만).
-# 빼는 것: 말풍선 대사(Live2D/ActionManager.cs에서만 나오는 문구 — 공통 설계 §10, 최종 배포 때 따로). 그 밖의 예외(고급 전용·사용자 데이터 틀)는
-# client_copy_gate.json의 exceptions에 근거와 함께 적는다.
+# 말풍선 대사(Live2D/ActionManager.cs)도 같은 검사를 받는다 — 공통 설계 §10이 '최종 배포 때'로 미뤄 검사에서 뺐다가 2026-10-25 배포 준비에서 대사를
+# 바꾸며 넣었다. 예외(고급 전용·사용자 데이터 틀)는 client_copy_gate.json의 exceptions에 근거와 함께 적는다.
 # 기준치 모드(1단계 C1): 지금 남은 위반을 client_copy_gate.json의 baseline에 적어 두고 그 밖의 새 위반과, 고쳐져 더는 없는 항목(기준치·예외에만 남은 것)을
 # 실패로 센다 — 문구를 고친 단계는 --prune으로 기준치를 줄인다(새 위반을 기준치에 넣지 않는다). 마지막 단계(C9)에서 baseline은 비고 exceptions만 남는다.
 #
@@ -19,9 +21,9 @@
 #   python scripts/ui/check_client_copy.py --list      # 지금 위반 전부를 규칙별로
 #   python scripts/ui/check_client_copy.py --prune     # 고쳐진 항목을 기준치·예외에서 지운다(새 위반이 있으면 지우지 않고 1)
 #   python scripts/ui/check_client_copy.py --write-baseline   # 기준치를 지금 위반으로 다시 쓴다(C1에서 한 번 — 기준치가 비어 있지 않으면 --force가 있어야 한다)
-# EN: Static copy gate for the character app — banned terms (ko+en), old screen names and the polite '-yo' style over the client
-#     translation table plus two Korean-only sources; balloon lines are exempt. Baseline mode: new findings and stale baseline
-#     entries fail; phases that fix strings run --prune.
+# EN: Static copy gate for the character app — banned terms (ko+en), old screen names, the polite '-yo' style and the developer's
+#     name used as a form of address, over the client translation table plus two Korean-only sources (balloon lines included).
+#     Baseline mode: new findings and stale baseline entries fail; phases that fix strings run --prune.
 # ──────────────────────────────────────────────────────────────────────────────
 from __future__ import annotations
 
@@ -40,7 +42,6 @@ import i18n_scan  # noqa: E402  scripts/i18n — 번역표·C# 원문·씬 글�
 
 GATE_PATH = HERE / "client_copy_gate.json"
 CLIENT = "OpenMascotAI_Client/Assets/Scripts/OpenMascotAI/"
-BALLOON_FILES = frozenset({CLIENT + "Live2D/ActionManager.cs"})   # 말풍선 대사 — 공통 설계 §10
 GUIDE_FILE = CLIENT + "GUI/Guide/GuideViewer.Sections.cs"         # 도움말 요약본(한국어 전용·설명서 말투)
 JARVIS_TOOLS_FILE = CLIENT + "JarvisHost/JarvisHost.Tools.cs"     # 자비스 도구 결과(모델이 옮겨 말한다)
 JARVIS_RESULT_MARK = "도구 결과"                                   # 도구 결과 줄의 주석 표시(// loc-ignore 도구 결과(LLM 전용))
@@ -49,7 +50,7 @@ PANEL_SCREEN_CTX = "관리 패널 화면"                                 # 그 
 # Loc.T("이름", ctx: "관리 패널 화면") — 줄 끝 "// 관리 패널 문맥: …"이 있으면 관리 패널 번역표의 그 문맥 줄과 견준다(없으면 문맥 없는 줄)
 _PANEL_SCREEN = re.compile(r'Loc\.T\("([^"]+)",\s*ctx:\s*"' + PANEL_SCREEN_CTX + r'"\)[^\n]*?(?://\s*관리 패널 문맥:\s*([^\n]+))?$', re.M)
 
-# ② 옛 화면 이름(스펙 §10-1 다) — (규칙 id, 정규식). 말풍선 대사 밖에 남으면 안 된다.
+# ② 옛 화면 이름(스펙 §10-1 다) — (규칙 id, 정규식). 화면 문구 어디에도 남으면 안 된다.
 OLD_NAMES = (
     ("old-etc-tab", r"기타\s*탭"),
     ("old-sound-tab", r"사운드\s*탭"),
@@ -71,6 +72,12 @@ OLD_NAMES = (
     ("old-client", r"클라이언트"),
 )
 _OLD = tuple((rid, re.compile(p)) for rid, p in OLD_NAMES)
+# ⑤ 개발자 호칭(점검 R7, 2026-10-25) — (규칙 id, 언어, 정규식). 정보 탭의 개발자 표기 '개발: 멜리사J (MelissaJSM)'는 걸리지 않는다.
+DEV_NAMES = (
+    ("dev-name-ko", "ko", r"멜리사(?![A-Za-z])"),
+    ("dev-name-en", "en", r"\bMelissa\b"),
+)
+_DEV = tuple((rid, lang, re.compile(p)) for rid, lang, p in DEV_NAMES)
 # ③ 합니다체 — '니다'로 끝나는 문장(끝·문장부호·닫는 따옴표·괄호·줄바꿈 앞)과 '니까'로 끝나는 물음(C1 검토 후속 I1 — "종료 하시겠습니까?"를 놓쳤다).
 #    '니까'는 띄어쓰기·쉼표 앞을 보지 않는다 — "…있으니까 켜 주세요"처럼 이어지는 말(해요체 안의 까닭)은 물음이 아니다.
 _HAMNIDA = re.compile(r"니다(?=$|[\s.!?…,\"'”’」』)\]])|니까(?=$|[\n.!?…\"'”’」』)\]])")
@@ -89,7 +96,7 @@ class Text:
 
 @dataclass(frozen=True, order=True)
 class Finding:
-    """위반 하나 — 검사(banned·old-name·haeyo)·언어·규칙·문맥·한국어 원문. id가 기준치·예외의 열쇠다."""
+    """위반 하나 — 검사(banned·old-name·haeyo·dev-name)·언어·규칙·문맥·한국어 원문. id가 기준치·예외의 열쇠다."""
     check: str
     lang: str
     rule: str
@@ -137,9 +144,9 @@ def collect_texts(root: Path = Path(i18n_scan.ROOT)) -> list:
     return texts
 
 
-def is_balloon_only(sources) -> bool:
-    """말풍선 대사 파일에서만 나온 글인가(공통 설계 §10 — 검사 밖)."""
-    return bool(sources) and set(sources) <= BALLOON_FILES
+def dev_name_rules(ko: str, en: str) -> list:
+    """⑤ — 한국어 원문·영어에 든 개발자 호칭 규칙 (id, 언어) 목록(정의 순서)."""
+    return [(rid, lang) for rid, lang, rx in _DEV if rx.search((ko if lang == "ko" else en) or "")]
 
 
 def old_name_rules(text: str) -> list:
@@ -153,11 +160,11 @@ def is_hamnida(text: str) -> bool:
 
 
 def check_texts(texts, terms) -> list:
-    """글 묶음의 위반(정렬) — 말풍선 대사는 빼고, 도움말은 ③을, 자비스 도구 결과는 ②만 본다."""
+    """글 묶음의 위반(정렬) — 도움말은 ③을 빼고, 자비스 도구 결과는 ②만 본다. ⑤ 개발자 호칭은 모든 글에서 본다."""
     found = set()
     for t in texts:
-        if is_balloon_only(t.sources):
-            continue
+        for rid, lang in dev_name_rules(t.ko, t.en):
+            found.add(Finding("dev-name", lang, rid, t.ctx, t.ko))
         if t.kind != "jarvis":
             for v in simple.find_violations(t.ko, "ko", terms):
                 found.add(Finding("banned", "ko", v.rule_id, t.ctx, t.ko))

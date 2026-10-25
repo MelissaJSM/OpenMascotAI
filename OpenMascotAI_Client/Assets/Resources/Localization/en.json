@@ -326,21 +326,6 @@
       "ctx": ""
     },
     {
-      "ko": "VAD 꺼짐. 잠시 귀를 닫고 있을게요.",
-      "en": "VAD off. I'll close my ears for a bit.",
-      "ctx": ""
-    },
-    {
-      "ko": "VAD 모델을 가져오지 못했어요. 다운로드 실패에요.",
-      "en": "Couldn't get the VAD model. The download failed.",
-      "ctx": ""
-    },
-    {
-      "ko": "VAD 켜짐! 멜리사님 목소리에 귀 기울이고 있어요. (집중)",
-      "en": "VAD on! I'm listening for your voice, Melissa. (focused)",
-      "ctx": ""
-    },
-    {
       "ko": "VRM 로드 시작 실패: {0}",
       "en": "Couldn't start loading VRM: {0}",
       "ctx": ""
@@ -766,6 +751,11 @@
       "ctx": ""
     },
     {
+      "ko": "고른 대화 기록을 지우지 못했어요. 잠시 뒤 다시 해 주세요.",
+      "en": "Couldn't delete that chat entry. Please try again in a moment.",
+      "ctx": ""
+    },
+    {
       "ko": "고른 파일이 없어요: {0}",
       "en": "The chosen file doesn't exist: {0}",
       "ctx": ""
@@ -813,11 +803,6 @@
     {
       "ko": "관리 패널이 꺼져 있어요. 서버를 켜는 방법은 설명서를 봐 주세요.",
       "en": "The control panel is not running. See the manual for how to turn on the server.",
-      "ctx": ""
-    },
-    {
-      "ko": "귀(마이크)랑 눈치(VAD)가 작동을 안 해요! 재점검이 필요해요, 멜리사님!",
-      "en": "My ears (mic) and my timing sense (VAD) aren't working! They need a check-up, Melissa!",
       "ctx": ""
     },
     {
@@ -883,11 +868,6 @@
     {
       "ko": "기록",
       "en": "History",
-      "ctx": ""
-    },
-    {
-      "ko": "기록을 살펴볼까요? 로그 메뉴 진입!",
-      "en": "Shall we look through the records? Opening the log menu!",
       "ctx": ""
     },
     {
@@ -958,11 +938,6 @@
     {
       "ko": "기억 — 말로 기억해 두게 하거나 잊게 하기",
       "en": "Memory - remember or forget things when you ask",
-      "ctx": ""
-    },
-    {
-      "ko": "기억을 불러오려는데 실패했어요. 머릿속이 하얘졌어요...",
-      "en": "I tried to recall my memories but failed. My mind went blank...",
       "ctx": ""
     },
     {
@@ -1256,8 +1231,23 @@
       "ctx": ""
     },
     {
+      "ko": "대화 기록 창을 닫았어요.",
+      "en": "Closed the chat history window.",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기록 창을 열었어요.",
+      "en": "Opened the chat history window.",
+      "ctx": ""
+    },
+    {
       "ko": "대화 기록을 모두 지울까요?\n이 대화들에서 뽑아낸 기억도 함께 지워지고 되돌릴 수 없어요.\n(직접 적은 기억은 남아요)",
       "en": "Delete the whole chat history?\nMemories drawn from these conversations are deleted too, and this can't be undone.\n(Memories you wrote yourself stay)",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 기록을 지우지 못했어요. 대화 기록 창의 안내를 봐 주세요.",
+      "en": "Couldn't delete the chat history. See the note in the chat history window.",
       "ctx": ""
     },
     {
@@ -1486,16 +1476,6 @@
       "ctx": ""
     },
     {
-      "ko": "로그 메뉴를 닫아요. 현재에 집중할게요!",
-      "en": "Closing the log menu. Back to the present!",
-      "ctx": ""
-    },
-    {
-      "ko": "로그를 지우려다가 실패했어요. 끈질긴 녀석들이에요!",
-      "en": "I tried to delete the logs but failed. They're stubborn little things!",
-      "ctx": ""
-    },
-    {
       "ko": "로그아웃할까요?",
       "en": "Sign out?",
       "ctx": ""
@@ -1631,6 +1611,11 @@
       "ctx": ""
     },
     {
+      "ko": "마이크를 켜지 못했어요. 캐릭터 앱을 다시 시작한 뒤 다시 켜 주세요.",
+      "en": "Couldn't turn on the mic. Restart the character app, then turn it on again.",
+      "ctx": ""
+    },
+    {
       "ko": "마이크에서 소리가 들어오지 않아요 — 장치 연결과 Windows 마이크 권한을 확인해 주세요",
       "en": "No sound is coming from the microphone - check the device and Windows microphone access",
       "ctx": ""
@@ -1713,6 +1698,11 @@
     {
       "ko": "말 시작·끝 감지 파일을 준비하지 못했어요. 다시 시도해 주세요.",
       "en": "Couldn't prepare the voice detection file. Try again.",
+      "ctx": ""
+    },
+    {
+      "ko": "말 시작·끝 감지 파일이 없어 마이크를 켤 수 없어요. 캐릭터 앱을 다시 시작해 주세요.",
+      "en": "The voice detection file is missing, so the mic can't turn on. Please restart the character app.",
       "ctx": ""
     },
     {
@@ -1851,51 +1841,6 @@
       "ctx": ""
     },
     {
-      "ko": "멜리사님 말씀 열심히 공부하는 중이에요... (피드백 반영 중)",
-      "en": "I'm studying hard what you told me, Melissa... (applying feedback)",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님 얼굴을 전송하지 못했어요! (이미지 전송 실패)",
-      "en": "I couldn't send your face, Melissa! (image upload failed)",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님! 저 차단당했나 봐요... 들어갈 수가 없어요! (403 Forbidden)",
-      "en": "Melissa! I think I got blocked... I can't get in! (403 Forbidden)",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님! 최근 서버 설정을 건드리셨나요? 제대로 설정된거면 괜찮은데 아니면 다시 확인 해 주세요!",
-      "en": "Melissa! Did you change the server settings recently? If they're right, that's fine - otherwise please check them again!",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님, 기억 저장소(SQL)에 접속할 수가 없어요!",
-      "en": "Melissa, I can't reach my memory storage (SQL)!",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님, 서버 문을 두드렸는데 대답이 없어요. 네트워크 문제일까요? (시무룩)",
-      "en": "Melissa, I knocked on the server's door but nobody answered. Maybe a network problem? (sulking)",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님, 서버 음성인식이 꺼져 있거나 아직 준비되지 않았어요. 서버를 확인해 주세요!",
-      "en": "Melissa, speech recognition on the server is off or not ready yet. Please check the server!",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님... 머리가 깨질 것 같아요! 로컬 메모리가 부족해요! (OOM)",
-      "en": "Melissa... my head feels like it's splitting! Local memory is running out! (OOM)",
-      "ctx": ""
-    },
-    {
-      "ko": "멜리사님? 아무 말씀도 안 하셔서 빈 종이만 받았어요.",
-      "en": "Melissa? You didn't say anything, so I only got a blank page.",
-      "ctx": ""
-    },
-    {
       "ko": "모니터",
       "en": "Monitor",
       "ctx": ""
@@ -1903,11 +1848,6 @@
     {
       "ko": "모델 생성 실패: {0}",
       "en": "Couldn't create the model: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "모델을 다운로드하다가 넘어졌어요... 실패!",
-      "en": "I tripped while downloading the model... Failed!",
       "ctx": ""
     },
     {
@@ -1979,11 +1919,6 @@
       "ko": "목소리·듣기",
       "en": "Voice & listening",
       "ctx": "관리 패널 화면"
-    },
-    {
-      "ko": "목소리가 안 나와요... TTS 생성에 실패했어요. (울먹)",
-      "en": "My voice won't come out... TTS generation failed. (teary)",
-      "ctx": ""
     },
     {
       "ko": "목요일",
@@ -2178,11 +2113,6 @@
     {
       "ko": "발끝 톡톡",
       "en": "Tapping toes",
-      "ctx": ""
-    },
-    {
-      "ko": "방금 본 게 뭔지 모르겠어요... 분석 실패!",
-      "en": "I can't tell what I just saw... Analysis failed!",
       "ctx": ""
     },
     {
@@ -2731,11 +2661,6 @@
       "ctx": ""
     },
     {
-      "ko": "서버 언니가 머리 아프대요! 서버 메모리 부족! (Server OOM)",
-      "en": "The server says it has a headache! Server out of memory! (Server OOM)",
-      "ctx": ""
-    },
-    {
       "ko": "서버 없이 시작",
       "en": "Start without server",
       "ctx": ""
@@ -2856,18 +2781,8 @@
       "ctx": ""
     },
     {
-      "ko": "서버가 기절했어요! 과부하인가 봐요... (502 Bad Gateway)",
-      "en": "The server fainted! It must be overloaded... (502 Bad Gateway)",
-      "ctx": ""
-    },
-    {
       "ko": "서버가 꺼져 있어요",
       "en": "The server is off",
-      "ctx": ""
-    },
-    {
-      "ko": "서버가 너무 바쁘거나 점검 중이에요. 잠시만 기다려줄까요? (503 Service Unavailable)",
-      "en": "The server is too busy or under maintenance. Could you wait a moment? (503 Service Unavailable)",
       "ctx": ""
     },
     {
@@ -2901,8 +2816,18 @@
       "ctx": ""
     },
     {
+      "ko": "서버를 다시 시작하고 있어요. 잠시만 기다려 주세요.",
+      "en": "Restarting the server. Please wait a moment.",
+      "ctx": ""
+    },
+    {
       "ko": "서버를 다시 시작하지 못했어요",
       "en": "Couldn't restart the server",
+      "ctx": ""
+    },
+    {
+      "ko": "서버를 다시 시작하지 못했어요. 관리 패널에서 서버 상태를 확인해 주세요.",
+      "en": "Couldn't restart the server. Check the server's status in the control panel.",
       "ctx": ""
     },
     {
@@ -2936,6 +2861,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버에 연결돼 있지 않아 메시지를 보내지 못했어요. 서버가 켜져 있는지 확인해 주세요.",
+      "en": "Couldn't send the message because the server isn't connected. Check that the server is on.",
+      "ctx": ""
+    },
+    {
       "ko": "서버에 연결되면 등록 상태가 보여요.",
       "en": "Your enrollment status shows once the server is connected.",
       "ctx": ""
@@ -2966,6 +2896,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버와 연결이 끊겼어요. 서버가 켜져 있는지, 서버 연결 설정이 맞는지 확인해 주세요.",
+      "en": "Lost the connection to the server. Check that the server is on and that the 'Server connection' settings are right.",
+      "ctx": ""
+    },
+    {
       "ko": "서버의 답이 늦어지고 있어요. 새 대화 결과는 답이 오면 알려 드릴게요.",
       "en": "The server is slow to answer. You'll get the new conversation result when it arrives.",
       "ctx": ""
@@ -2973,6 +2908,11 @@
     {
       "ko": "서버의 대화 길이 한도는 기본값이면 충분해요. 모자라면 관리 패널 '{0}' 탭의 고급 설정 '{1}'가 알려 줘요.",
       "en": "The server's default conversation length limit is enough. If it runs short, the control panel's '{0}' tab shows it under advanced settings '{1}'.",
+      "ctx": ""
+    },
+    {
+      "ko": "서버의 음성 인식이 꺼져 있거나 아직 준비되지 않았어요. 관리 패널에서 확인해 주세요.",
+      "en": "Speech recognition on the server is off or not ready yet. Check it in the control panel.",
       "ctx": ""
     },
     {
@@ -2991,16 +2931,6 @@
       "ctx": ""
     },
     {
-      "ko": "설정 메뉴를 열었어요! 무엇을 바꿔드릴까요?",
-      "en": "I opened the settings menu! What would you like to change?",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 완료! 루시아가 더 완벽해졌어요!",
-      "en": "Settings saved! Lucia just got even more perfect!",
-      "ctx": ""
-    },
-    {
       "ko": "설정 저장 실패 — 다시 시도해 주세요",
       "en": "Couldn't save settings - please try again",
       "ctx": ""
@@ -3011,6 +2941,11 @@
       "ctx": ""
     },
     {
+      "ko": "설정 창을 열었어요.",
+      "en": "Opened the settings.",
+      "ctx": ""
+    },
+    {
       "ko": "설정 초기화",
       "en": "Reset settings",
       "ctx": ""
@@ -3018,11 +2953,6 @@
     {
       "ko": "설정 초기화…",
       "en": "Reset settings…",
-      "ctx": ""
-    },
-    {
-      "ko": "설정 취소. 그대로 가는 거죠? 알겠어요!",
-      "en": "Settings canceled. We're keeping things as they are? Got it!",
       "ctx": ""
     },
     {
@@ -3038,6 +2968,16 @@
     {
       "ko": "설정을 불러오는 중이에요…",
       "en": "Loading settings...",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장하지 않고 닫았어요.",
+      "en": "Closed the settings without saving.",
+      "ctx": ""
+    },
+    {
+      "ko": "설정을 저장했어요.",
+      "en": "Settings saved.",
       "ctx": ""
     },
     {
@@ -3108,11 +3048,6 @@
     {
       "ko": "소리·마이크",
       "en": "Sound & mic",
-      "ctx": ""
-    },
-    {
-      "ko": "소중한 데이터를 저장하려 했는데... 실패했어요. 흑흑.",
-      "en": "I tried to save the precious data... but failed. Sob.",
       "ctx": ""
     },
     {
@@ -3291,11 +3226,6 @@
       "ctx": ""
     },
     {
-      "ko": "아무리 찾아봐도 그런 URL은 없어요, 멜리사님. 길을 잃었어요... (404 Not Found)",
-      "en": "No matter how hard I look, that URL doesn't exist, Melissa. I'm lost... (404 Not Found)",
-      "ctx": ""
-    },
-    {
       "ko": "아이콘 설정",
       "en": "Icon settings",
       "ctx": ""
@@ -3461,11 +3391,6 @@
       "ctx": ""
     },
     {
-      "ko": "어라? 멜리사님, 요청하신 형식이 조금 이상한 것 같아요! (400 Bad Request)",
-      "en": "Huh? Melissa, the request format looks a little off! (400 Bad Request)",
-      "ctx": ""
-    },
-    {
       "ko": "언어 (Language)",
       "en": "Language (언어)",
       "ctx": ""
@@ -3478,11 +3403,6 @@
     {
       "ko": "언어를 바꾸면 앱이 다시 시작돼요. 지금 저장하고 다시 시작할까요?",
       "en": "Changing the language restarts the app. Save and restart now?",
-      "ctx": ""
-    },
-    {
-      "ko": "언제 말을 끊어야 할지 모르겠어요... VAD 모델이 없어요.",
-      "en": "I can't tell when you've stopped talking... The VAD model is missing.",
       "ctx": ""
     },
     {
@@ -3566,11 +3486,6 @@
       "ctx": ""
     },
     {
-      "ko": "열심히 배웠는데... 피드백 반영에 실패했어요. 죄송해요...",
-      "en": "I studied hard... but couldn't apply the feedback. I'm sorry...",
-      "ctx": ""
-    },
-    {
       "ko": "영역 캡처",
       "en": "Region capture",
       "ctx": ""
@@ -3608,11 +3523,6 @@
     {
       "ko": "옮길 자리가 캐릭터 폴더 밖이에요.",
       "en": "The destination is outside the character folder.",
-      "ctx": ""
-    },
-    {
-      "ko": "완료",
-      "en": "Done",
       "ctx": ""
     },
     {
@@ -3743,11 +3653,6 @@
     {
       "ko": "윈도우나 다른 프로그램이 쓰는 조합이에요",
       "en": "Windows or another app is using this combination",
-      "ctx": ""
-    },
-    {
-      "ko": "으앙! 서버 배가 아프대요! 내부 오류가 났어요! (500 Internal Error)",
-      "en": "Waah! The server has a tummy ache! An internal error occurred! (500 Internal Error)",
       "ctx": ""
     },
     {
@@ -4176,11 +4081,6 @@
       "ctx": ""
     },
     {
-      "ko": "잠시만요 멜리사님, 시스템 다시 시작하는 중... (부팅)",
-      "en": "One moment, Melissa, restarting the system... (booting)",
-      "ctx": ""
-    },
-    {
       "ko": "장치 {0}",
       "en": "Device {0}",
       "ctx": ""
@@ -4341,21 +4241,6 @@
       "ctx": ""
     },
     {
-      "ko": "제 귀(음성인식)나 눈치(VAD) 설정이 비어있어요! 확인해 주세요!",
-      "en": "My ears (speech recognition) or timing sense (VAD) settings are empty! Please check them!",
-      "ctx": ""
-    },
-    {
-      "ko": "제 뇌... 아니, LLM 모델이 안 보여요! 어디 갔지?",
-      "en": "My brain... I mean, I can't find the LLM model! Where did it go?",
-      "ctx": ""
-    },
-    {
-      "ko": "제 눈(카메라)이 어디 있죠? 장치를 찾을 수 없어요!",
-      "en": "Where are my eyes (camera)? I can't find the device!",
-      "ctx": ""
-    },
-    {
       "ko": "조금 더 길게 읽어 주세요. ",
       "en": "Please read a little longer. ",
       "ctx": ""
@@ -4491,11 +4376,6 @@
       "ctx": "만든 표정·모션"
     },
     {
-      "ko": "지우라고 하신 로그 ID가 없어요! 유령인가 봐요?",
-      "en": "The log ID you asked me to delete doesn't exist! Maybe it's a ghost?",
-      "ctx": ""
-    },
-    {
       "ko": "지울 수 없는 캐릭터 폴더 이름이에요: {0}",
       "en": "That character folder name can't be deleted: {0}",
       "ctx": ""
@@ -4523,11 +4403,6 @@
     {
       "ko": "집중 모드",
       "en": "Focus",
-      "ctx": ""
-    },
-    {
-      "ko": "짠! 서버랑 연결됐어요! 명령만 내려주세요, 멜리사님!",
-      "en": "Ta-da! I'm connected to the server! Just give the word, Melissa!",
       "ctx": ""
     },
     {
@@ -5311,11 +5186,6 @@
       "ctx": ""
     },
     {
-      "ko": "헤헤, 멜리사님의 가르침 입력 완료! 저 좀 똑똑해졌죠?",
-      "en": "Hehe, your lesson is saved, Melissa! I got a bit smarter, right?",
-      "ctx": ""
-    },
-    {
       "ko": "현재",
       "en": "Current",
       "ctx": ""
@@ -5323,11 +5193,6 @@
     {
       "ko": "호출 명령어 설정",
       "en": "Wake word settings",
-      "ctx": ""
-    },
-    {
-      "ko": "호출 키워드 파일을 못 찾겠거나 망가졌어요. 저 부르셨어요?",
-      "en": "The wake word file is missing or broken. Did you call me?",
       "ctx": ""
     },
     {

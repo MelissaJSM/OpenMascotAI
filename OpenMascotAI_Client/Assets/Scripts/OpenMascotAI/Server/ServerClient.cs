@@ -585,7 +585,8 @@ namespace OpenMascotAI.Server
 
         #region Utils (유틸리티)
 
-        /// <summary>POST /restart — 성공하면 상태 줄을 "다시 시작하는 중…"으로, 실패하면 "서버를 다시 시작하지 못했어요"(응답 코드는 '▸ 자세히' — StatusDetail)와 오류 표정.</summary>
+        /// <summary>POST /restart — 성공하면 상태 줄을 "다시 시작하는 중…"으로, 실패하면 "서버를 다시 시작하지 못했어요"(응답 코드는 '▸ 자세히' — StatusDetail)와
+        /// 오류 표정·말풍선 한 줄. 응답 코드별 말풍선 대사는 없앴다(2026-10-25 — 코드는 '▸ 자세히'가 맡는다).</summary>
         private IEnumerator PostRestart()
         {
             using var req = new UnityWebRequest(httpRestartUrl, UnityWebRequest.kHttpVerbPOST);
@@ -601,7 +602,7 @@ namespace OpenMascotAI.Server
             }
             else
             {
-                _actionManager.ErrorCharacterAction((int)req.responseCode, false);
+                _actionManager.ErrorText(Loc.T("서버를 다시 시작하지 못했어요. 관리 패널에서 서버 상태를 확인해 주세요."));
                 _restartDetail = OpenMascotAI.Intro.ServerCauseModel.RestartDetail(req.responseCode, req.error);   // 서버 연결 탭 '▸ 자세히'(Cause 조각)
                 SetServerStatusText(OpenMascotAI.Intro.ServerCauseModel.RestartFailedLine, Color.red);
             }

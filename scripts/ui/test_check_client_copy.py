@@ -50,18 +50,18 @@ def test_write_baseline_needs_force_once_a_baseline_exists():
     assert g.baseline_writable({"baseline": ["haeyo|ko|hamnida||a"], "exceptions": []}, force=True)
 
 
-def test_balloon_lines_are_exempt_only_when_every_source_is_the_balloon_file():
-    balloon = g.CLIENT + "Live2D/ActionManager.cs"
-    other = g.CLIENT + "GUI/Log/LogController.cs"
-    assert g.is_balloon_only({balloon})
-    assert not g.is_balloon_only({balloon, other})
-    assert not g.is_balloon_only(set())
+def test_dev_name_rules_catch_the_honorific_but_not_the_developer_credit():
+    """⑤(점검 R7) — 말풍선 대사가 모든 사용자를 개발자 이름으로 불렀다. 정보 탭의 개발자 표기는 걸리지 않는다."""
+    assert g.dev_name_rules("멜리사님! 서버가 꺼졌어요", "Melissa! The server is off") == [("dev-name-ko", "ko"), ("dev-name-en", "en")]
+    assert g.dev_name_rules("멜리사 님, 안녕", "") == [("dev-name-ko", "ko")]
+    assert g.dev_name_rules("개발: 멜리사J (MelissaJSM)", "Developer: MelissaJ (MelissaJSM)") == []
+    assert g.dev_name_rules("서버와 연결이 끊겼어요.", "Lost the connection to the server.") == []
 
 
 def test_check_texts_kinds(terms):
     texts = [
         g.Text("VAD 모델이 없습니다.", "", "No VAD model.", frozenset({g.CLIENT + "Intro/Model/IntroFlowModel.cs"})),
-        g.Text("VAD 켜짐! 멜리사님", "", "VAD on!", frozenset({g.CLIENT + "Live2D/ActionManager.cs"})),   # 말풍선 — 통째로 빠진다
+        g.Text("VAD 켜짐! 멜리사님", "", "VAD on!", frozenset({g.CLIENT + "Live2D/ActionManager.cs"})),   # 말풍선 대사도 검사한다(2026-10-25)
         g.Text("서버 관리 패널의 모니터링 탭에서 '시작'을 누릅니다.", "", "", frozenset({g.GUIDE_FILE}), "guide"),
         g.Text("로그 창을 열었어요", "", "", frozenset({g.JARVIS_TOOLS_FILE}), "jarvis"),
     ]
@@ -69,7 +69,9 @@ def test_check_texts_kinds(terms):
     assert ("banned", "ko", "acronym", "VAD 모델이 ") in got
     assert ("banned", "en", "acronym", "VAD 모델이 ") in got
     assert ("haeyo", "ko", "hamnida", "VAD 모델이 ") in got
-    assert not [x for x in got if x[3].startswith("VAD 켜짐")], "말풍선 대사는 검사 밖"
+    assert ("banned", "ko", "acronym", "VAD 켜짐! ") in got
+    assert ("banned", "en", "acronym", "VAD 켜짐! ") in got
+    assert ("dev-name", "ko", "dev-name-ko", "VAD 켜짐! ") in got
     assert ("old-name", "ko", "old-server-admin", "서버 관리 패널") in got
     assert ("old-name", "ko", "old-monitoring-tab", "서버 관리 패널") in got
     assert not [x for x in got if x[0] == "haeyo" and x[3].startswith("서버 관리")], "도움말 요약본은 설명서 말투(③ 밖)"

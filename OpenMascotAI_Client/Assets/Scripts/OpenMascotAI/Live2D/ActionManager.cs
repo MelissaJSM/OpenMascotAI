@@ -1,10 +1,10 @@
 ﻿// ──────────────────────────────────────────────────────────────────────────────
 // Live2D/ActionManager.cs
-// 시스템 안내(오류·성공·안내·로딩)를 캐릭터 대사+표정으로 보여주는 매니저와 대기 모션 타이머(고정/랜덤 간격 코루틴, 단위 분).
+// 시스템 안내(오류·안내·로딩)를 캐릭터 대사+표정으로 보여주는 매니저와 대기 모션 타이머(고정/랜덤 간격 코루틴, 단위 분).
 // 코드 표 밖의 새 안내는 AnnounceText(안내)·ErrorText(오류, 서버 error op 사유 — C1)로 이미 번역된 문구를 받는다.
 // GameManager가 씬 참조로 들고 있으며 ServerClient·StreamingSampleMic·LogController·SettingController가 *CharacterAction/IdleCharacterAction/StopIdleMotion을 부른다.
 // 말풍선은 PanelManager.ResponseTextProcess, 표정은 EmotialController.UpdateLive2DExpression에 위임한다.
-// EN: Shows system notices (error/success/announce/loading) as character lines + expressions, and runs the idle-motion timer coroutine.
+// EN: Shows system notices (error/announce/loading) as character lines + expressions, and runs the idle-motion timer coroutine.
 //     Referenced from GameManager; called by ServerClient, the mic bridge, LogController and SettingController.
 // ──────────────────────────────────────────────────────────────────────────────
 using System.Collections;
@@ -68,98 +68,54 @@ namespace OpenMascotAI.Live2D
 
         // Live2D 표현 문자열(EmotialController API가 문자열을 받는 형태이므로 상수화)
         private const string ExpIdle    = "Idle";
-        private const string ExpHappy   = "Happy";
         private const string ExpSad     = "Sad";
         private const string ExpLoading = "Loading";
 
         /// <summary>
-        /// 오류 상황별 캐릭터 대사 (Key: Error Code, Value: Message). 아래 네 표의 값은 번역 키 — GetDictMessage가 Loc.T로 번역한다.
+        /// 오류 상황별 캐릭터 대사 (Key: Error Code, Value: Message). 아래 세 표의 값은 번역 키 — GetDictMessage가 Loc.T로 번역한다.
+        /// 대사는 어느 캐릭터·사용자에게나 맞게 사람 이름 없이 일어난 일과 할 일만 말한다(2026-10-25 배포 준비 — 개발자 호칭과 기본 캐릭터
+        /// 말투로 쓴 옛 대사를 바꾸고, 부르는 곳이 없던 대사는 지웠다).
         /// </summary>
         private static readonly Dictionary<int, string> Live2DStatus = new Dictionary<int, string>
         {
-            // 서버 (연결 및 통신 관련)
-            { 0,   "멜리사님! 최근 서버 설정을 건드리셨나요? 제대로 설정된거면 괜찮은데 아니면 다시 확인 해 주세요!" },   // loc-key
-            { 1,   "멜리사님, 서버 문을 두드렸는데 대답이 없어요. 네트워크 문제일까요? (시무룩)" },   // loc-key
-            { 400, "어라? 멜리사님, 요청하신 형식이 조금 이상한 것 같아요! (400 Bad Request)" },   // loc-key
-            { 403, "멜리사님! 저 차단당했나 봐요... 들어갈 수가 없어요! (403 Forbidden)" },   // loc-key
-            { 404, "아무리 찾아봐도 그런 URL은 없어요, 멜리사님. 길을 잃었어요... (404 Not Found)" },   // loc-key
-            { 500, "으앙! 서버 배가 아프대요! 내부 오류가 났어요! (500 Internal Error)" },   // loc-key
-            { 502, "서버가 기절했어요! 과부하인가 봐요... (502 Bad Gateway)" },   // loc-key
-            { 503, "서버가 너무 바쁘거나 점검 중이에요. 잠시만 기다려줄까요? (503 Service Unavailable)" },   // loc-key
-            
-            // AI 및 처리
-            { 600, "제 뇌... 아니, LLM 모델이 안 보여요! 어디 갔지?" },   // loc-key
-            { 700, "멜리사님? 아무 말씀도 안 하셔서 빈 종이만 받았어요." },   // loc-key
-            { 800, "목소리가 안 나와요... TTS 생성에 실패했어요. (울먹)" },   // loc-key
-            { 900, "열심히 배웠는데... 피드백 반영에 실패했어요. 죄송해요..." },   // loc-key
+            // 서버 연결 — 0은 연결이 끊겼을 때, 1은 연결 없이 보내려 할 때
+            { 0,   "서버와 연결이 끊겼어요. 서버가 켜져 있는지, 서버 연결 설정이 맞는지 확인해 주세요." },   // loc-key
+            { 1,   "서버에 연결돼 있지 않아 메시지를 보내지 못했어요. 서버가 켜져 있는지 확인해 주세요." },   // loc-key
 
-            // SQL (데이터베이스)
-            { 1000, "멜리사님, 기억 저장소(SQL)에 접속할 수가 없어요!" },   // loc-key
-            { 1001, "기억을 불러오려는데 실패했어요. 머릿속이 하얘졌어요..." },   // loc-key
-            { 1002, "소중한 데이터를 저장하려 했는데... 실패했어요. 흑흑." },   // loc-key
-            { 1003, "지우라고 하신 로그 ID가 없어요! 유령인가 봐요?" },   // loc-key
-            { 1004, "로그를 지우려다가 실패했어요. 끈질긴 녀석들이에요!" },   // loc-key
-            // 1005~1007(대화 세션 2026-10-08) — 로그 창 왼쪽 목록의 전환·이름·삭제 실패. 새 문구라 사람 이름을 넣지 않는다.
+            // 대화 기록 창 — 1003 한 줄 지우기, 1004 전체 지우기(이유는 창 안에 따로 뜬다), 1005~1007 왼쪽 목록의 전환·이름·삭제(대화 세션 2026-10-08)
+            { 1003, "고른 대화 기록을 지우지 못했어요. 잠시 뒤 다시 해 주세요." },   // loc-key
+            { 1004, "대화 기록을 지우지 못했어요. 대화 기록 창의 안내를 봐 주세요." },   // loc-key
             { 1005, "그 대화로 옮겨 가지 못했어요. 잠시 뒤 다시 해 주세요." },   // loc-key
             { 1006, "대화 제목을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요." },   // loc-key
             { 1007, "그 대화를 지우지 못했어요. 잠시 뒤 다시 해 주세요." },   // loc-key
 
-            // 모델 (음성 인식 및 하드웨어)
-            { 2000, "제 귀(음성인식)나 눈치(VAD) 설정이 비어있어요! 확인해 주세요!" },   // loc-key
-            { 2001, "멜리사님, 서버 음성인식이 꺼져 있거나 아직 준비되지 않았어요. 서버를 확인해 주세요!" },   // loc-key
-            { 2002, "언제 말을 끊어야 할지 모르겠어요... VAD 모델이 없어요." },   // loc-key
-            { 2003, "모델을 다운로드하다가 넘어졌어요... 실패!" },   // loc-key
-            { 2004, "VAD 모델을 가져오지 못했어요. 다운로드 실패에요." },   // loc-key
-            { 2005, "귀(마이크)랑 눈치(VAD)가 작동을 안 해요! 재점검이 필요해요, 멜리사님!" },   // loc-key
+            // 마이크·음성 인식 — 2007/2008(D30)은 마이크 장치 문제를 말 감지 파일 없음(2002)·일반 오류(2005)와 나눠 안내한다
+            { 2001, "서버의 음성 인식이 꺼져 있거나 아직 준비되지 않았어요. 관리 패널에서 확인해 주세요." },   // loc-key
+            { 2002, "말 시작·끝 감지 파일이 없어 마이크를 켤 수 없어요. 캐릭터 앱을 다시 시작해 주세요." },   // loc-key
+            { 2005, "마이크를 켜지 못했어요. 캐릭터 앱을 다시 시작한 뒤 다시 켜 주세요." },   // loc-key
             { 2006, "지금은 목소리 등록 녹음 중이라 마이크를 못 켜요. 등록을 마치거나 취소한 뒤 다시 눌러 주세요." },   // loc-key
-            // 2007/2008(D30) — 마이크 장치 문제를 VAD 모델 없음(2002)·일반 오류(2005)와 나눠 안내한다. 새 문구라 사람 이름을 넣지 않는다.
             { 2007, "마이크를 열 수 없어요. 장치가 연결돼 있는지, Windows 설정에서 마이크 권한이 켜져 있는지 확인해 주세요." },   // loc-key
             { 2008, "마이크 연결이 끊겼어요. 장치를 다시 연결한 뒤 마이크를 켜 주세요." },   // loc-key
-            // 2100/2101(GPU 매칭 안내)은 서버 ASR 전환으로 호출처와 함께 삭제됨.
-
-            // 성능 (메모리)
-            { 3001, "멜리사님... 머리가 깨질 것 같아요! 로컬 메모리가 부족해요! (OOM)" },   // loc-key
-            { 3002, "서버 언니가 머리 아프대요! 서버 메모리 부족! (Server OOM)" },   // loc-key
-
-            // 카메라 (비전)
-            { 4000, "멜리사님 얼굴을 전송하지 못했어요! (이미지 전송 실패)" },   // loc-key
-            { 4001, "방금 본 게 뭔지 모르겠어요... 분석 실패!" },   // loc-key
-            { 4002, "제 눈(카메라)이 어디 있죠? 장치를 찾을 수 없어요!" },   // loc-key
-
-            // 키워드
-            { 5000, "호출 키워드 파일을 못 찾겠거나 망가졌어요. 저 부르셨어요?" }   // loc-key
         };
 
         /// <summary>
-        /// 성공 상황별 캐릭터 대사
-        /// </summary>
-        private static readonly Dictionary<int, string> SuccessLive2DStatus = new Dictionary<int, string>
-        {
-            { 10, "헤헤, 멜리사님의 가르침 입력 완료! 저 좀 똑똑해졌죠?" },   // loc-key
-            { 20, "짠! 서버랑 연결됐어요! 명령만 내려주세요, 멜리사님!" }   // loc-key
-        };
-
-        /// <summary>
-        /// 로딩 상황별 캐릭터 대사
+        /// 로딩 상황별 캐릭터 대사 — 0은 서버 다시 시작 요청.
         /// </summary>
         private static readonly Dictionary<int, string> LoadingLive2DStatus = new Dictionary<int, string>
         {
-            { 0,  "잠시만요 멜리사님, 시스템 다시 시작하는 중... (부팅)" },   // loc-key
-            { 10, "멜리사님 말씀 열심히 공부하는 중이에요... (피드백 반영 중)" },   // loc-key
+            { 0,  "서버를 다시 시작하고 있어요. 잠시만 기다려 주세요." },   // loc-key
         };
 
         /// <summary>
-        /// 안내 상황별 캐릭터 대사
+        /// 안내 상황별 캐릭터 대사 — 설정 창(0 열기·1 저장·2 저장 없이 닫기)과 대화 기록 창(3 열기·4 닫기).
         /// </summary>
         private static readonly Dictionary<int, string> AnnounceLive2DStatus = new Dictionary<int, string>
         {
-            { 0,  "설정 메뉴를 열었어요! 무엇을 바꿔드릴까요?" },   // loc-key
-            { 1,  "설정 완료! 루시아가 더 완벽해졌어요!" },   // loc-key
-            { 2,  "설정 취소. 그대로 가는 거죠? 알겠어요!" },   // loc-key
-            { 3,  "기록을 살펴볼까요? 로그 메뉴 진입!" },   // loc-key
-            { 4,  "로그 메뉴를 닫아요. 현재에 집중할게요!" },   // loc-key
-            { 13, "VAD 켜짐! 멜리사님 목소리에 귀 기울이고 있어요. (집중)" },   // loc-key
-            { 14, "VAD 꺼짐. 잠시 귀를 닫고 있을게요." },   // loc-key
+            { 0,  "설정 창을 열었어요." },   // loc-key
+            { 1,  "설정을 저장했어요." },   // loc-key
+            { 2,  "설정을 저장하지 않고 닫았어요." },   // loc-key
+            { 3,  "대화 기록 창을 열었어요." },   // loc-key
+            { 4,  "대화 기록 창을 닫았어요." },   // loc-key
         };
 
         #endregion
@@ -204,22 +160,6 @@ namespace OpenMascotAI.Live2D
         }
 
         /// <summary>
-        /// 성공 시 캐릭터의 행동 및 대사를 처리합니다.
-        /// </summary>
-        /// <param name="successCode">성공 코드</param>
-        public void SuccessCharacterAction(int successCode)
-        {
-            if (IsLockedPanelActive()) return;
-            if (SuppressAnnouncement("success", successCode)) return;
-
-            ActionCoroutineCheck();
-            _emotialController.UpdateLive2DExpression(ExpHappy);
-
-            var msg = GetDictMessage(SuccessLive2DStatus, successCode, Loc.T("완료"));
-            _characterActionCoroutine = StartCoroutine(SuccessTalking(msg));
-        }
-
-        /// <summary>
         /// 안내 메시지 출력 시 캐릭터의 행동 및 대사를 처리합니다.
         /// </summary>
         /// <param name="announceCode">안내 코드</param>
@@ -238,7 +178,7 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>
         /// 짧은 시스템 안내 — 코드 표 대신 이미 번역된 문구를 받아 AnnounceCharacterAction과 같은 규칙(잠금 중·발화/대기 중 생략,
-        /// 표정만 Idle, 기본 3초 뒤 닫힘)으로 띄운다. 캡처 핫키 안내(D28)처럼 사람 이름이 들어가지 않는 새 안내용.
+        /// 표정만 Idle, 기본 3초 뒤 닫힘)으로 띄운다. 캡처 핫키 안내(D28)처럼 코드 표에 없는 새 안내용.
         /// seconds = 띄워 둘 시간 — 긴 안내(설정 파일 폴백·버전 불일치·앱 폴더 쓰기 불가)는 더 길게 준다.
         /// 띄웠으면 true(호출부가 "한 번 안내"를 셀 수 있게), 생략했으면 false.
         /// </summary>
@@ -256,7 +196,7 @@ namespace OpenMascotAI.Live2D
 
         /// <summary>
         /// 짧은 오류 안내 — 이미 번역된 문구를 ErrorCharacterAction과 같은 규칙(잠금 중·발화/대기 중 생략, 슬픈 표정)으로 seconds 동안 띄운다.
-        /// 서버 error op의 사유(C1)처럼 코드 표에 없고 사람 이름이 들어가지 않는 새 안내용. 띄웠으면 true, 생략했으면 false.
+        /// 서버 error op의 사유(C1)·서버 다시 시작 실패처럼 코드 표에 없는 새 안내용. 띄웠으면 true, 생략했으면 false.
         /// </summary>
         public bool ErrorText(string text, float seconds = 5f)
         {
@@ -360,18 +300,7 @@ namespace OpenMascotAI.Live2D
             _panelManager.ResponseTextEnd(isTalk);
         }
 
-        /// <summary>성공 대사를 3초 띄운 뒤 닫는다. 채팅 턴이 말풍선을 인수했으면(TextGen 변경) 손대지 않는다.</summary>
-        private IEnumerator SuccessTalking(string successText)
-        {
-            int gen = _panelManager.ResponseTextProcess(successText, false);
-            yield return _wait3Sec; // 캐싱된 WaitForSeconds 사용
-
-            if (_panelManager.TextGen != gen) yield break;
-            _emotialController.UpdateLive2DExpression(ExpIdle, updateCard: false);
-            _panelManager.ResponseTextEnd(false);
-        }
-
-        /// <summary>안내 대사를 seconds(기본 3초) 띄운 뒤 닫는다(SuccessTalking과 같은 규약).</summary>
+        /// <summary>안내 대사를 seconds(기본 3초) 띄운 뒤 닫는다. 채팅 턴이 말풍선을 인수했으면(TextGen 변경) 손대지 않는다.</summary>
         private IEnumerator AnnounceTalking(string announceText, float seconds = 3f)
         {
             int gen = _panelManager.ResponseTextProcess(announceText, false);
