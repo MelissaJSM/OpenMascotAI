@@ -21,7 +21,7 @@ While 'Use voice' is `No`, the Runs on, Voice language and Speaking speed fields
 
 ### Voice language
 
-The language the voice reads in. Choose Auto, Korean, Japanese, Chinese or English; it starts as Korean. Match it to the language the character speaks. Auto guesses the language of each sentence, but mixed-in Chinese characters can make it read Korean as Chinese, so Korean is recommended for a Korean character.
+The language the voice reads in. Choose Auto, Korean, Japanese, Chinese or English; it starts as Korean. As the note next to the field says, it only sets the language the voice reads text aloud in and does not change the language your character replies in. Match it to the language the character speaks. Auto guesses the language of each sentence, but mixed-in Chinese characters can make it read Korean as Chinese, so Korean is recommended for a Korean character.
 
 ### Speaking speed
 
@@ -51,7 +51,7 @@ When it cannot play, the status line says why.
 
 ### Change the character's voice
 
-Open '▸ Change the character's voice' for one row per emotion that decides the character's voice. Give it one short voice file and it imitates that voice.
+Open '▸ Change the character's voice' for one row per emotion that decides the character's voice. Give it one short voice file and it imitates that voice. A note above the emotion rows says what to prepare: `What to record: a 3-10 second voice file of one person speaking with that emotion (wav - if it is another format, save it again as wav in a recording program) and the exact words spoken in it. If you have only one, putting it in the 'Normal' row alone is fine. The default voice is a Japanese recording, so a file spoken in Korean makes Korean sound more natural.`
 
 | Emotion | What to put in |
 |---|---|

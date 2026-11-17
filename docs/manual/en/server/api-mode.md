@@ -80,7 +80,9 @@ With the external service chosen, two more buttons appear on the card at the top
 | Button | What it does |
 |---|---|
 | [Low spec] | Moves the voice and emotion analysis from the graphics card to the CPU (the voice stays off if it was off) and turns speech recognition off |
-| [Restore] | Puts back the settings from before [Low spec]. With nothing remembered, the voice and emotion analysis go back to the graphics card and speech recognition is turned on |
+| [Undo Low spec] | Puts back the settings from before [Low spec]. With nothing remembered, the voice and emotion analysis go back to the graphics card and speech recognition is turned on |
+
+A note under the buttons says the same: `[Low spec] moves voice and emotion analysis from the graphics card to the CPU and turns speech recognition off, freeing graphics memory. [Undo Low spec] puts back the settings from before [Low spec]. Both take effect after you press [Apply settings].`
 
 Both only change the values on screen, and the result notice says what changed. They take effect when you press [Apply settings]; until then the other button undoes them. See [Running on low-spec hardware](../tuning/low-spec.md) for more.
 

@@ -8,9 +8,21 @@ By far the most common cause is that the server is not running. If the start scr
 
 1. Check that the status card on the control panel's **Home** says `Ready`. If it says `The server is off`, click [Start]; if the sentence is red, follow the 'Something went wrong' card below it
 2. On the 'Server connection' tab of the character app's settings window, check that 'Server status' starts with `Connected`
-3. Check 'Server address'. On the same machine, leave it empty. The port is `3545`; 'Port' appears with 'Show advanced' on
+3. Check 'Server address'. On the same machine, leave it empty. The port is `3545`; if you changed it, enter it under 'Port' on the same tab
 4. If the server is on another computer, check that 'Allow other devices' is turned on in the **Devices** tab of that computer's control panel, that 3545 and 3546 are open in its firewall ([Opening the firewall](firewall.md)), and, if the server has an access code turned on, that the character app's 'Server connection' tab has that code under 'Access code'
 5. Hover over the server status light at the bottom of the screen to see the current state. `Server: the access code is wrong` points at the access code; if it starts with `Server: disconnected`, read the reason after the dash and go through steps 1 to 4 again
+
+If the bubble shows `Couldn't make a reply:` and a reason, the server failed while making the reply. The reason says in plain words what happened and what to do (the original error is kept in the server log on the control panel's Logs & diagnostics tab).
+
+| Reason in the bubble | What to do |
+|---|---|
+| The external service's usage limit was reached | Try again in a moment; if it keeps happening, check the balance and usage limits of your service account |
+| The external service couldn't find the chosen model | Choose the model again on the control panel's Chat model tab and press [Apply settings] |
+| Couldn't connect to the external service | Check the internet connection and try again |
+| The external service didn't answer in time · The chat model didn't answer in time | Send it again in a moment |
+| Couldn't reach the external service | Try again in a moment |
+| Couldn't connect to the chat engine | Click [Restart] on the control panel's Home |
+| The chat engine couldn't handle the request · Something went wrong on the server | Send it again; if it keeps happening, click [Restart] on the control panel's Home |
 
 If answers start and then break off, turn on 'Show advanced' in the control panel and look at the 'Chat model log' on the Logs & diagnostics tab. When a conversation gets long enough to fill the context, the oldest turns are trimmed automatically so you can keep going.
 
@@ -34,10 +46,12 @@ On the control panel's **Home**, the 'Something went wrong' card right under the
 | A component the voice engine needs is not installed | Install the [voice engine packages](getting-started/install-server.md#install-the-voice-engine-packages), then start the server again |
 | A component the server needs is not installed | Run `python -m pip install -r requirements.txt` again in the server folder, then start the server again |
 | The speech recognition model file is missing | Download the speech recognition model under Required files on the Downloads tab. If you chose the accurate model, get it under 'Speech recognition details' on the Voice & listening tab; if you do not use speech recognition, turn it off |
+| The engine used for speech recognition could not be prepared | Download the chat engine on the Downloads tab (speech recognition runs on it too). If you don't use speech recognition, turn it off on the Voice & listening tab |
+| One of the server programs could not be started | Download the required files again on the Downloads tab, then start the server again. Antivirus software may also have blocked it |
 | Another program (name) is already using a network channel (port) the server needs | Close that program and start the server again. The control panel does not close other programs for you. If you cannot close it, see [Moving the ports](#moving-the-ports) below |
 | Windows has reserved a network channel (port) the server needs | Restart the PC and start the server again. If it keeps happening, see [Moving the ports](#moving-the-ports) below |
 | The server could not free a network channel (port) it needs | Restart the PC and start the server again |
-| To use a character style (LoRA) with tensor parallel, you need a merged model | See [The server dies after switching to tensor parallel](#the-server-dies-after-switching-to-tensor-parallel) below |
+| To use a character style (LoRA) with several graphics cards computing together (tensor parallel), you need a merged model | See [The server dies after switching to tensor parallel](#the-server-dies-after-switching-to-tensor-parallel) below |
 | The cause could not be found automatically | Start the server again. If it keeps happening, use [Save diagnostics bundle] and contact us |
 
 If [Start] shows `A concept is being created - try again when it's done`, wait for concept creation on the Character tab to finish, then click it again.
@@ -46,9 +60,19 @@ With the Backend on Auto, if CUDA fails to start it retries once with Vulkan. If
 
 Yellow warnings in the server log are usually harmless. New chat engine version notices and failed update checks can be left alone.
 
+If the program behind the voice or speech recognition stops after the server is up, the server is not taken down; only that program is started again by itself (up to twice per server start). Until it is back only that feature pauses, and text chat keeps working. If it stops a third time, the server stops as before and the 'Something went wrong' card appears.
+
 ### Moving the ports
 
-If you cannot close the program using the port, you can move the server's ports. There is no field for it on screen, so turn on 'Show advanced' and, in 'Developer tools - edit data tables directly' on the Data tab, double-click the `main_server_port` (starting value 3545) and `audio_server_port` (starting value 3546) cells of the `serverSettings` table. Make a backup with [Create a backup file now] first. The character app looks for the voice file port one above the main port, so keep the two consecutive (for example 4545 and 4546). After changing them, close the control panel with [Quit], run it again and start the server. The main port changes only when the control panel restarts (restarting just the server changes only the voice file port, and the two no longer match). Change 'Port' on the character app's 'Server connection' tab ('Show advanced') to the same main port as well. The internal ports are the `llama_port` (3982), `asr_port` (3983) and `tts_port` (4595) cells.
+If you cannot close the program using the port, you can move the server's ports. There is no field for it on screen, so you edit the data table directly.
+
+1. Make a backup with [Create a backup file now] first
+2. Turn on 'Show advanced' and, in 'Developer tools - edit data tables directly' on the Data tab, double-click the `main_server_port` (starting value 3545) and `audio_server_port` (starting value 3546) cells of the `serverSettings` table
+3. The character app looks for the voice file port one above the main port, so keep the two consecutive (for example 4545 and 4546)
+4. After changing them, close the control panel with [Quit], run it again and start the server. The main port changes only when the control panel restarts (restarting just the server changes only the voice file port, and the two no longer match)
+5. Change 'Port' on the character app's 'Server connection' tab to the same main port as well
+
+The internal ports are the `llama_port` (3982), `asr_port` (3983) and `tts_port` (4595) cells.
 
 ## Apply settings is refused
 
@@ -62,6 +86,7 @@ The result notice at the bottom left shows `Couldn't save the settings:` or `Set
 | `API settings: the … base_url can only point at …` | That is not the chosen service's address. To use another address, switch the service to 'Custom' |
 | A voice file reason such as `'Happy' voice file: Not a wav file` | The same reason appears under that row of '▸ Change the character's voice' on the Voice & listening tab. Choose a wav file again or click [Reset to default] on that row |
 | A number field name and its allowed range | Bring that field's value into range. If it is an advanced field, you are asked whether to turn on 'Show advanced' and go there |
+| `Couldn't write to the data file - click [Apply settings] again in a moment. If it keeps happening, check that there is free disk space` | The settings were not changed and the server was not restarted. Press it again in a moment; if it keeps happening, check the free space on the drive with the server folder |
 
 ## No models to choose from
 
@@ -164,7 +189,7 @@ If you forgot a password you set, press [Forgot your password?] on the lock scre
 | Stiff and secretarial | Write it in 'Things to avoid' on the control panel's Character tab, create the concept again with [Create concept] and press [Apply settings]. Is the character style (LoRA) on the Chat model tab `None` |
 | Repeats itself | 'Sampling' on the Chat model tab ('Show advanced') — set Repetition Penalty to about 1.1 |
 | Says nonsense | 'Sampling' on the Chat model tab ('Show advanced') — set Temperature to about 0.6 |
-| Calls me the wrong thing | 'My name' and 'Relationship to me / how they address me' on the control panel's Character tab. Did you press [Apply settings] |
+| Calls me the wrong thing | 'My name' and 'Relationship / name for me' on the control panel's Character tab. Did you press [Apply settings] |
 | Does not remember earlier things | Is 'Use memory' on the control panel's Memory tab `Yes`. Write important things into 'Notes to remember' yourself |
 
 ## Jarvis does not follow instructions

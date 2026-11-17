@@ -14,7 +14,7 @@ Only two ports are involved. Both are TCP.
 
 | Port | What | Note |
 |---|---|---|
-| 3545 | Server: chat, speech recognition, notifications | The same value as 'Port' on the character app's 'Server connection' tab ('Show advanced') |
+| 3545 | Server: chat, speech recognition, notifications | The same value as 'Port' on the character app's 'Server connection' tab |
 | 3546 | Voice file server: delivers the character's voice files | Without it, text arrives but no voice plays |
 
 If you changed the ports, use the port shown under 'Address to enter in the character app' on the control panel's Devices tab (the main port) and the number one above it (the voice file port) instead. With 'Show advanced' on, the 'Listening addresses' card also shows both ports next to its fields. The other ports used by the chat model, the voice and the control panel stay inside the computer and are not opened.
@@ -24,7 +24,7 @@ If you changed the ports, use the port shown under 'Address to enter in the char
 1. On the **Devices** tab of the server's control panel, turn on 'Allow other devices' and press [Apply settings]. A running server restarts ([Devices](server/devices.md))
 2. Open the firewall on the server computer as described on this page
 3. Under 'Access code' on the same card, click [Create] to make an access code
-4. In the character app on the other device, enter the server computer's address (shown under 'Address to enter in the character app' on the Devices tab) and the access code on the 'Server connection' tab of the settings window, then press [Confirm]. If the port was changed, turn on 'Show advanced' and fill in 'Port' too ([Installing the character app](getting-started/install-client.md))
+4. In the character app on the other device, enter the server computer's address (shown under 'Address to enter in the character app' on the Devices tab) and the access code on the 'Server connection' tab of the settings window, then press [Confirm]. If the port was changed, fill in 'Port' on the same tab too ([Installing the character app](getting-started/install-client.md))
 
 ## Windows 10 and 11
 

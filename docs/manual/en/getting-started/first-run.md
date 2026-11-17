@@ -4,9 +4,12 @@ With both parts installed, it is time to talk.
 
 ## The order, briefly
 
-1. Click [Start] on the control panel's **Home**
-2. Run `OpenMascotAI.exe`
-3. Type into the box beside the character
+1. Set up the character on the control panel's **Character** tab (before starting the server; skip this if you already did it while installing the server)
+2. Click [Start] on the control panel's **Home**
+3. Run `OpenMascotAI.exe`
+4. Type into the box beside the character
+
+This is the same order as the 'First-time setup' card on Home: ③ Set up your character, then ⑤ Start the server, then ⑥ Open the character app.
 
 If the server is off, the character cannot answer. The server always comes first. If you start the character app while the server is off, the start screen tells you so and shows what to do ([Start screen](../client/guide.md#start-screen)).
 
@@ -24,7 +27,7 @@ Empty fields are simply left out. A personality is enough to start. One line in 
 
 ## Your first conversation
 
-Type anything into the box beside the character.
+Type anything into the box beside the character. The input box appears when you move the mouse close to the character. To keep it visible all the time, set 'Input box' in the 'Speech bubble & input' card on the 'Character' tab of the settings window to `Always`.
 
 ![A conversation in progress](../images/client/chat.png)
 

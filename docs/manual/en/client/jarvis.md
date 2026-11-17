@@ -39,8 +39,8 @@ You do not need to say the character's name. With Jarvis Mode on, everything you
 | "Open this file in Notepad" | Opens it with a particular app |
 | "What is in here?" | Lists a folder |
 | "How big is this file?" | Size, date and type |
-| "Read me this text file" | Reads a text file (first 4000 characters) |
-| "Show me this photo" / "Read this PDF" | Shows a picture file (jpg, jpeg, png, webp, up to 20MB) to the character, or reads the text of a PDF or DOCX document. Pictures are uploaded without a confirmation; files in network locations and files that are pictures in name only are not shown. Documents are read only when the server is on the same computer |
+| "Read me this text file" | Reads a text file (up to the first 2000 characters) |
+| "Show me this photo" / "Read this PDF" | Shows a picture file (jpg, jpeg, png, up to 20MB) to the character, or reads the text of a PDF or DOCX document. Pictures are uploaded without a confirmation; files in network locations and files that are pictures in name only are not shown. Documents are read only when the server is on the same computer |
 | "Write this down in memo.txt" | Writes or appends to a file. Overwriting is confirmed |
 | "Make a new folder" / "Rename" / "Copy" / "Move" | Creates folders, renames, copies, moves |
 | "Delete this" | Sends it to the Recycle Bin (confirmed). It never deletes permanently |
@@ -67,7 +67,8 @@ You can also edit aliases by hand with [Edit file] in the 'Custom aliases' card 
 
 | Say this | What it does |
 |---|---|
-| "Volume 30" / "Mute" | Master volume and mute |
+| "Volume 30" / "Mute" | Master volume and mute (speaker output) |
+| "Mute the microphone" / "Turn the microphone on" | Mutes or unmutes the microphone (the default recording device). While it is muted you cannot talk to the character by voice, so type to unmute it or say "undo" in text |
 | "What is the volume?" | The current volume |
 | "Turn down just Chrome" | Per-app volume |
 | "Switch the sound to my headset" | Changes the default output device. Without a device name it shows the list |
@@ -81,6 +82,7 @@ You can also edit aliases by hand with [Edit file] in the 'Custom aliases' card 
 | Say this | What it does |
 |---|---|
 | "Lock the computer" / "Sleep" / "Shut down" / "Restart" / "Log out" | Power actions (confirmed) |
+| "Shut down the computer in two hours" | A scheduled shutdown or restart (up to 24 hours ahead). The confirmation shows when, for example `Shut down the computer in 2 hr?` |
 | "Cancel the shutdown" | Cancels a scheduled shutdown or restart |
 | "How is the computer doing?" | A summary of CPU, memory, graphics card, disk and battery |
 | "How much battery is left?" | Remaining charge and estimated time |
@@ -117,12 +119,14 @@ There is no OCR for pulling text off the screen verbatim. It looks at the screen
 | Say this | What it does |
 |---|---|
 | "Ten minute timer" | A countdown. The character tells you when it ends |
-| "Alarm at 7 tomorrow" / "Alarm every weekday at 8am" | Alarms. Repeat daily, on weekdays or weekly |
+| "Alarm at 7 tomorrow" / "Alarm every weekday at 8am" / "Alarm at 7 on Mondays, Wednesdays and Fridays" | Alarms. Repeat daily, on weekdays, on weekends, weekly, or on the days you pick |
+| "Remind me to stretch every 30 minutes" | A timer that repeats at the same interval (one minute or longer). Say "cancel stretch" to stop it |
 | "Remind me to go to the hospital on March 5th at 2pm" | A reminder. It survives closing and reopening the program |
 | "Start a pomodoro" | Four rounds of 25 minutes of focus and 5 of rest. You can set the lengths |
 | "What timers are running?" / "Cancel the alarm" | List and cancel |
 | "Show a notification in 5 minutes" | A Windows notification |
 | "What time is it?" | The current date, time and weekday |
+| "What is 1234 times 5678?" / "How many days until Christmas?" / "What date is 100 days from now?" | Calculations. The server works out arithmetic, percentages, the days between dates and the date some days ahead, then answers |
 | "Set an alarm for 7 tomorrow and run work mode when it rings" | Attaches a saved routine to an alarm or reminder and runs it when it goes off |
 
 **A routine with a step that asks for confirmation is not scheduled.** A scheduled routine may run while nobody is there. When it refuses, it tells you why. The exact conditions are in the Jarvis tools section of [LLM - local model](../server/llm.md).
@@ -160,7 +164,7 @@ If it read a web search, a web page, a document or picture file, file contents, 
 | "Open the settings window" / "Open the chat history" / "Open the General tab" | Opens that window, or that tab of the settings window. The 'Developer tools' tab opens only while 'Show advanced' is on |
 | "Hide" / "Come out" | Hides or shows the character |
 | "Go to the bottom right" / "Go to the middle" | Moves to a corner of the screen, the middle of an edge ("go left") or the centre |
-| "Switch the character to Lucia" | Swaps the character (confirmed) |
+| "Switch the character to Lucia" | Swaps the character (confirmed). If the switch fails, a notification says `Couldn't switch to 'Lucia'. Check the Character tab in Settings.` |
 | "Turn on RealTalk" / "Turn off Thinking mode" | Switches a mode (confirmed) |
 | "How are you doing?" | RealTalk, Thinking mode, voice (TTS), character and server connection status |
 | "Quit" / "Restart yourself" | Quits or restarts the character app (confirmed) |

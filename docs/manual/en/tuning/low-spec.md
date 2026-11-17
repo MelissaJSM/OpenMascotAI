@@ -12,7 +12,7 @@ Start by finding out whether your machine can run the chat model at all. Choose 
 | Slightly over | Trim it using [Fitting into VRAM](vram.md) |
 | Far over | Download a smaller model, or go to an [external service](../server/api-mode.md) |
 
-The smallest model (Gemma4 E2B) runs even on a 6GB-class card. With no graphics card at all, or only integrated graphics, an external service is effectively the only route.
+The smallest model (Gemma4 E2B) runs with 6~8GB of graphics memory. On a 6GB-class card, check with the estimate above first. With no graphics card at all, or only integrated graphics, an external service is effectively the only route.
 
 ## The Low spec button
 
@@ -21,9 +21,11 @@ Choosing [External service (API)] at the top of the Chat model tab reveals two b
 | Button | What it does |
 |---|---|
 | [Low spec] | Moves the voice from the graphics card to the CPU (left alone if already off), emotion analysis to the CPU and turns speech recognition off, in one go |
-| [Restore] | Puts back the settings from before [Low spec] was pressed |
+| [Undo Low spec] | Puts back the settings from before [Low spec] was pressed |
 
-**Press [Apply settings] to take effect.** The result notice then says what changed, and before you apply you can undo it with the other button. [Restore] works from the values the browser remembered before [Low spec] was pressed. With nothing remembered, it puts the voice and emotion analysis back on the graphics card and turns speech recognition on.
+A note under the buttons says the same in one line ([Low spec] frees graphics memory, [Undo Low spec] puts back the settings from before it).
+
+**Press [Apply settings] to take effect.** The result notice then says what changed, and before you apply you can undo it with the other button. [Undo Low spec] works from the values the browser remembered before [Low spec] was pressed. With nothing remembered, it puts the voice and emotion analysis back on the graphics card and turns speech recognition on.
 
 The two buttons **only appear when an external service is chosen.** When conversations run on this computer, change each setting yourself as below.
 

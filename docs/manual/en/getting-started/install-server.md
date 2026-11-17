@@ -63,13 +63,15 @@ python openmascotai.py
 
 The **control panel** window opens. Everything server-related happens here from now on. If it opens in your default browser instead of a window, this computer does not have the WebView2 Runtime. The control panel still works; closing the browser tab does not stop it, so press [Quit] at the bottom left when you are done. To get the dedicated window, install the Microsoft Edge WebView2 Runtime and run it again.
 
+**Leave the Anaconda Prompt window you typed the command into open.** Closing it shuts down the control panel and the server with it. When you are done, close the control panel window or press [Quit] at the bottom left.
+
 The first time you open it, the 'First-time setup' card at the top of [Home](../server/monitoring.md) lists what to do before you can start the server. The required files are not there yet, so you begin with ① Download the required files, in the next step.
 
 ![First-time setup card](../images/server/server-home-setup.png)
 
 '한국어 / English' at the bottom left switches the control panel between Korean and English.
 
-**To start it again another day**, open Anaconda Prompt and type `cd /d <server folder>`, then `conda activate openmascotai`, then `python openmascotai.py`. Turn on the two boxes on the ['How it starts'](../server/monitoring.md#how-it-starts) card on Home and the control panel and server come up by themselves when you sign in to Windows.
+**To start it again another day**, open Anaconda Prompt and type `cd /d <server folder>`, then `conda activate openmascotai`, then `python openmascotai.py`. Turn on the two boxes on the ['Auto start'](../server/monitoring.md#auto-start) card on Home and the control panel and server come up by themselves when you sign in to Windows.
 
 ## Download the required files
 
@@ -91,6 +93,8 @@ Seven things are downloaded.
 
 Leave it running until it finishes. If the connection drops it retries twice on its own; an item that still fails is marked as failed, and [Try again] continues from where it stopped. The voice engine, audio converter and model files are checked against their hashes after downloading. Without an NVIDIA card the 'Chat engine (NVIDIA only, optional)' is shown as unavailable, which does not stop the server from starting. See [Downloads](../server/library.md) for the details.
 
+Step ① of 'First-time setup' counts only what your current settings need. The optional NVIDIA-only chat engine, and the files used only by the voice or speech recognition while that feature is off (the voice engine and audio converter; the speech recognition model and the my-voice recognition model), can be missing and the server still starts. If you plan to turn those features on later, download them now as well.
+
 ## Install the voice engine packages
 
 After the 'Voice engine' is downloaded on the Downloads tab, install the packages the voice engine uses. Their list (`Lib/GptSoVits/requirements_onnx.txt`) comes inside the voice engine, so this cannot be done before the engine is downloaded. Leave the control panel running, open a second Anaconda Prompt and run this from the server folder.
@@ -109,7 +113,7 @@ If you turn the voice on without this step, the server stops while starting and 
 
 ## Choose a chat model
 
-The chat model is downloaded separately. In the same **Downloads** tab, open the 'Chat models' sub-tab and pick a size that fits your graphics memory. The table on the [Downloads](../server/library.md#chat-models) page tells you which one. The character style (LoRA), which gives the character its way of talking, is on the 'Character style (LoRA)' sub-tab; download the one of the same size after the model. Rows marked `Coming soon` have not been uploaded yet and cannot be downloaded. Until then, add a model you obtained yourself or use an [external service](../server/api-mode.md).
+The chat model is downloaded separately. In the same **Downloads** tab, open the 'Chat models' sub-tab and pick a size that fits your graphics memory. While no chat model is downloaded, [Go download a chat model] on step ② of 'First-time setup' opens this sub-tab directly. The table on the [Downloads](../server/library.md#chat-models) page tells you which one. The character style (LoRA), which gives the character its way of talking, is on the 'Character style (LoRA)' sub-tab; download the one of the same size after the model. Rows marked `Not uploaded yet` have no files uploaded yet and cannot be downloaded for now. Until then, add a model you obtained yourself or use an [external service](../server/api-mode.md).
 
 To use a model you obtained elsewhere, drop it into `Models/LLM` **as a folder**. One folder is one model.
 
@@ -123,6 +127,10 @@ Models/
 
 Then choose that folder under 'Chat model' on the **Chat model** tab and press [Apply settings]. If it is not listed, press [Refresh list]. Check now that the 'Graphics memory' estimate below says `enough room`, and you will avoid a failed start later.
 
+## Set up the character
+
+This is step ③ of 'First-time setup'. Before you start the server, set the character name and character concept on the [Character](../server/character.md) tab and press [Apply settings]. When conversations run on this computer, [Create concept] only works **while the server is off**, so it is easiest to do it now. How to fill in the fields is in [First run](first-run.md#set-up-the-character). If you skip this the server still starts, and you can set it later.
+
 ## Start the server
 
 Click [Start] on **Home** (the [Start] on step ⑤ of 'First-time setup' does the same).
@@ -135,7 +143,7 @@ If it fails to start, the 'Something went wrong' card right under the status car
 
 On a fresh install the server accepts only the character app on this computer, so Windows Firewall usually does not ask anything. If you turn on 'Allow other devices' on the [Devices](../server/devices.md) tab, the firewall may ask for permission when the server starts. Allow it for both private and public networks; Windows often classifies a home network as public. Where no window appears, such as on Windows Server or Ubuntu, open the ports yourself as described in [Opening the firewall](../firewall.md). If you only use this computer, you do not have to allow it.
 
-**The voice and speech recognition are off at first.** To hear the voice, turn them on as described in [First run](first-run.md). We recommend confirming that text chat works before that.
+**The voice and speech recognition are off at first.** To hear the voice, turn them on as described in [First run](first-run.md). We recommend confirming that text chat works before that. Once 'First-time setup' is finished, the bottom of Home also shows a line saying the voice and speech recognition are still off, with a [Go to Voice & listening] button.
 
 ## Using an external service only
 
@@ -156,6 +164,6 @@ Download more only when you turn more features on.
 
 Once you turn on the voice or speech recognition and press [Apply settings], that feature's engine files join the readiness check: the 'Voice engine' for the voice, and the 'Chat engine (any graphics card)' with the 'Speech recognition model' for speech recognition. The 'Audio converter' and the 'My-voice recognition model' are left out of the check, because the server starts without them.
 
-'Start the server with the control panel' in 'How it starts' on Home uses the same check. It holds the server back only when the emotion analysis model or a turned-on feature's files are missing, or the API key or model is not set; in that case download what is missing or click [Start] on Home yourself.
+'Start the server with the control panel' in 'Auto start' on Home uses the same check. It holds the server back only when the emotion analysis model or a turned-on feature's files are missing, or the API key or model is not set; in that case download what is missing or click [Start] on Home yourself.
 
 Next, [install the character app](install-client.md).

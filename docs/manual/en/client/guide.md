@@ -14,15 +14,15 @@ If it cannot reach the server, the start screen shows what happened (a bold titl
 |---|---|
 | `The server is off` | Open the control panel on this computer and press [Start] on Home. If your server is on another computer, use [Change server address] |
 | `The server hasn't started yet` | The control panel is open. Open it with [Open control panel] and press [Start] on Home |
-| `Starting the server... 12s` | Wait. The chat model is loading, which can take a few minutes depending on its size (the seconds in the title are how long it has waited); it moves on by itself when ready. This screen has no [Try again] and no 30-second countdown, so press [Start without server] if you don't want to wait. After 3 minutes it changes to `The server has been getting ready for over 3 minutes` |
+| `Starting the server... 12 sec` | Wait. The chat model is loading, which can take a few minutes depending on its size (the seconds in the title are how long it has waited); it moves on by itself when ready. This screen has no [Try again] and no 30-second countdown, so press [Start without server] if you don't want to wait. After 3 minutes it changes to `The server has been getting ready for over 3 minutes` |
 | `The server couldn't start` | Open it with [Open control panel] and follow the 'Something went wrong' card on Home |
 | `The server has been getting ready for over 3 minutes` | Check the progress in the control panel |
-| `The server is on, but the app couldn't connect` | Check that the character app's port matches the server (3545 by default; the 'Port' field on the 'Server connection' tab of the settings window appears with 'Show advanced' on) |
+| `The server is on, but the app couldn't connect` | Check that the character app's port matches the server (3545 by default; the 'Port' field on the 'Server connection' tab of the settings window) |
 | `The server PC (…) is not accepting connections` | Check that [Start] was pressed in the server PC's control panel and that 'Allow other devices' is on under 'Devices' |
 | `Couldn't reach the server PC (…)` | Check the address, that both computers are on the same router, and the server PC's firewall ([Opening the firewall](../firewall.md)) |
 | `The server refused the connection` | The access code is wrong. Use [Enter access code] to enter the code from 'Devices' in the server PC's control panel |
 | `Connection is blocked for a moment` | The access code was wrong several times. Press [Try again] after about a minute |
-| `Another program answered at this address` | Check the server address and port (the 'Port' field appears with 'Show advanced' on) |
+| `Another program answered at this address` | Check the server address and port (both are on the 'Server connection' tab of the settings window) |
 
 [Change server address] also appears when the address cannot be found or is not in a valid format. [Change server address] and [Enter access code] start without the server, then open the 'Server connection' tab of the settings window with the cursor in that field. [Open control panel] brings a running control panel to the front or opens it in your browser. If the control panel is not running, it starts nothing and tells you so. How to turn on the server is in [Installing the server](../getting-started/install-server.md).
 
@@ -41,13 +41,15 @@ Four things.
 
 Down in the corner are the **status lights**, small icons showing whether the server is connected and whether the microphone, RealTalk, Thinking mode and Jarvis Mode are on. 'Show status lights on left' in the tray menu moves them to the other side.
 
-Rest the mouse on an icon for a moment and a label such as `Server: connected` tells you what it is and its state. The server light is purple when connected, orange while connecting or while the server is still getting ready, and red when disconnected. When disconnected, a short reason follows, such as `Server: disconnected - The server is off`. It is also red when the server does not accept the access code, with `Server: the access code is wrong`. If too many wrong attempts made the server block the connection for a while, the label shows the time until the next try, such as `Server: too many attempts · retrying in 42s`. Hovering over the tray icon shows the server connection state too.
+Rest the mouse on an icon for a moment and a label such as `Server: connected` tells you what it is and its state. The server light is purple when connected, orange while connecting or while the server is still getting ready, and red when disconnected. When disconnected, a short reason follows, such as `Server: disconnected - The server is off`. It is also red when the server does not accept the access code, with `Server: the access code is wrong`. If too many wrong attempts made the server block the connection for a while, the label shows the time until the next try, such as `Server: too many attempts · retrying in 42 sec`. While the app cannot reach the server, one more line is added: `'Settings' in the menu opens the Server connection tab`. Hovering over the tray icon shows the server connection state too.
+
+The microphone light's label starts with 'Microphone:', as in `Microphone: listening` or `Microphone: off` (it used to be called 'Voice input'). When something is wrong it tells the causes apart, such as `Microphone: no voice detection file`, `Microphone: connection problem`, `Microphone: my-voice check error` or `Microphone: unregistered voice`, and while it rests because the Settings or Chat history window is open it reads `Microphone: paused while a window is open`. During that time the RealTalk light also adds `Paused while a window is open`.
 
 The server light's label carries a few more lines. With 'Mute voice' on in the tray menu it adds `Voice: off`, and when the server reports it, whether your conversation leaves this computer, such as `Outbound: external service (openai) · web search on`. While the server handles chat with an external service, a small `Outbound` tag sits next to the status lights. Clicks pass through it as well.
 
 **Clicks pass through to the desktop** wherever there is no character or window. You can still click an icon even when the character is sitting on top of it.
 
-On first run the character tells you once: `Right-click the character to open the menu. You can also open Settings from the tray icon`.
+On first run the character tells you once, in two speech bubbles: first how to talk to it (`Move the mouse near the character to show the input box. Type a message and press Enter to talk`), then how to open the menu (`Right-click the character to open the menu. You can also open Settings from the tray icon`).
 
 ## Handling the character
 
@@ -65,7 +67,7 @@ Clicking the character triggers a reaction for the part you touched. Head, body,
 
 Right-clicking the character opens the same menu as the tray icon, right where you clicked (picture and items under [The system tray menu](#the-system-tray-menu) below).
 
-To hide the character for a while, uncheck 'Show character' in the tray menu. Check it again to bring the character back. The program keeps running. While hidden you cannot click the character, so use the tray menu to bring it back.
+To hide the character for a while, uncheck 'Show character' in the tray menu. Check it again to bring the character back. The program keeps running. While hidden you cannot click the character, so use the tray menu to bring it back. If you pick an item that opens a window, such as 'Settings' or 'Chat history', from the tray menu while the character is hidden, the character window is shown again and that window opens.
 
 ## The system tray menu
 
@@ -77,7 +79,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 
 | Item | What it does |
 |---|---|
-| Settings | Opens the settings window. If it is already open, brings it to the front |
+| Settings | Opens the settings window. If it is already open, brings it to the front. Opened fresh while the app cannot reach the server, it starts on the 'Server connection' tab |
 | Chat history | Opens the chat history window with past conversations |
 | Help | Opens this manual on the 'Help' tab of the settings window |
 
@@ -88,7 +90,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 | New conversation | Opens a new conversation right away, without asking. The current one stays in the list on the left of the chat history window, and you can go back to it any time |
 | Screen capture | Captures the whole screen to attach to your next message. Same as the 'Screen capture' shortcut |
 
-**Listening, speaking and talking first** — a check mark shows the current state.
+**Listening, speaking and talking first** — items you switch on and off show their state with a mark in front of the name: a filled coloured dot when on, a faint empty circle when off.
 
 | Item | What it does |
 |---|---|
@@ -104,6 +106,8 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 | Thinking mode | Think longer before answering |
 | Jarvis Mode | Ask it to set reminders, launch apps and so on |
 
+Each time you turn RealTalk, Thinking mode or Jarvis Mode on or off from the menu, a one-line speech bubble says what that mode does, such as `RealTalk is on - the character watches your screen and speaks up on its own` or `Thinking mode is off - replies start right away`. While the server is disconnected, RealTalk and Thinking mode cannot be turned on and you get `You can turn this on once the server is connected` (turning them off still works).
+
 **Character and screen**
 
 | Item | What it does |
@@ -117,7 +121,7 @@ Click the icon in the notification area at the right of the taskbar. Either mous
 
 | Item | What it does |
 |---|---|
-| Lock & password | Opens the 'Lock' tab of the settings window, where locking the screen and changing the password sit together |
+| Lock & password | Opens the 'Lock' tab of the settings window, where locking the app and changing the password sit together |
 | Update | Opens the 'Update' tab of the settings window |
 | About | Opens the 'About' tab of the settings window |
 | Reset settings… | Opens the 'Reset settings' card at the bottom of the 'General' tab. It cannot be undone, so it sits at the bottom of the group |
@@ -138,7 +142,7 @@ At first only the items you use often are shown. Turn on **Show advanced** at th
 
 ![The Show advanced switch and the hidden-value line](../images/client/settings-advanced.png)
 
-**Changes are only saved when you press [Confirm] at the bottom.** While there are unsaved changes, [Confirm] is highlighted and `Unsaved changes` appears next to it. [Cancel] throws the changes away and closes. If you close with the `X` at the top right or with Esc while there are unsaved changes, a confirmation card asks once: [Keep editing] / [Discard] / [Save & close]. 'Settings' in the tray menu only brings an open window to the front; it does not close it.
+**Changes are only saved when you press [Confirm] at the bottom.** While there are unsaved changes, [Confirm] is highlighted and `Unsaved changes` appears next to it. [Cancel] throws the changes away and closes. If you close with the `X` at the top right or with Esc while there are unsaved changes, a confirmation card asks once: [Keep editing] / [Discard] / [Save & close]. 'Settings' in the tray menu only brings an open window to the front; it does not close it. If you press [Confirm] and the settings file cannot be written, the window stays open with `Couldn't save the settings` at the bottom, and a speech bubble says `Couldn't save the settings. Press [Confirm] again in a moment.`
 
 Cards with a **Saves instantly** mark at the right of their title save the moment you change them, and [Cancel] does not undo them: the 'Character', 'Size', 'Emotion images', 'Lock' and 'Change password' cards and the 'Turn on Jarvis Mode' row on the Jarvis tab. Hover over the mark to see what it means. Items such as the output device take effect the moment you pick them, but they still need [Confirm] to be saved. The whole expressions & motions window saves instantly.
 
@@ -150,16 +154,16 @@ The 'Server connection' tab is saved with [Confirm] like every other tab. Change
 | Graphics | Display monitor, display quality. Frame rate and details are advanced |
 | Jarvis | Jarvis Mode, asking again, reminders & notes. Details such as allowed tools and limits are advanced |
 | Sound & mic | Output device, volume, microphone, answering when called by name, responding to your voice only |
-| Server connection | Server address, access code, connection status. Port, server graphics cards and restarting the server are advanced |
+| Server connection | Server address, port, access code, connection status. Server graphics cards and restarting the server are advanced |
 | General | Display language, window size, at startup, RealTalk, reading alerts aloud, do not disturb, shortcuts, resetting settings |
-| Lock | Locking the screen and changing the password |
+| Lock | Locking the app and changing the password |
 | Update | Checking for and installing new versions |
 | Help / About | This manual, program information |
 | Developer tools | Records and measurements for reporting problems. Shown only with 'Show advanced' on |
 
 On every tab the cards run from top to bottom in the order **things you must set first -> things you toggle often -> things you set once and forget**. Cards that are hard to undo, such as 'Reset settings', sit apart at the very bottom.
 
-While the settings window is open, text in the input box is not sent (it stays in the box) and no emotion card appears.
+While the settings window is open, text in the input box is not sent (it stays in the box) and no emotion card appears. The microphone and RealTalk also pause while the Settings or Chat history window is open. The first time you open a window with them on, a speech bubble says `The microphone and RealTalk pause while the Settings or Chat history window is open. They resume when you close it.`; after that, hovering over the status lights shows the same reason.
 
 ## Swapping the character
 
@@ -176,6 +180,15 @@ You can import Live2D and VRM models and switch between them in the 'Character' 
 | Open character folder | Opens the folder holding the character files in Explorer. Shown with 'Show advanced' on |
 
 Pick a `.model3.json` file for Live2D or a `.vrm` file for VRM. Importing copies a working copy under `Characters` in the program folder (or in your user folder if it is not writable — see 'Where files are stored' below), so you can move or delete the original afterwards. The app switches to the imported character right away; after that, choosing it from the dropdown switches to it. For a Live2D character without motion files, [Create expressions/motions] in the expressions & motions window makes expressions and motions that fit it.
+
+For a Live2D character, importing copies the whole folder that holds the file you picked (the expression and motion files are looked up in that folder). So files in places like these are not imported, and you are told why. Make a separate folder with only the character files, move them there, and import again.
+
+| When | What it says |
+|---|---|
+| The character file sits directly in a folder like Desktop, Downloads or Documents (or at the top of a drive) | `A character file placed directly in a folder like Desktop, Downloads or Documents can't be imported (importing copies that whole folder). Make a separate folder with only the character files, move them there, and import again.` |
+| That folder (including subfolders) has more than 5,000 files or more than 2GB | `The folder with the character file has too many other files to import (…)` |
+
+If a character you imported or picked from the list cannot be loaded, the failure notice is followed by `Couldn't load the character '…'. Delete this character? Its whole folder will be deleted, and this can't be undone.` Pressing [Delete] removes only that character; the current character stays as it is.
 
 **Character image quality** (with 'Show advanced' on) is the resolution of the character's artwork. Choose `Original` / `Save memory (BC3)` / `Reduce (4096)` / `Reduce more (2048)`, and lower it if your graphics card struggles. It is saved to the character file right away.
 
@@ -201,9 +214,9 @@ On the same tab, below the 'Speech bubble & input' card.
 | Item | What it does |
 |---|---|
 | Follow the mouse | The eyes follow the mouse cursor |
-| Idle motion | Moves naturally while idle |
-| Touch motion | Whether it reacts when clicked |
-| Emotion card | Whether to show the emotion card above the bubble |
+| Idle motion | Moves naturally while idle. Note under the switch: `Moves on its own now and then while idle.` |
+| Touch motion | Whether it reacts when clicked. Note under the switch: `Reacts when you click the character.` |
+| Emotion card | Whether to show the emotion card above the bubble. Note under the switch: `Shows the current emotion as a picture next to the character while it answers.` |
 
 With 'Show advanced' on, the idle motion interval appears. With 'Random interval' on, idle motions play at random between 'Longest' and 'Shortest'; with it off, they play every 'Interval' (1 to 60 minutes). These fields hide when idle motion is off.
 
@@ -233,7 +246,7 @@ After importing a character you decide which expression files to use when, and w
 
 'Expressions by emotion' is where you pick the expression for each emotion: Happy, Sad, Angry and Thinking. The lists show readable names instead of file names: character files without their folder and extension, ones made with [Create expressions/motions] as names such as `Happy (auto-generated)`, and the standard expressions of a 3D character by name. Hover over the chosen item to see the original file name.
 
-The 'Idle motion', 'Touch motion' and 'Reaction motion' lists play only the motions that are on. The dim word at the end of a row tells you where that motion came from. Hover over a row to see the original file path, and use the play button on the right to preview the motion. A list with no motion on shows `No motions are on, so nothing in this list will play.`
+The 'Idle motion', 'Touch motion' and 'Reaction motion' lists play only the motions that are on. The dim word at the end of a row tells you where that motion came from. Hover over a row to see the original file path, and use the play button on the right to preview the motion. Motions that are off can be previewed too (3D characters included). A list with no motion on shows `No motions are on, so nothing in this list will play.`
 
 | Source mark | Meaning |
 |---|---|
@@ -242,7 +255,7 @@ The 'Idle motion', 'Touch motion' and 'Reaction motion' lists play only the moti
 | Built-in | The 3D default set that ships with the app |
 | Not in list | A file that is linked but is not a candidate for this list. Turn it off to remove it from the list |
 
-The three buttons under 'Set all motions at once' change the on/off state of every list at once.
+The three buttons under 'Set all motions at once' change the on/off state of every list at once. The note on the card is one line: `Only motions that are on will play. The buttons below turn every list on or off at once. 'Character', 'Auto-generated' and 'Built-in' show where each motion came from.`
 
 | Button | What it does |
 |---|---|
@@ -261,7 +274,7 @@ The buttons at the bottom of the window:
 
 A 3D character shows the motion files in its folder together with the built-in motions that ship with the app. The built-in motions have readable names.
 
-With 'Show advanced' on, two more cards appear. 'Touch reactions by part' is where you set separate click reactions for parts such as the head or body. Add a part with [Add part], then on each row pick the part on the character with [Pick on character], choose its reactions with [Motions...] and remove it with [Delete] (after a confirmation card). The 'Diagnostics' card points you to the 'Character' card on the 'Developer tools' tab of the settings window, where the technical records from loading the character are kept.
+With 'Show advanced' on, two more cards appear. 'Touch reactions by part' is where you set separate click reactions for parts such as the head or body. Add a part with [Add part], then on each row pick the part on the character with [Pick on character], choose its reactions with [Motions...] and remove it with [Delete] (after a confirmation card). Parts that are created automatically every time the character loads (head, body, chest and lower body for 2D; chest and lower body for 3D) do not accept [Delete]; the status line gives the reason, as in `'Head' is a part that's created automatically every time the character loads, so it can't be deleted.` The 'Diagnostics' card points you to the 'Character' card on the 'Developer tools' tab of the settings window, where the technical records from loading the character are kept.
 
 ![The 'Touch reactions by part' card (advanced) in the expressions & motions window](../images/client/mapping-advanced.png)
 
@@ -303,7 +316,7 @@ Replies are spoken **sentence by sentence as each one is ready**. Even with a lo
 
 | To do this | How |
 |---|---|
-| Stop an answer midway | The `X` at the top right of the speech bubble, or Esc when no window is open. It also works on the `Thinking…` bubble that appears right after sending. The voice stops too |
+| Stop an answer midway | The `X` at the top right of the speech bubble, or Esc when no window is open. It also works on the `Thinking…` bubble that appears right after sending, and cancels the message even if the server has not started on it yet. The voice stops too |
 | Say something else without waiting | Just send a new message. The answer in progress is cut off |
 | Have it think harder | 'Thinking mode' in the tray menu |
 | Change the subject and start fresh | 'New conversation' in the tray menu or the character's right-click menu, or [+ New chat] on the left of the chat history window |
@@ -311,7 +324,9 @@ Replies are spoken **sentence by sentence as each one is ready**. Even with a lo
 
 'New conversation' opens a new conversation right away without asking, because nothing is deleted. When it opens, a speech bubble says `Started a new conversation. Earlier conversations are in the list on the left of the Chat history window.`, and from your next message the character starts fresh instead of carrying on the earlier conversation. Everything said so far stays in the list on the left of the chat history window; click it there to return to that conversation and carry on. Memories drawn from conversations are shared by all of them, so a new conversation still uses them. If you press it again in a new conversation where nothing has been said yet, it does not make another one and tells you `This is already a new conversation.` Pressed while the character is answering, it takes effect after that answer ends, and a speech bubble tells you the result. If the app is not connected to the server, it tells you the new conversation could not be started. It cannot be pressed while locked. When connected to an older server without this feature, you are told after a while that the server did not answer. If a server that has this feature is busy and slow to answer, you are first told that it is taking a while, then told the result once the answer arrives.
 
-Turn on 'Mute voice' in the tray menu and the server stops making voice, sending only text and expressions. Use it at night or during meetings. While it is on, RealTalk, alerts read aloud and the first greeting of the day come as text only, and any voice the server sends anyway is not played. The setting is saved and stays on after you restart the program.
+Turn on 'Mute voice' in the tray menu and the server stops making voice, sending only text and expressions. Use it at night or during meetings. While it is on, RealTalk, alerts read aloud and the first greeting of the day come as text only, and any voice the server sends anyway is not played. Turn it on while the character is speaking and the voice stops at once; the remaining sentences continue as text only. The setting is saved and stays on after you restart the program.
+
+When an answer comes without voice ('Mute voice' is on, or the voice is off on the server), the microphone, touch and RealTalk work again about 1.5 seconds after the whole answer is shown. The speech bubble stays for its reading time. Even with the voice on, a sentence whose audio file the server could not save comes as text without sound.
 
 Turn on 'Thinking mode' and the character works things through privately before answering. Answers to hard questions get better, but the first word comes later. The thinking itself does not appear on screen. Whether it is on shows in the status lights, and it turns off when the program closes.
 
@@ -319,7 +334,7 @@ The speech bubble closes by itself after the answer. With the mouse resting on i
 
 When an answer overflows the bubble, the bubble scrolls down to follow the sentence being spoken. While you scroll up to read the beginning, it stays where you are.
 
-If the server cannot produce an answer, `Couldn't make a reply` appears in the speech bubble for a few seconds with the reason and what to do. Check the server status on the control panel's Home. Detailed records are in the chat model log on the [Logs & diagnostics](../server/logs.md) tab, which appears in the control panel when 'Show advanced' is on.
+If the server cannot produce an answer, `Couldn't make a reply` appears in the speech bubble for a few seconds with the reason and what to do. The reason says in plain words what happened and what to do, such as `The external service's usage limit was reached - …` or `Couldn't connect to the chat engine - click [Restart] on the control panel's Home` (what to do for each is in [Troubleshooting](../troubleshooting.md#the-character-does-not-answer)). Check the server status on the control panel's Home. Detailed records are in the chat model log on the [Logs & diagnostics](../server/logs.md) tab, which appears in the control panel when 'Show advanced' is on.
 
 ## Asking about your screen
 
@@ -334,7 +349,7 @@ You can change these keys under [Shortcuts](#shortcuts) below. If your keyboard 
 
 ![Capture thumbnail strip](../images/client/capture-gallery.png)
 
-Captures stack up next to the character as a **thumbnail strip**. Click a thumbnail to enlarge it, and use its `X` to remove it. **All the images in the strip are sent along with your next message**, and the strip is cleared. Images are not saved to files. Ask what something in an attached image is, such as "What is this?", and the character can search the web using the text and logos in the image to make sure (when web search is on in the server; only the search words go to the search engine, not the image).
+Captures stack up next to the character as a **thumbnail strip**. Click a thumbnail to enlarge it, and use its `X` to remove it. **All the images in the strip are sent along with your next message**, and the strip is cleared. Images are not saved to files. Ask what something in an attached image is, such as "What is this?", and the character can search the web using the text and logos in the image to make sure (when web search is on in the server; only the search words go to the search engine, not the image). If an image cannot be uploaded to the server, the message is sent without it and you are told `Couldn't upload 1 captured image(s) to the server, so the message was sent without them. Check the server connection and send again.`
 
 These keys do nothing while locked. Jarvis's "What's on my screen right now?" is separate from this feature; Jarvis takes its own screenshot to look.
 
@@ -350,7 +365,7 @@ Set global shortcuts in the 'Shortcuts' card of the 'General' tab in the setting
 | Stop speaking | None | Stops the answer being spoken. Same as the `X` on the speech bubble |
 | Open input box | None | Brings the character window to the front so you can type in the input box right away |
 
-Click a row's button and it changes to `Press keys…`. Press the combination you want to use. Esc cancels, and Backspace or Delete clears it (turns off that action's shortcut). Keys you type normally, such as letters and digits, must be pressed with two or more of Ctrl, Alt and Shift, or with Win (so typing and other programs' shortcuts are not intercepted). Pause, ScrollLock and F13 to F24 can be used on their own. F12 and Win+L are reserved by Windows and cannot be chosen, and a combination already used by another action is not accepted either. The reason appears in the hint line under the card.
+Click a row's button and it changes to `Press keys…`. Press the combination you want to use. Esc cancels, and Backspace or Delete clears it (turns off that action's shortcut). Keys you type normally, such as letters and digits, must be pressed with two or more of Ctrl, Alt and Shift, or with Win (so typing and other programs' shortcuts are not intercepted). Pause, ScrollLock and F13 to F24 can be used on their own. F12 and Win+L are reserved by Windows and cannot be chosen, and a combination already used by another action is not accepted either. The reason appears in the hint line under the card. Normally that hint line shows how to change a key together with `Screen capture and Region capture take a picture to attach to your next message. Screen capture is also in the tray and right-click menus.`
 
 Changed keys take effect when you press [Confirm] at the bottom. If Windows or another program (a screen capture tool, for example) already uses the combination, that row shows `Windows or another app is using this combination`, and hovering over the server status light shows how many shortcuts could not be registered. If any key could not be registered when the program starts, you are told once.
 
@@ -375,9 +390,9 @@ The 'Respond to my voice only' card makes it react only to a voice you have enro
 | Strictness | Higher filters out other people better but can also miss your own voice. Default `Normal` |
 | Auto-calibrate | Press [Calibrate] and read one Korean sentence here to readjust the threshold |
 
-After enrolling, when someone else speaks the status light just turns orange for a moment and the speech is ignored. With 'Show advanced' on, strictness shows a number too, such as `0.45 · Normal`, and 'Last result' below shows the similarity score to help you set it. Press [Calibrate] once whenever your microphone or room changes.
+After enrolling, when someone else speaks the status light just turns orange for a moment and the speech is ignored. With 'Show advanced' on, strictness shows a number too, such as `0.45 · Normal`, and 'Last result' below shows the similarity score to help you set it. Press [Calibrate] once whenever your microphone or room changes. Enrolling and calibrating record with the microphone you just chose in the settings window, even if you have not pressed [Confirm] yet.
 
-The 'Voice detection file' card is where you get the small file that detects when speech starts and stops. The start screen downloads it on first run, so you normally do not see this card. It appears only when the file is missing, with `The voice detection file is missing - speech recognition needs it.`; read and check 'I agree to the terms of use', then press [Download]. [Cancel download] stops a download in progress. With 'Show advanced' on, `Voice detection file: present` is shown even when the file is there.
+The 'Voice detection file' card is where you get the small file that detects when speech starts and stops. The start screen downloads it on first run, so you normally do not see this card. It appears only when the file is missing, with `The voice detection file is missing - speech recognition needs it.`; read and check 'I agree to the terms of use', then press [Download]. [Cancel download] stops a download in progress. With 'Show advanced' on, `Voice detection file: present` is shown even when the file is there. If you turn the microphone on while the file is missing, a speech bubble says `The voice detection file is missing, so the microphone can't be turned on. Download it at the bottom of the Sound & mic tab in Settings.`
 
 ## Sound
 
@@ -405,14 +420,14 @@ The 'Server connection' tab of the settings window. If the server is on the same
 | Item | What it does |
 |---|---|
 | Server address | The address of the computer running the server (for example `192.168.0.10`). Leave empty for this computer |
+| Port | The server's port. Leave empty for `3545`. Leave it alone unless you moved the server's ports |
 | Access code | When the server on another computer has an access code turned on, paste the code made under 'Devices' in the server PC's control panel. Leave it empty for a server on the same computer |
-| Port | Shown with 'Show advanced' on. Leave empty for `3545` |
 | Server status | The current connection state. Starts with `Connected` once connected (`Connected · web search on` while the server's web search is on) |
 | Restart server | An advanced card. Restarts the server after a confirmation card |
 
 After changing them, press [Confirm] at the bottom; the window closes and the app reconnects to the server.
 
-The 'Access code' field is masked, and [Show] next to it reveals it briefly. It is masked again when you leave the tab. The code is saved in this computer's settings file and never appears in the app log or on the Developer tools tab. If you enter a code in the wrong format, it tells you the allowed length and characters. If the server rejects the code, the server status changes to `The access code is wrong`, the server light turns red, and the first time a speech bubble tells you as well. In the meantime, to avoid hammering the server with a wrong code, it waits over a minute before trying again. Fix the code and press [Confirm] and it reconnects immediately without waiting. If too many wrong attempts already made the server block it for a while, though, even the right code is accepted only after the server's wait time, so wait the time shown on the server light's label and it reconnects on its own. How to turn the server's access code on and off is on the control panel's [Devices](../server/devices.md) tab.
+The 'Access code' field is masked, and [Show] next to it reveals it briefly. It is masked again when you leave the tab. The code is saved in this computer's settings file and never appears in the app log or on the Developer tools tab. If you enter a code in the wrong format, it tells you the allowed length and characters. If the saved code contains characters that cannot be used, such as Korean letters, a speech bubble says once `The access code contains characters that can't be used (such as Korean letters). Paste the access code again on the 'Server connection' tab of the settings window.` If the server rejects the code, the server status changes to `The access code is wrong`, the server light turns red, and the first time a speech bubble tells you as well. In the meantime, to avoid hammering the server with a wrong code, it waits over a minute before trying again. Fix the code and press [Confirm] and it reconnects immediately without waiting. If too many wrong attempts already made the server block it for a while, though, even the right code is accepted only after the server's wait time, so wait the time shown on the server light's label and it reconnects on its own. How to turn the server's access code on and off is on the control panel's [Devices](../server/devices.md) tab.
 
 The 'Server status' line shows:
 
@@ -434,14 +449,13 @@ The feature that lets you ask the character to do things on your computer. Turn 
 
 ![Settings window, Jarvis tab](../images/client/settings-jarvis.png)
 
-'Turn on Jarvis Mode' in the 'Jarvis Mode' card at the top of the tab is the switch. Right below are the 'Things you can say' examples, followed by 'Ask again (safety levels)' and 'Reminders & notes'. Once on, it understands requests like these.
+'Turn on Jarvis Mode' in the 'Jarvis Mode' card at the top of the tab is the switch. Right below are the 'Things you can say' examples, followed by 'Ask again (safety levels)' and 'Reminders & notes'. Once on, it understands requests like these. The examples on screen are split into the same five groups.
 
-- "Open Notepad" / "Snap the Chrome window to the left"
-- "Set the volume to 30" / "Switch the sound to my headset"
-- "Find the report on my desktop" / "Zip this folder"
-- "10-minute timer" / "Remind me to drink water every morning at 9"
-- "What's on my screen right now?" / "Summarise this page"
-- "Undo what you just did" / "Save what you just did as a 'work mode' routine"
+- Apps & windows: "Open Notepad" / "Snap the Chrome window to the left" / "Open YouTube"
+- Files & web: "Find the report on my desktop" / "Zip this folder" / "Summarize this page"
+- Sound & screen: "Set the volume to 30" / "Switch the sound to my headset" / "What's on my screen right now?" / "Lock the computer"
+- Reminders & notes: "10-minute timer" / "Remind me to drink water every morning at 9" / "Save the clipboard as a memo"
+- Undo & routines: "Undo what you just did" / "Save what you just did as a 'work mode' routine"
 
 'Turn on Jarvis Mode' saves instantly without [Confirm], as its 'Saves instantly' mark says. You can also turn it on or off from the tray menu or the character's right-click menu.
 
@@ -449,7 +463,7 @@ The feature that lets you ask the character to do things on your computer. Turn 
 
 ![Lower half of the Jarvis tab](../images/client/settings-jarvis-2.png)
 
-The confirmation window has [Yes] / [No] / [Yes, don't ask again], with a countdown in the title. If time runs out, the action is treated as declined. You can also answer "yes" or "no" in the input box or by voice. [Yes, don't ask again] applies only to that app, path or script, and the remembered list can be cleared under "Allowed with 'Don't ask again'" on the same tab (with 'Show advanced' on).
+The confirmation window has [Yes] / [No] / [Yes, don't ask again], with a countdown in the title. Under the question, the body adds one line: `If you don't choose within 30 seconds, nothing is done.` If time runs out, the action is treated as declined. You can also answer "yes" or "no" in the input box or by voice. [Yes, don't ask again] applies only to that app, path or script, and the remembered list can be cleared under "Allowed with 'Don't ask again'" on the same tab (with 'Show advanced' on).
 
 ![Jarvis confirmation window](../images/client/jarvis-confirm.png)
 
@@ -515,7 +529,7 @@ During [do not disturb](#do-not-disturb) hours, while a do-not-disturb program i
 
 ## Reading alerts aloud
 
-When a Windows notification or a messenger popup appears, the character sees it and speaks up. Choose this with 'Alerts to read' in the 'Read alerts aloud' card on the 'General' tab of the settings window.
+When a Windows notification or a messenger popup appears, the character sees it and speaks up. Choose this with 'Alerts to read' in the 'Read alerts aloud' card on the 'General' tab of the settings window. The first line under the card title says `The character reads out notifications from Windows or KakaoTalk. Turn on 'Show advanced' to choose which apps to include or skip.`
 
 | Value | What it watches |
 |---|---|
@@ -524,6 +538,14 @@ When a Windows notification or a messenger popup appears, the character sees it 
 | KakaoTalk + Windows notifications | The above, plus capturing and reading KakaoTalk notification popups as images |
 
 Notifications that Jarvis raised itself are ignored to avoid feedback loops.
+
+When Windows notifications cannot be read, a speech bubble gives the reason and what to do.
+
+| Speech bubble | What to do |
+|---|---|
+| `Windows hasn't allowed this app to read notifications, so alerts can't be read aloud. …` | Allow notification access for this app in Windows Settings > Privacy & security > Notifications |
+| `Couldn't start reading Windows notifications. Restart the character app.` | Restart the character app |
+| `A file needed to read Windows notifications is missing, so alerts can't be read aloud. Reinstall the character app.` | Reinstall the character app |
 
 With 'Show advanced' on, the same card lets you choose which alerts to hear. These have no effect while 'Alerts to read' is `Off`.
 
@@ -548,7 +570,7 @@ In the 'Do not disturb' card on the 'General' tab of the settings window, you se
 | Time | Start and end time (for example 23:00 ~ 07:00). Can cross midnight; it talks again from the end time. An invalid entry reverts to the previous value |
 | While these programs are in front | Rests while a listed program's window is in front. Write exe names separated by commas (for example game.exe, obs64). Case and `.exe` do not matter |
 
-'Pause talking first for 30 min' and 'Pause talking first for 1 hour' in the tray pause it right away for that long. While active, the time left appears next to the name in the menu, and pressing the same item again cancels it. Pressing the other length restarts with that length. The remaining time carries over even if you restart the program. Whether it is resting now, and why, shows when you hover over the RealTalk status light.
+'Pause talking first for 30 min' and 'Pause talking first for 1 hour' in the tray pause it right away for that long. While active, the time left appears next to the name in the menu, and pressing the same item again cancels it. Pressing the other length restarts with that length. The remaining time carries over even if you restart the program. If the answer to a screen RealTalk had already sent to the server arrives after you turn the pause on, it is not spoken. Whether it is resting now, and why, shows when you hover over the RealTalk status light.
 
 Alerts that arrive during the pause are held if collecting is on in the [Read alerts aloud](#reading-alerts-aloud) card, and the character tells you about them all at once when the pause ends.
 
@@ -565,7 +587,7 @@ The 'General' tab runs from the top: 'Language (언어)' -> 'Window size' -> 'At
 | Greet first on the day's first connection | The first greeting of the day. If memories include plans for today, it mentions them. On by default |
 | Send emotional state | Shown with 'Show advanced' on. When on, your emotional state is sent to the chat model too. For now it doesn't read emotions and always sends 'Normal'. Off by default |
 
-Change the display language and press [Confirm], and the 'Change language' card asks `Changing the language restarts the app. Save and restart now?`. [Save and restart] saves and restarts; [Cancel] just folds the card and leaves the settings window as it is. If you did not change the language, it does not ask.
+Change the display language and press [Confirm], and the 'Change language' card asks `Changing the language restarts the app. Save and restart now?`. [Save and restart] saves and restarts; [Cancel] just folds the card and leaves the settings window as it is. If you did not change the language, it does not ask. After this kind of restart (the restart after resetting settings is the same), the program starts in the same state as when it is freshly opened. RealTalk and Thinking mode that were on are not carried over; the microphone and RealTalk come back after the server connects only if 'Restore the microphone and RealTalk as last used' is on.
 
 **The first greeting of the day** happens once per day. After greeting, it remembers the date and does not greet again that day even if you restart or reconnect. If the greeting got buried because you spoke right after connecting, or the connection dropped mid-greeting, it greets again the next time it connects that day. While locked, it greets after you unlock. Older servers without this feature do not greet.
 
@@ -597,13 +619,15 @@ Right-click a speech bubble for a menu right there.
 
 [Delete all] at the right of the toolbar, after a confirmation card, empties the history of every conversation and leaves a single empty conversation in the list. Memories drawn from those conversations are deleted too, and this cannot be undone. Memories you wrote yourself stay. If it cannot delete, `Couldn't delete the chat history` appears at the bottom of the window with possible reasons and where to check (the control panel's 'Data' tab). The chat history is stored on the server, so it survives reinstalling the character app. While the chat history window is open, no emotion card appears.
 
+While the character is answering, the confirmation card for deleting (one entry, this conversation, or everything) does not open and you get `The character is still answering. Please try again when it finishes.` If you open the window while it is answering, it shows `The character is still answering. The chat history will load when it finishes.` and reads the history again by itself once the answer is done.
+
 ## Lock and password
 
-When you step away, lock the screen from the 'Lock' tab of the settings window. 'Lock & password' in the tray menu opens this tab. This tab has no [Confirm] or [Cancel] at the bottom, and both of its cards save instantly.
+When you step away, lock the character app from the 'Lock' tab of the settings window (this locks only this app, not the Windows screen). 'Lock & password' in the tray menu opens this tab. This tab has no [Confirm] or [Cancel] at the bottom, and both of its cards save instantly.
 
 ![Settings window, Lock tab](../images/client/settings-lock.png)
 
-Press [Lock] next to 'Lock the screen' in the 'Lock' card, and a confirmation card asks `Lock the screen? You'll need the password to unlock it.` Press [Lock] on the card to lock.
+Press [Lock] next to 'Lock the app' in the 'Lock' card, and a confirmation card asks `Lock the character app? You'll need the password to unlock it.` Press [Lock] on the card to lock.
 
 ![Lock screen](../images/client/lock-screen.png)
 
@@ -624,9 +648,9 @@ If you forget the password, the only way back is to reset the settings. On the l
 
 ![Settings window, Update tab](../images/client/settings-update.png)
 
-With 'Check for updates when the app starts' on, it checks GitHub for a new version every time it starts, and if there is one the start screen shows `New version available` with [Update now] / [Later]. Choose [Later] and it will not ask about that version again, but will ask when a newer one comes out.
+With 'Check for updates when the app starts' on, it checks GitHub for a new version every time it starts, and if there is one the start screen shows `New version available` with [Update now] / [Later]. Choose [Later] and it will not ask about that version again, but will ask when a newer one comes out. While it downloads after you press [Update now], [Start without updating] gives up the download and starts right away; a version skipped this way is offered again the next time you start.
 
-To check yourself, press [Check for updates]. The result appears on the 'Latest version' row, such as `You're up to date` or `No new version has been released yet`; if it could not check because the internet is down, it says so with '▸ Details'. If a new version is available, [Update now] downloads and applies it. The program restarts and the files are replaced in between. Your settings file and imported characters are not changed by updating. [What's new ↗] opens what changed in this version in your browser.
+To check yourself, press [Check for updates]. The result appears on the 'Latest version' row, such as `You're up to date` or `No new version has been released yet`; if it could not check because the internet is down, it says so with '▸ Details'. If a new version is available, [Update now] downloads and applies it. The program restarts and the files are replaced in between. Your settings file and imported characters are not changed by updating. [What's new ↗] opens what changed in this version in your browser. The row names next to the three buttons add briefly what each does: 'Looks it up online' for [Check for updates], 'Opens in your browser' for [What's new ↗] and 'The app restarts after the download' for [Update now].
 
 The server is updated separately, using the control panel's 'Updates' tab. The bottom of the Update tab also says `Update the server to the same version too`. The character app and the server work with matching versions, so do not leave one far behind.
 
@@ -651,7 +675,7 @@ To erase the chat history and memories too, do it separately in the control pane
 
 The tab that appears at the bottom of the left menu when 'Show advanced' is on. Use it when reporting a problem. At the top it says `This screen is for reporting problems. The records below may contain your conversations, so check them before sharing.`
 
-The 'Performance' (frame rate, memory), 'Character' (the current character, position and scale, and the technical records from loading it) and 'Window & Input' cards show live values. Press [Start] in the 'Measurement' card, close the settings window and leave it for 60 seconds, and the idle CPU and frame usage is summarised. Use [Copy results] and the [Copy] button of the 'App log' card to paste the contents and send them. The app log can be filtered by `Details`, `General`, `Warning` and `Error`.
+The 'Performance' (frame rate, memory), 'Character' (the current character, position and scale, and the technical records from loading it) and 'Window & input' cards show live values. Press [Start] in the 'Measurement' card, close the settings window and leave it for 60 seconds, and the idle CPU and frame usage is summarised. Use [Copy results] and the [Copy] button of the 'App log' card to paste the contents and send them. The app log can be filtered by `Details`, `General`, `Warning` and `Error`.
 
 ## Help and About tabs
 

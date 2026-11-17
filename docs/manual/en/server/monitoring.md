@@ -26,14 +26,14 @@ On first use, a 'First-time setup' card sits at the top of Home. It lists what t
 
 | Step | What to do |
 |---|---|
-| ① Download the required files | Shows how many are downloaded and what is missing. Click [Go to Downloads], then [Download all] on the Downloads tab |
-| ② Choose a chat model | Download a chat model on the Downloads tab, then choose it on the Chat model tab and click [Apply settings] |
+| ① Download the required files | Shows how many are downloaded and what is missing. Click [Go to Downloads], then [Download all] on the Downloads tab. It counts only what your current settings need (not the 'optional' item or the files for features that are off) |
+| ② Choose a chat model | Download a chat model on the Downloads tab, then choose it on the Chat model tab and click [Apply settings]. While no chat model is downloaded, the button reads [Go download a chat model] and takes you straight to 'Chat models' on the Downloads tab |
 | ③ Set up your character | Fill in the Character name and Character concept on the Character tab, then click [Apply settings] |
 | ④ Turn on the voice | Optional. Turn the voice on in the Voice & listening tab and click [Apply settings], and the character speaks out loud |
 | ⑤ Start the server | Once steps 1 and 2 are done, the [Start] button on this line becomes available |
 | ⑥ Open the character app | On this computer, run OpenMascotAI. On another computer, allow access on the Devices tab. The step is done once any character app connects |
 
-Each step has a button that takes you to the right tab ([Go to Downloads], [Go to Chat model] and so on), and a small label next to the name says where it stands.
+Each step has a button that takes you to the right tab ([Go to Downloads], [Go to Chat model] and so on), and a small label next to the name says where it stands. The button on ⑥ is [Set up other devices]. You only need it when the character app runs on another computer or device; on this computer, just run the character app.
 
 | Label | Meaning |
 |---|---|
@@ -43,10 +43,14 @@ Each step has a button that takes you to the right tab ([Go to Downloads], [Go t
 | optional | You may skip it (④) |
 
 - If no chat model can be downloaded yet, ② shows `You can add a model you downloaded yourself or use an external service` and a [See how ↗] link. It leads to [Chat model](llm.md#adding-a-model-yourself) in this manual.
+- If a chat model is downloaded but not chosen yet, ② says `A chat model is downloaded - choose it on the Chat model tab and click [Apply settings]`.
+- ① does not count all seven lines under Required files on the Downloads tab. It leaves out the chat engine marked 'optional' (NVIDIA only) and the files used only by a voice or speech recognition that is turned off (the voice engine and audio converter; the speech recognition model and the my-voice recognition model). Once you turn the feature on and click [Apply settings], they are counted again.
 - If conversations are set to run on an external service (API), ① counts only the files that mode needs (`only what the external service needs`) and ② checks that a service, API key and model are set.
 - The character concept in ③ can only be created on this computer while the server is off, so it is easiest to do it before starting the server.
 
-While anything in ① to ③ is missing, the card stays at the top of Home. Once the five steps other than ④ are done, it folds away by itself. You can close it early with [Close] at the top right, and the 'Show first-time setup again' link at the bottom of Home opens it again at any time. Even if you closed it, it comes back the next time you open the control panel while steps remain unfinished.
+While anything in ① to ③ is missing, the card stays at the top of Home. Once the five steps other than ④ are done, it folds away by itself. You can close it early with [Close] at the top right, and the 'Show first-time setup again' link at the bottom of Home opens it again at any time. Even if you closed it, it comes back the next time you open the control panel while anything in ① to ③ is missing. If ① to ③ are already done, it does not come back by itself even with ⑤ or ⑥ left, so press 'Show first-time setup again' to see it.
+
+When everything is done and the card has folded away but the voice or speech recognition is still off, a line such as `First-time setup is done. Voice and speech recognition are still off - to have your character speak out loud and understand what you say, turn them on on the Voice & listening tab and click [Apply settings]` appears at the bottom of Home with a [Go to Voice & listening] button. It shows only right after you finish and is gone once the page reloads.
 
 If you click [Start] before everything is ready, a 'Start the server even though it isn't ready?' dialog first tells you what is missing. [Start anyway] starts it as it is. If it then fails to start, Home shows why and what to do.
 
@@ -138,11 +142,11 @@ Save right after viewing the preview. New log lines may be added in between, and
 
 If the data file (the file holding your conversations, memories and settings) is damaged or the settings cannot be read, a red 'There's a problem with the data file' card appears at the top of Home. Click [Go to Data], then choose a backup file with [Restore from backup] to roll back. The daily automatic backups are in the `data/backups` folder inside the server folder. See [Data, Updates, About](maintenance.md#backup) for details.
 
-## How it starts
+## Auto start
 
-The two boxes on the 'How it starts' card near the bottom of Home make the server and the control panel start by themselves. Both are off at first and are saved as soon as you click them (the `Saves instantly` badge next to the title). You do not need to press [Apply settings].
+The two boxes on the 'Auto start' card (formerly 'How it starts') near the bottom of Home make the server and the control panel start by themselves. Both are off at first and are saved as soon as you click them (the `Saves instantly` badge next to the title). You do not need to press [Apply settings].
 
-![How it starts card](../images/server/server-home-start.png)
+![Auto start card](../images/server/server-home-start.png)
 
 | Box | What it does |
 |---|---|
@@ -152,6 +156,8 @@ The two boxes on the 'How it starts' card near the bottom of Home make the serve
 With both on, signing in to the computer is enough to bring the server up. The character app starts separately. As the note under the card says, turn on 'Start with Windows' on the 'General' tab of the character app settings to open it when you sign in to Windows.
 
 At sign-in the control panel runs with the windowless Python (pythonw.exe), so only the panel window appears. On the rare install where the Python folder has no pythonw.exe, it is registered with python.exe instead, a black console window appears too, and closing that window also closes the control panel.
+
+If you signed in and the control panel did not appear, open `data/logs/panel-launch.log` in the server folder. A start-up failure that never reaches the screen because there is no console (for example, no free port) is recorded there with its time and reason.
 
 The startup entry records the folder the control panel is in now. If you moved the server folder or an update changed how it starts, `The registered launch command differs from this install` appears. Click [Register again] next to it to fix the entry.
 
@@ -193,8 +199,9 @@ The control panel has one rule: **after changing settings, save them with [Apply
 - If the need for a restart only turns out after saving, it asks 'Restart the server now?'. If you chose [Later], click [Restart] on Home when it suits you.
 - Fields only the control panel uses, such as 'Concept material' on the Character tab and 'Pricing (optional)' for external services, carry a `No restart` badge. Changing only those does not restart the server.
 - If a number field holds a value outside its allowed range, nothing is saved and you are taken to that field with the reason. If it is an advanced field, you are asked whether to turn on 'Show advanced' and go there.
+- If the data file cannot be written, you get `Couldn't save the settings: Couldn't write to the data file - click [Apply settings] again in a moment. If it keeps happening, check that there is free disk space`. The settings stay as they were and the server is not restarted.
 
-Apart from [Apply settings], fields saved the moment you click them carry a `Saves instantly` badge: 'Show advanced', the two boxes in 'How it starts' on Home, 'Diagnostic log file' on the Logs & diagnostics tab and the two 'Automatic backup' fields on the Data tab. Buttons that act right away, such as creating or turning off the access code, backups, deletions and downloads, do exactly what their names say.
+Apart from [Apply settings], fields saved the moment you click them carry a `Saves instantly` badge: 'Show advanced', the two boxes in 'Auto start' on Home, 'Diagnostic log file' on the Logs & diagnostics tab and the two 'Automatic backup' fields on the Data tab. Buttons that act right away, such as creating or turning off the access code, backups, deletions and downloads, do exactly what their names say.
 
 ### Unsaved input
 
@@ -208,7 +215,7 @@ Shown under [Apply settings] only while there are unapplied changes. In 'Discard
 
 ### Quit
 
-Closes the server and the control panel together. If the server is on, a download is running, or there are unapplied changes or unsaved input, the 'Quit the program?' dialog lists what will be cut off or lost and asks first. Closing the window with the X at the top right asks in the same cases.
+Closes the server and the control panel together. The button has a red outline and no fill. If the server is on, a download is running, a merged model or a concept is being made, or there are unapplied changes or unsaved input, the 'Quit the program?' dialog lists what will be cut off or lost and asks first. Closing the window with the X at the top right asks in the same cases.
 
 ### Confirmation dialogs
 

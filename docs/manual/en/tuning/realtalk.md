@@ -51,9 +51,9 @@ Whether captures include the character and its windows. With this off, the chara
 
 ## Look up unfamiliar things
 
-When it reads an unfamiliar name on screen, such as a game or video title, it searches the web once and uses what it finds. It searches at most once per segment, and skips the search when Talk frequency is `Quiet`.
+When it reads an unfamiliar name on screen, such as a game or video title, it searches the web once and uses what it finds. It searches at most once per segment. This does not depend on Talk frequency, so it still searches at `Quiet` and `Silent`. It does not search when it is unsure of the name it read.
 
-**The search term is the name read off your screen, and it goes to the same search engines as web search.** The search library (ddgs) always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough. Common program names such as Chrome, YouTube and Notepad are not searched. Turn it off if screen content leaving your machine bothers you.
+**The search term is the name read off your screen, and it goes to the same search engines as web search.** On a game, video or coding screen, one Korean word (`게임`, `영상` or `프로그래밍`, meaning game, video or programming) is added after the name. The search library (ddgs) picks two of Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo at random each time and asks them first, and if the results fall short, asks the remaining ones. It does not ask Wikipedia or Grokipedia separately. Common program names such as Chrome, YouTube and Notepad are not searched. Turn it off if screen content leaving your machine bothers you.
 
 ## Server-side limits
 

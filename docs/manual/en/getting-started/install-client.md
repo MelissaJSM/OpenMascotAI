@@ -22,7 +22,7 @@ To reach a server on another machine, three things are needed.
 
 1. On the server machine, turn on 'Allow other devices' on the 'Devices' tab of the control panel and press [Apply settings] (a running server restarts to pick it up). A freshly installed server at first accepts only the character app on its own computer. The address to enter is shown under 'Address to enter in the character app' on the same tab ([Devices](../server/devices.md))
 2. Open ports 3545 and 3546 in the firewall on the server machine ([Opening the firewall](../firewall.md))
-3. Enter that machine's address in 'Server address' on the 'Server connection' tab of this character app's settings window and press [Confirm] at the bottom. If the server has an access code turned on, put that code in the 'Access code' field too. If the server's port was changed, turn on 'Show advanced' and fill in 'Port' as well
+3. Enter that machine's address in 'Server address' on the 'Server connection' tab of this character app's settings window and press [Confirm] at the bottom. If the server has an access code turned on, put that code in the 'Access code' field too. If the server's port was changed, fill in 'Port' on the same tab as well
 
 ![Settings window, Server connection tab](../images/client/settings-server.png)
 

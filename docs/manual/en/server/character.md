@@ -25,10 +25,12 @@ Where you write the character's details item by item. The fields on this card ar
 |---|---|
 | Personality | What kind of personality it has. Several lines are fine |
 | Speech style | How it talks, such as "casual, short" |
-| Relationship to me / how they address me | What it calls you and how you are related |
+| Relationship / name for me | What it calls you and how you are related |
 | Things to avoid | Words and behaviour it must never use |
 
 Open '▸ Add more detail' for gender, birthday, what the character calls itself (such as I or me), occupation / background, likes and dislikes. A fold that already has values starts open.
+
+Empty fields show a greyed-out example such as `e.g. Casual, short and warm` or `e.g. A college student who works at a cafe`. Examples are not saved; just type over them. The 'Character concept' box below has an example too.
 
 **'Things to avoid' works surprisingly well.** A single line such as "don't act like an assistant asking 'how can I help you'" changes its manner a lot. Put habits you dislike here, such as too many emoji, overly polite speech or long explanations.
 
@@ -45,7 +47,7 @@ As the `No restart` badge next to the card title says, if you changed only the f
 | This computer | Works **only while the server is off.** It loads the chat model separately for a moment, so it usually takes up to a minute |
 | External service | Works even while the server is on. It uses the external service, and each run is billed for what it uses |
 
-On this computer with the server on, `Can't create a concept while the server is running` appears with [Pause the server]. Clicking [Pause the server] stops the server, and then [Create concept] can be pressed. When it is done, click [Start] on Home to bring the server back. The server cannot be started while a concept is being created.
+On this computer with the server on, `Can't create a concept while the server is running` appears with [Pause the server], and a line below it gives the order (`Steps: [Pause the server] → [Create concept] → [Apply settings] at the bottom left → [Start] on Home`). Clicking [Pause the server] stops the server, and then [Create concept] can be pressed. After pausing this way, a [Go to Home] button appears next to it. When it is done, click [Start] on Home to bring the server back. The server cannot be started while a concept is being created.
 
 While it works, a progress line such as `Loading the chat model... this usually takes up to a minute`, `Creating the concept...` or `Asking the external service...` appears under the button. When finished it says `Done - check the 'Character concept' text below and save it with [Apply settings] at the bottom left`. If it fails, a plain reason appears, with the original under '▸ Details'.
 
@@ -97,7 +99,7 @@ Character profiles are server settings. They are separate from changing the char
 
 | Symptom | What to do |
 |---|---|
-| The character calls you something odd | Fix 'My name' and 'Relationship to me / how they address me', then press [Apply settings] |
+| The character calls you something odd | Fix 'My name' and 'Relationship / name for me', then press [Apply settings] |
 | It sounds stiff, like an assistant | Write the habit in 'Things to avoid', create the concept again with [Create concept] and press [Apply settings]. Also check on the Chat model tab that the character style (LoRA) is not `None` |
 | [Create concept] cannot be pressed | On this computer the server must be off. Click [Pause the server], then try again |
 | Creating fails | Read the reason line. Often no chat model is chosen or graphics memory is short. Check the model on the Chat model tab, then try again |

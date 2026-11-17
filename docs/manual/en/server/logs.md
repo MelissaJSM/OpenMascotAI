@@ -81,6 +81,6 @@ With prices entered in 'Pricing (optional)' on the Chat model tab, the estimated
 
 ## Web search test
 
-[Test RAG] runs one web search and shows how many results came back and how long it took, as in `Result: OK - results: N, Nms (first result: …)`. Use it to check whether search is blocked, as on some company networks. The first run takes a few seconds. If it shows `Result: FAIL`, check your internet connection and any company network blocking, then try again.
+[Test RAG] runs one web search and shows how many results came back and how long it took, as in `Result: OK - results: N, Nms (first result: …)`. Use it to check whether search is blocked, as on some company networks. The first run takes a few seconds. If it shows `Result: FAIL`, check your internet connection and any company network blocking, then try again. When the internet is down and the search engine cannot be reached, it reads `Result: FAIL - Couldn't reach the search engine - check your internet connection or firewall`, which is reported separately from a search that worked but found nothing.
 
 Web search itself is turned on and off on the 'Chat features' card of the [Chat model](llm.md#chat-features) tab.

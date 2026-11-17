@@ -12,6 +12,8 @@ Memory works while 'Use memory' on the 'Memory' card is `Yes`. It is `Yes` at fi
 
 Next to it you see how many are stored, such as `Memories: 12 (up to 80)`. 80 is the limit. When it is full no new memories are added; you can only edit or delete existing ones. While it is off, `off now, so the chat doesn't use it` is added. [Refresh] reads the list again.
 
+A note under the card says `The 'Conversations' list - where you continue, rename or delete past conversations - is further down this tab.` with a [Jump down to Conversations] link. It takes you to the [Conversations](#conversations) card lower on the same tab.
+
 ## Notes to remember
 
 Notes you write yourself. Put facts about you that the character should always know here.
@@ -20,7 +22,7 @@ Notes you write yourself. Put facts about you that the character should always k
 My cat's name is Mochi. I'm moving on the 3rd of next month.
 ```
 
-**What you write here goes into every conversation while memory is on.** You can write up to 2000 characters, and [Save] saves it immediately; [Apply settings] is not needed. Over 2000 characters, saving is refused rather than cut short. If you try to leave the tab without saving, it asks first, and the Memory tab gets a dot.
+**What you write here goes into every conversation while memory is on.** You can write up to 2000 characters, and [Save] saves it immediately; [Apply settings] is not needed. The text box stops accepting input at 2000 characters, and the `0 / 2000` counter below it shows the current count. If you try to leave the tab without saving, it asks first, and the Memory tab gets a dot.
 
 Write **only facts about yourself** here. To set the character's manner or behaviour, write it in the concept on the [Character](character.md) tab.
 
@@ -64,7 +66,7 @@ When forgetting, it takes care not to delete the wrong memory.
 |---|---|
 | Exactly one memory matches | Deletes it and says so |
 | Several match, or it is unclear | Deletes nothing and asks which one |
-| A memory you added or edited yourself | Deletes nothing and tells you to delete it on this tab |
+| A memory you wrote (one you edited in the Memory list) | Deletes nothing and tells you to delete it on this tab |
 
 With memory off, "remember that" saves nothing and the character says so. "Forget that" deletes without repeating the content only when exactly one memory clearly matches; otherwise it tells you to delete it on this tab. That is because memories are not used in conversations while it is off. When 80 are stored, new ones are not saved.
 
@@ -96,12 +98,12 @@ The 'Conversations' list shows the title, last chat and actions; the conversatio
 
 ## Reset
 
-The red 'Reset' card at the bottom. Deleted memories cannot be recovered.
+The red 'Reset' card at the bottom. Deleted memories cannot be recovered. Two notes on the card explain the difference between the two buttons. The first reads `Memories taken from chats are the ones your character picked up from conversations on its own; memories you wrote are the ones you changed with [Edit] in the Memory list above. Deleted memories can't be brought back.` and the second `Neither button deletes the 'Notes to remember' text at the top - to clear it, empty that box and press [Save].`
 
 | Button | Deletes | Keeps |
 |---|---|---|
-| [Delete all memories taken from chats] | Memories picked up automatically (including ones added by voice) | Memories you wrote or edited, 'Notes to remember' |
-| [Delete all memories you wrote] | Memories you added or edited by hand | Memories taken from chats, 'Notes to remember' |
+| [Delete all memories taken from chats] | Memories picked up automatically (including ones added by voice) | Memories you wrote, 'Notes to remember' |
+| [Delete all memories you wrote] | Memories you changed with [Edit] in the Memory list | Memories taken from chats, 'Notes to remember' |
 
 [Delete all memories taken from chats] asks once and [Delete all memories you wrote] asks twice. **Neither touches 'Notes to remember'.** To delete those notes, clear the box and click [Save].
 
@@ -130,7 +132,7 @@ Turning on 'Show advanced' at the bottom left adds three columns to the memory l
 |---|---|
 | Hidden | The conversation it came from is still within the recent history of the current conversation, so it is not added separately |
 | In use | The conversation has moved on, so this memory is added to conversations separately |
-| Written by you | A memory you added or edited. Always added |
+| Written by you | A memory you edited in the Memory list. Always added |
 
 This is so the same thing is not passed on twice. A memory from a conversation you just had showing `Hidden` is normal; it turns `In use` as the conversation grows. Memories added by voice are `In use` from the start. Memories from earlier conversations turn `In use` when you move to another conversation and keep being used.
 

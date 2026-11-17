@@ -11,9 +11,9 @@ With the default settings (conversations processed on this computer), this is ev
 | When the control panel opens | GitHub | A request asking whether a new version exists. Version number only |
 | When the character app starts | GitHub, Hugging Face | New version check (GitHub). Downloads the voice detection file from Hugging Face if it is missing or damaged. Opening the Help tab also downloads the manual text (GitHub) |
 | Downloads from the control panel's Downloads tab | GitHub, Hugging Face | Engine and model files |
-| While web search is on (on from the start) | Several search engines. For a text search the search library (ddgs) always asks Wikipedia and Grokipedia first, and if the results fall short, asks Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo in random order until it has enough | The search term the character wrote (if you sent a picture, it may contain text or features read from that picture; the picture file itself does not go out) |
+| While web search is on (on from the start) | Several search engines. For a text search the search library (ddgs) picks two of Brave, DuckDuckGo, Google, Mojeek, Startpage and Yahoo at random each time and asks them first, and if the results fall short, asks the remaining ones. It does not ask Wikipedia or Grokipedia separately | The search term the character wrote (if you sent a picture, it may contain text or features read from that picture; the picture file itself does not go out). The server connects to the search engines directly, so they see this computer's public IP |
 | When the character reads a web page | That page's site | The page request. The server connects to the site directly, so the site sees this computer's public IP |
-| While RealTalk lookup is on | The same search engines as web search | An unfamiliar name read off the screen |
+| While RealTalk lookup is on | The same search engines as web search | An unfamiliar name read off the screen. On a game, video or coding screen, one Korean word (`게임`, `영상` or `프로그래밍`, meaning game, video or programming) is added after it |
 
 **There is no usage statistics or error reporting.** There are no accounts either.
 
@@ -66,9 +66,10 @@ A few more things are blocked.
 | Location | What |
 |---|---|
 | `data/lucia.db` | Conversations and the list of conversation sessions (titles and times), memories, all settings, character profiles and your voice enrollment (voice features). The one file to back up |
-| `data/backups/` | Automatic backups of the data file. Made once a day and right before deleting all chat history, deleting one conversation or resetting the server settings; the newest 7 (adjustable) are kept. Each holds everything in the file above |
-| `data/lucia-pre-restore-*.db` | A copy of the data file taken right before [Restore from backup]. Never deleted automatically |
+| `data/backups/` | Automatic backups of the data file. Made once a day and right before deleting all chat history, deleting one conversation or resetting the server settings. Of the once-a-day backups the newest 7 (adjustable) are kept; of the ones made right before deleting, those from the last 30 days are kept, up to 30. Each holds everything in the file above |
+| `data/lucia-pre-restore-*.db` | A copy of the data file taken right before [Restore from backup]. Never deleted automatically (a copy made for a restore that then failed is not kept) |
 | `data/logs/server.log` | The server log, only when the diagnostic log file is on. Off at first. Starts a new file at 1MB and keeps up to three older ones |
+| `data/logs/panel-launch.log` | Created only when the control panel fails to start. Holds the time, the reason (such as no free port) and the original error. No conversation text; starts over once it passes 256KB |
 | `data/secrets.json` | API keys and the access code. Encrypted with your Windows account, so unreadable from another account or computer |
 | `data/ui_prefs.json` | The control panel language, 'Show advanced', whether automatic backup, the diagnostic log file and server auto-start are on, and how many automatic backups to keep |
 | `data/greeting_state.json` | The date of the last first-of-the-day greeting, nothing else |
@@ -126,7 +127,7 @@ The user-folder name in paths becomes `<사용자>`, and text that looks like a 
 
 | What to delete | Where |
 |---|---|
-| One entry of a conversation | Right-click a speech bubble in the character app's chat history window and choose 'Delete this entry', or [Delete selected row] in 'Developer tools - edit data tables directly' on the Data tab ('Show advanced'). Deleting it in the character app also deletes the memories taken from it |
+| One entry of a conversation | Right-click a speech bubble in the character app's chat history window and choose 'Delete this entry', or [Delete selected row] in 'Developer tools - edit data tables directly' on the Data tab ('Show advanced'). Either way, the memories taken from it are deleted too |
 | One conversation | [Delete] in 'Conversations' on the Memory tab, or right-click a row in the list on the left of the character app's chat history window and choose 'Delete this conversation'. The memories taken from it are deleted too |
 | All conversations | [Delete all chat history] on the 'Reset' card of the Data tab, or [Delete all] in the character app's chat history window. The memories taken from them are deleted too |
 | Memories | The two buttons on the 'Reset' card of the Memory tab. For one, [Delete] in the 'Memory list', or ask Jarvis to forget it |

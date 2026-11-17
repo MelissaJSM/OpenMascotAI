@@ -17,10 +17,10 @@ Chat history, memories and settings all live in one data file in the server fold
 
 A backup file holds your conversations, memories and settings. External service API keys and the access code are not in it, so giving a backup to someone else does not leak your keys.
 
-**[Restore from backup]** lets you choose a file, then the 'Restore from the backup?' dialog shows the file name and what changes. The red [Restore] rolls back.
+**[Restore from backup]** lets you choose a file, then the 'Restore from the backup?' dialog shows the file name and what changes. The red [Restore] rolls back. The dialog also says `The access code and external service API keys are not in the backup file - after restoring, check on the Devices tab that the access code is on.`, and the result line after restoring adds `The access code is not in the backup - check on the Devices tab that it is on.` The 'Allow other devices' setting in the backup comes back, but the access code stays whatever this computer has.
 
 - While the server is on or starting, `Can't restore while the server is on - stop the server first` appears with [Pause the server]. Click [Pause the server], then try again.
-- Before restoring, the current data is saved separately as `lucia-pre-restore-<date>-<time>.db` in `data`, so a wrong restore can be undone with that file. This copy is always made, whatever the automatic backup setting, and never deleted automatically, so clean them up yourself when they pile up. If it cannot be made (write permission, disk space), the restore stops.
+- Before restoring, the current data is saved separately as `lucia-pre-restore-<date>-<time>.db` in `data`, so a wrong restore can be undone with that file. This copy is always made, whatever the automatic backup setting, and never deleted automatically, so clean them up yourself when they pile up. If it cannot be made (write permission, disk space), the restore stops. If the copy was made but the restore then failed (for example, another program was using the data file), your current data is untouched, so the copy just made is deleted rather than left behind.
 - Choosing a file that is not a backup is refused with `This file is not an OpenMascotAI backup`.
 - After restoring, the page reloads so every tab shows the restored settings. Click [Start] on Home to bring the server back.
 
@@ -28,16 +28,18 @@ A backup file holds your conversations, memories and settings. External service 
 
 ### Automatic backup
 
-The 'Automatic backup' card copies the data file by itself: once a day when the control panel opens, right before deleting with the 'Reset' card below, right before deleting one conversation on the Memory tab or in the character app's chat history window, and right before deleting all conversations in that window. Each copy is `lucia-auto-<date>-<time>.db` in `data/backups` in the server folder. Copies made right before deleting end in `-clear-logs`, `-delete-session` or `-reset-settings`.
+The 'Automatic backup' card copies the data file by itself: once a day when the control panel opens, right before deleting with the 'Reset' card below, right before deleting one conversation on the Memory tab or in the character app's chat history window, and right before deleting all conversations in that window. Each copy is `lucia-auto-<date>-<time>.db` in `data/backups` in the server folder. Copies made right before deleting end in `-clear-logs`, `-delete-session` or `-reset-settings`. If you delete several things within the same second, `-2`, `-3` and so on are added after that so an earlier copy is never overwritten.
 
 ![Automatic backup and Export conversation cards](../images/server/server-auto-backup-export.png)
 
 | Field | Meaning |
 |---|---|
 | Back up automatically once a day | On at first. When off, no copy is made at any of the times above |
-| Keep | How many automatic backups to keep, newest first. 1 to 60, 7 at first. Copies made before deleting count too |
+| Keep | How many of the once-a-day backups to keep, newest first. 1 to 60, 7 at first |
 
-Both are saved as soon as you click or change them (the `Saves instantly` badge next to the title). You do not need to press [Apply settings]. The line under the card shows `Latest: (file name) · N kept`, and [Open folder] opens the backup folder.
+Copies made right before deleting are counted separately from 'Keep'. Those made within the last 30 days are kept, up to 30 of them; anything older, or beyond 30, is deleted oldest first. This way, deleting several conversations in a row does not push out the backup of the first one. The note on the card says the same: `Daily backups keep the newest copies up to the number set here; backups made right before deleting are kept for 30 days (up to 30).`
+
+Both are saved as soon as you click or change them (the `Saves instantly` badge next to the title). You do not need to press [Apply settings]. The line under the card shows when the latest backup was made (the date and time if it was not today) and how many are kept, such as `Latest: today 17:29 · 5 kept`. Hover over that line to see the backup file names, and [Open folder] opens the backup folder.
 
 To roll back, choose that file with [Restore from backup] above. An automatic backup holds the whole data file: chat history, memories, settings and even your registered voice. Conversations you delete are still in backups made before that, so to remove them completely, delete the backup files too.
 
@@ -47,11 +49,11 @@ To keep conversations as readable text, use the 'Export conversation' card. Unli
 
 | Format | Use it for |
 |---|---|
-| Markdown (.md) | A document with a heading per date. Looks tidy in a Markdown viewer |
-| Text (.txt) | Plain text to read in Notepad |
-| JSON (.json) | Moving the conversation into another program |
+| Plain text (.txt) | Plain text to read in Notepad. The format chosen at first |
+| Formatted text (Markdown .md) | A document with a heading per date. Looks tidy in a Markdown viewer |
+| JSON (for other programs) | Moving the conversation into another program |
 
-Pick a start and an end date under 'Period' to export only that span. Both dates are included; leave one empty to go from the beginning or to the end, and both empty for everything. Pick one under 'Conversation' to export only that one; `All` mixes every conversation in time order. [Export conversation] downloads a file named with the time of export, such as `openmascotai-chat-<date>-<time>.md`. The JSON format records which conversation each row came from.
+Pick a start and an end date under 'Period' to export only that span. Both dates are included; leave one empty to go from the beginning or to the end, and both empty for everything. Pick one under 'Conversation' to export only that one; `All` mixes every conversation in time order. In the plain text and formatted text files, a heading such as `Conversation #3 — title` is inserted whenever the conversation changes, so you can tell them apart. [Export conversation] downloads a file named with the time of export, such as `openmascotai-chat-<date>-<time>.md`. The JSON format records which conversation each row came from.
 
 Markers left in the chat history are rewritten in plain words.
 
@@ -63,13 +65,15 @@ Markers left in the chat history are rewritten in plain words.
 
 Titles and labels in the file follow the control panel language. **An exported file contains your conversations as they are.** Be careful when sending it to someone or leaving it in a shared folder.
 
+To continue, rename or delete past conversations one by one, use 'Conversations' on the Memory tab. [Go to Conversations] on the card takes you straight to it ([Memory - Conversations](memory.md#conversations)).
+
 ### Reset
 
 The two buttons on the red 'Reset' card at the bottom are hard to undo. Check what gets deleted before pressing.
 
 | Button | What is deleted | What remains |
 |---|---|---|
-| [Delete all chat history] | All chat history and the conversation list, and the memories taken from them | Memories you wrote or edited, 'Notes to remember', server settings |
+| [Delete all chat history] | All chat history and the conversation list, and the memories taken from them | Memories you wrote, 'Notes to remember', server settings |
 | [Reset server settings] | All server settings, including the chosen chat model, voice settings and the character's name and concept. 'Allow other devices' is turned off too | Chat history, memories, saved characters, external service API keys, the access code |
 
 - Both **ask twice.** The first dialog says what is deleted, what remains and whether a backup is made first; the second ('Really delete all chat history?' and so on) says whether it can be undone.
@@ -152,7 +156,7 @@ If an older version's `config.json` is in the server folder, it is moved into th
 Deleting the folders alone leaves the Windows startup entries, files in your user folder and the Python environment behind. If you plan to reinstall, first save your conversations and memories with [Create a backup file now] on the Data tab. API keys are not in that file, so you will need to get them from the service again.
 
 1. On the 'General' tab of the character app settings window, turn off 'Start with Windows' and press **Confirm**. The `OpenMascotAI` entry is removed from Windows startup
-2. On the 'How it starts' card on the control panel's Home, turn off 'Open the control panel when I sign in to Windows'. The `OpenMascotAI Server` entry is removed
+2. On the 'Auto start' card on the control panel's Home, turn off 'Open the control panel when I sign in to Windows'. The `OpenMascotAI Server` entry is removed
 3. Quit the character app with **Quit** in the tray menu and the control panel with [Quit], then delete both folders. The server folder's `data` holds your conversations, memories and backups, so move it somewhere first if you need it
 4. Delete the character app files left in your user folder. `C:\Users\<user>\AppData\LocalLow\MelissaIndustry\OpenMascotAI\` holds the manual cache, KakaoTalk notification images, the run logs (`Player.log`, `Player-prev.log`), and the settings, characters, Jarvis data and the voice detection file (`Vad`) stored there when the program folder was not writable
 5. Remove the Python environment. Run `conda env remove -n openmascotai` in Anaconda Prompt. If you installed Miniconda only for this server, you can also uninstall it from the app list in Windows Settings
