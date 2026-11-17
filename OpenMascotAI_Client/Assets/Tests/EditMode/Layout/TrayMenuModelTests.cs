@@ -432,6 +432,40 @@ namespace OpenMascotAI.Layout.Tests
         }
 
         [Test]
+        public void ModeNotice_SaysWhatEachModeDoes_OnAndOff()
+        {
+            // 점검 2026-11-17 CU-01 — 모드를 켜도 그 모드가 무엇인지 화면 어디에도 나오지 않았다. 켤 때는 하는 일을, 끌 때는 꺼졌다는 것을 한 줄로.
+            StringAssert.Contains("화면", TrayMenuModel.ModeNotice(TrayMode.RealTalk, true));
+            StringAssert.Contains("생각", TrayMenuModel.ModeNotice(TrayMode.Think, true));
+            StringAssert.Contains("컴퓨터", TrayMenuModel.ModeNotice(TrayMode.Jarvis, true));
+            var all = new List<string>();
+            foreach (TrayMode mode in System.Enum.GetValues(typeof(TrayMode)))
+            {
+                StringAssert.Contains("켰어요", TrayMenuModel.ModeNotice(mode, true), mode.ToString());
+                StringAssert.Contains("껐어요", TrayMenuModel.ModeNotice(mode, false), mode.ToString());
+                all.Add(TrayMenuModel.ModeNotice(mode, true));
+                all.Add(TrayMenuModel.ModeNotice(mode, false));
+            }
+            Assert.That(all.Distinct().Count(), Is.EqualTo(all.Count), "모드·켬끔마다 다른 글");
+            foreach (var s in all)
+            {
+                StringAssert.DoesNotContain("루시아", s);
+                StringAssert.DoesNotContain("멜리사", s);
+            }
+        }
+
+        [Test]
+        public void ServerMode_CanTurnOnOnlyWhileConnected_ButAlwaysOff()
+        {
+            // 점검 2026-11-17 K-25 — 서버가 끊긴 동안 켠 리얼톡·생각 모드는 재접속 시도가 실패할 때마다 말없이 꺼졌다. 켜기는 연결된 동안만, 끄기는 늘.
+            Assert.That(TrayMenuModel.CanToggleServerMode(nowOn: false, serverConnected: false), Is.False, "끊긴 동안에는 켜지 않는다");
+            Assert.That(TrayMenuModel.CanToggleServerMode(nowOn: false, serverConnected: true), Is.True);
+            Assert.That(TrayMenuModel.CanToggleServerMode(nowOn: true, serverConnected: false), Is.True, "끄는 것은 늘 된다");
+            Assert.That(TrayMenuModel.CanToggleServerMode(nowOn: true, serverConnected: true), Is.True);
+            StringAssert.Contains("서버", TrayMenuModel.NeedsServerNotice);
+        }
+
+        [Test]
         public void ContextMenu_UsesTheLiveLabel()
         {
             int remaining = 5;

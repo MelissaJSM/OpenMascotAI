@@ -101,12 +101,42 @@ namespace OpenMascotAI.Layout.Tests
         [Test]
         public void Vad_LabelsEveryReason()
         {
-            Assert.AreEqual("음성 입력: 듣는 중", StatusLightLabels.Vad(VadLightReason.Listening));
-            Assert.AreEqual("음성 입력: 꺼짐", StatusLightLabels.Vad(VadLightReason.Off));
-            Assert.AreEqual("음성 입력: 말 감지 파일 없음", StatusLightLabels.Vad(VadLightReason.NoModel));
-            Assert.AreEqual("음성 입력: 마이크 연결 문제", StatusLightLabels.Vad(VadLightReason.MicFault));
-            Assert.AreEqual("음성 입력: 내 목소리 확인 오류", StatusLightLabels.Vad(VadLightReason.SpeakerError));
-            Assert.AreEqual("음성 입력: 등록되지 않은 목소리", StatusLightLabels.Vad(VadLightReason.Rejected));
+            // 점검 2026-11-17 CU-10 — 등 이름은 트레이 항목과 같은 '마이크'(옛 '음성 입력'), 파일 이름은 소리·마이크 탭 카드와 같은 '말 시작·끝 감지 파일'(옛 '말 감지 파일')
+            Assert.AreEqual("마이크: 듣는 중", StatusLightLabels.Vad(VadLightReason.Listening));
+            Assert.AreEqual("마이크: 꺼짐", StatusLightLabels.Vad(VadLightReason.Off));
+            Assert.AreEqual("마이크: 말 시작·끝 감지 파일 없음", StatusLightLabels.Vad(VadLightReason.NoModel));
+            Assert.AreEqual("마이크: 연결 문제", StatusLightLabels.Vad(VadLightReason.MicFault));
+            Assert.AreEqual("마이크: 내 목소리 확인 오류", StatusLightLabels.Vad(VadLightReason.SpeakerError));
+            Assert.AreEqual("마이크: 등록되지 않은 목소리", StatusLightLabels.Vad(VadLightReason.Rejected));
+        }
+
+        [Test]
+        public void WindowPause_LinesSayWhyMicAndRealTalkRest()
+        {
+            // 점검 2026-11-17 K-11 — 설정·대화 기록 창을 열어 둔 동안 마이크와 리얼톡이 안내 없이 멈췄다. 라벨이 까닭을 말한다.
+            StringAssert.StartsWith("마이크:", StatusLightLabels.MicPausedForWindow);
+            StringAssert.Contains("창", StatusLightLabels.MicPausedForWindow);
+            Assert.AreEqual("리얼톡: 켜짐\n" + StatusLightLabels.RealTalkPausedForWindow, StatusLightLabels.RealTalkDetail(true, "", true));
+            Assert.AreEqual("리얼톡: 켜짐\n먼저 말 걸기: 방해 금지 시간\n" + StatusLightLabels.RealTalkPausedForWindow,
+                StatusLightLabels.RealTalkDetail(true, StatusLightLabels.DndLine(false, 0, true, false), true));
+            Assert.AreEqual("리얼톡: 꺼짐", StatusLightLabels.RealTalkDetail(false, "", true), "꺼져 있으면 쉰다는 줄이 없다");
+            Assert.AreEqual("리얼톡: 켜짐", StatusLightLabels.RealTalkDetail(true, "", false));
+        }
+
+        [Test]
+        public void ServerFixHint_OnlyWhileNotConnected_MatchesWhereSettingsOpens()
+        {
+            // 점검 2026-11-17 CU-05 — 붙지 못한 동안 메뉴의 '설정'은 서버 연결 탭을 바로 연다. 라벨이 그 길을 알린다.
+            foreach (var link in new[] { ServerLink.Disconnected, ServerLink.AccessDenied, ServerLink.AccessThrottled })
+            {
+                Assert.That(TrayMenuModel.SettingsOpensAtServerTab(link), Is.True, link.ToString());
+                StringAssert.Contains("서버 연결 탭", StatusLightLabels.ServerFixHint(link), link.ToString());
+            }
+            foreach (var link in new[] { ServerLink.Connected, ServerLink.Connecting, ServerLink.Preparing })
+            {
+                Assert.That(TrayMenuModel.SettingsOpensAtServerTab(link), Is.False, link.ToString());
+                Assert.AreEqual("", StatusLightLabels.ServerFixHint(link), link.ToString());
+            }
         }
 
         [Test]

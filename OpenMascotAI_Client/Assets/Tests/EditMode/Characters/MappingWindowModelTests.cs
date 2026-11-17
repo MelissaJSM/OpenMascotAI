@@ -77,6 +77,14 @@ namespace OpenMascotAI.Characters.Tests
         }
 
         [Test]
+        public void AutoPartKept_NamesThePartAndSaysWhy()
+        {
+            // 점검 2026-11-17 K-21 — 자동 부위는 지워도 다음에 불러올 때 되살아난다: [삭제]를 받지 않고 까닭을 말한다
+            Assert.That(MappingWindowModel.AutoPartKept("Chest"), Is.EqualTo("'Chest'은(는) 캐릭터를 불러올 때마다 자동으로 만들어지는 부위라 지울 수 없어요."));
+            Assert.That(MappingWindowModel.AutoPartKept(null), Does.StartWith("''"));
+        }
+
+        [Test]
         public void Failures_AndTheBadgeTip_SayWhatToDo()
         {
             // 할 일이 없던 실패 둘과 제목 배지 풍선(캐릭터 앱 C9 — C7·C8 검토 후속 M-12)

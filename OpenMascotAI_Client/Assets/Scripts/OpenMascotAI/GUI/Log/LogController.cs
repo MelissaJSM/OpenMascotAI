@@ -148,6 +148,9 @@ namespace OpenMascotAI.GUI.Log
             //  RightClickAlert는 비활성 잔존이라 조건이 항상 false였다)
             if (!_logsOpen) return;
 
+            // 캐릭터가 답하는 중이라 못 읽은 목록 — 답이 끝나면 다시 읽는다(LogController.Live, 점검 2026-11-17 K-2)
+            if (_reloadWhenIdle) ReloadWhenServerIdle();
+
             // 검색 칸 Enter — TMP의 제출(onSubmit)은 한글 조합 중이면 Enter가 조합 확정에 먹혀 오지 않는다. 채팅 입력창처럼 원시 키도 본다.
             if (_searchField != null && _searchField.isFocused && Keyboard.current != null
                 && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame))
@@ -280,6 +283,7 @@ namespace OpenMascotAI.GUI.Log
                 _truncated = false;
                 _windowStart = null;
                 _pendingAppends.Clear();
+                _reloadWhenIdle = false;   // 답이 끝나기를 기다리던 재조회도 창을 닫으면 끝난다(K-2)
                 _sampleMode = false;   // 예시 대화(-logsample)는 창을 닫으면 끝난다 — 다시 열면 서버에서 받는다(캐릭터 앱 C10)
                 // 검색은 창을 닫으면 끝난다 — 다시 열면 전체 목록부터(검색 칸도 비운다, C12)
                 _query = null;
@@ -392,6 +396,9 @@ namespace OpenMascotAI.GUI.Log
         /// </summary>
         public void AlertDisplay()
         {
+            // 캐릭터가 답하는 중이면 카드를 열지 않고 안내만 — 그때 보낸 삭제는 10초 뒤 "지우지 못했어요"가 뜬 다음 서버가 실제로 지웠다(점검 2026-11-17 K-1).
+            // 예시 대화(-logsample)는 서버로 가지 않으니 막지 않는다(카드 촬영).
+            if (!_sampleMode && RefuseIfServerBusy()) return;
             _deletePrompt.BeginAll();
             _deleteTarget = null;
             ShowDeleteConfirm();

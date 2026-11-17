@@ -41,7 +41,7 @@ namespace OpenMascotAI.AudioBridge
         const string MicLostMessage = "마이크 연결이 끊겼어요 — 다시 연결한 뒤 다시 해 주세요";   // loc-key
         const string MicSilentMessage = "마이크에서 소리가 들어오지 않아요 — 장치 연결과 Windows 마이크 권한을 확인해 주세요";   // loc-key
         // 말 시작·끝 감지 파일이 없어 등록 녹음을 시작할 수 없을 때 — 같은 탭 맨 아래 카드에서 받는다
-        const string NoVadMessage = "말 시작·끝 감지 파일이 없어요 — 아래 카드에서 받아 주세요";   // loc-key
+        const string NoVadMessage = "말 시작·끝 감지 파일이 없어요 — 이 탭 맨 아래 카드에서 받아 주세요";   // loc-key
 
         /// <summary>
         /// 시작을 거부하는 까닭 — 번역한 안내 글을 싣고, Begin의 catch가 그 글을 그대로 카드에 띄운다(마이크를 열지 못한 MicrophoneRecord.MicStartException도 같다).

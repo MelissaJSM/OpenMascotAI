@@ -52,7 +52,8 @@ namespace OpenMascotAI.Settings.Tests
         public void Readers_AreExactlyTheAdvancedNoticePaths()
         {
             Assert.That(HiddenValues.ReadablePaths, Is.EquivalentTo(AdvancedNoticePaths()));
-            Assert.That(AdvancedNoticePaths().Count, Is.EqualTo(63), "고급 칸 63개 — 단계 표의 고급 줄이 바뀌면 이 수와 HiddenValues 읽기 표를 함께 고친다");
+            // 62 = 63에서 서버 연결의 포트 번호를 뺐다(점검 2026-11-17 K-12 — 기본 보기로 올렸다)
+            Assert.That(AdvancedNoticePaths().Count, Is.EqualTo(62), "고급 칸 62개 — 단계 표의 고급 줄이 바뀌면 이 수와 HiddenValues 읽기 표를 함께 고친다");
         }
 
         [Test]
@@ -85,21 +86,29 @@ namespace OpenMascotAI.Settings.Tests
         public void OneAdvancedValue_CountsOnItsPageOnly_WithItsName()
         {
             var s = new AppSettings();
-            s.server.port = "3546";
-            Assert.That(Names("Monitoring", s), Is.EqualTo(new[] { "포트 번호" }));
-            Assert.That(Changed("Monitoring", s).Single().Path, Is.EqualTo("server.port"));
-            foreach (var p in Pages.Where(p => p != "Monitoring")) Assert.That(Changed(p, s), Is.Empty, p);
+            s.desktop.realTalkLookup = !s.desktop.realTalkLookup;
+            Assert.That(Names("Etc", s), Is.EqualTo(new[] { "리얼톡 세부" }));
+            Assert.That(Changed("Etc", s).Single().Path, Is.EqualTo("desktop.realTalkLookup"));
+            foreach (var p in Pages.Where(p => p != "Etc")) Assert.That(Changed(p, s), Is.Empty, p);
         }
 
-        [TestCase("", 0)]
-        [TestCase("3545", 0)]
-        [TestCase(" 3545 ", 0)]
-        [TestCase("9000", 1)]
-        public void Port_EmptyAndDefaultAreTheSame(string port, int expected)
+        [Test]
+        public void Port_IsABasicField_SoItIsNeverAHiddenValue()
         {
+            // 점검 2026-11-17 K-12 — 포트 번호는 기본 보기로 올라갔다(시작 화면이 "포트 번호를 확인"하라는데 그 칸이 고급에 숨어 있었다). 늘 보이는 칸은 숨긴 값이 아니다.
             var s = new AppSettings();
-            s.server.port = port;
-            Assert.That(Changed("Monitoring", s).Count, Is.EqualTo(expected), "'" + port + "'");
+            s.server.port = "9000";
+            Assert.That(Changed("Monitoring", s), Is.Empty);
+            Assert.That(HiddenValues.TryRead(s, "server.port", out _), Is.False, "읽기 표에는 고급 칸만");
+        }
+
+        [TestCase("", true)]
+        [TestCase("3545", true)]
+        [TestCase(" 3545 ", true)]
+        [TestCase("9000", false)]
+        public void Port_EmptyAndDefaultAreTheSame(string port, bool same)
+        {
+            Assert.That(HiddenValues.Same("server.port", port, ""), Is.EqualTo(same), "'" + port + "'");
         }
 
         [Test]

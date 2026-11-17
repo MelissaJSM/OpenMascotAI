@@ -84,9 +84,28 @@ namespace OpenMascotAI.Windows.Process
             // SaveSettings 뒤에 두는 이유: 먼저 폐기하면 열린 설정창 위젯 조작이 Draft 대신
             // Current를 직접 오염시킬 틈이 생긴다 (Task 10 리뷰 M3).
             OpenMascotAI.Settings.SettingsService.CancelDraft();
+            ResetSessionStateForRestart();
+            SceneManager.LoadScene("IntroScene");
+        }
+
+        /// <summary>
+        /// 씬을 다시 올리기 전에 정적 세션 상태를 프로그램을 막 켰을 때의 값으로 되돌린다 — 정적 값은 씬 재로드를 넘어 살아남는다.
+        /// 화자 세션 캐시(지난 세션의 등록·판정)에 더해 리얼톡·생각 모드·캡처 가능·마이크 문제 표식·서버 버전 정보도 비운다(점검 2026-11-17 K-14):
+        /// 전에는 언어 변경·설정 초기화의 "다시 시작" 뒤에도 리얼톡·생각 모드가 켜진 채 넘어가, 새 화면이 서버에 붙기도 전에(모델이 이미지를 볼 수 있는지
+        /// 확인하기 전에) 화면 관찰이 돌았고, 설정을 초기화했는데 모드는 그대로였다. 켜 두던 마이크·리얼톡은 "시작할 때 마지막 상태로 켜기"가
+        /// 켜져 있으면 진짜 재시작과 같은 길(ServerClient.Restore — 저장된 마지막 상태를 첫 헬스 OK 뒤 복원)로 돌아온다. 사용자가 끈 것으로 기록하지는 않는다.
+        /// 캡처 대상 화면(DesktopCapture의 정적 값)은 창이 실제로 놓인 모니터를 따라가는 값이고 새 씬의 TransparentApp이 다시 채우므로 그대로 둔다.
+        /// </summary>
+        private static void ResetSessionStateForRestart()
+        {
             // 화자 세션 캐시도 static이라 리로드를 넘어간다 — 지난 세션의 등록/판정을 새 세션이 물려받지 않게 비운다.
             OpenMascotAI.Settings.RuntimeState.ResetSpeakerSession();
-            SceneManager.LoadScene("IntroScene");
+            OpenMascotAI.Settings.RuntimeState.IsRealTalk = false;
+            OpenMascotAI.Settings.RuntimeState.IsThink = false;
+            OpenMascotAI.Settings.RuntimeState.CanPressedPicture = false;
+            OpenMascotAI.Settings.RuntimeState.MicFault = false;
+            OpenMascotAI.Settings.RuntimeState.ServerVersion = "";
+            OpenMascotAI.Settings.RuntimeState.ServerTtsEnabled = -1;
         }
 
         /// <summary>
@@ -96,7 +115,7 @@ namespace OpenMascotAI.Windows.Process
         {
             // 씬 전환 전 미확정 Draft 폐기 — static이라 리로드를 넘어 살아남는다 (Task 9 리뷰 Minor 1).
             OpenMascotAI.Settings.SettingsService.CancelDraft();
-            OpenMascotAI.Settings.RuntimeState.ResetSpeakerSession();
+            ResetSessionStateForRestart();
             _saveController.ResetSettings();
             // ResetSettings가 (설정창이 열려 있으면) 다시 Draft를 열므로 리로드 직전 한 번 더 폐기 —
             // 리로드 후 첫 설정창 열기 전까지 Active≠Current인 상태를 남기지 않는다.

@@ -54,6 +54,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         GameObject _alert;
         GameObject _languageAlert;   // 언어 바꾸기 확인 카드(처음 물을 때 _alert를 복제해 만든다)
         bool _dirty;
+        bool _saveFailed;   // 방금 [확인]이 설정 파일에 쓰지 못했다 — 하단 줄에 그 글을 보인다(K-10)
         bool? _appliedOkInteractable;   // 이 표시기가 마지막으로 정한 확인 버튼 잠금(null = 아직 안 씀)
         int _checkAtFrame = -1;
         float _nextFallback;
@@ -130,6 +131,7 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         public void OnOpened()
         {
+            _saveFailed = false;
             HideAlert();
             FoldConfirmCards(onlyShown: false);
             Refresh();
@@ -151,7 +153,17 @@ namespace OpenMascotAI.GUI.SettingsUi
         }
 
         /// <summary>창이 닫힐 때(확인·취소·잠금 공통) — 카드를 접는다.</summary>
-        public void OnClosed() => HideAlert();
+        public void OnClosed() { _saveFailed = false; HideAlert(); }
+
+        /// <summary>
+        /// [확인]이 설정 파일에 쓰지 못했다(점검 2026-11-17 K-10) — 창은 열린 채 남고 하단 줄에 "설정을 저장하지 못했어요"를 보인다(다시 [확인]해 저장되거나
+        /// 창을 닫으면 지운다 — OnClosed·OnOpened).
+        /// </summary>
+        public void ShowSaveFailed()
+        {
+            _saveFailed = true;
+            Refresh();
+        }
 
         /// <summary>미저장 변경을 다시 재고 하단 줄에 반영한다.</summary>
         public void Refresh()
@@ -190,9 +202,10 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (_cancel != null && _cancel.gameObject.activeSelf != state.ShowButtons) _cancel.gameObject.SetActive(state.ShowButtons);
             if (_status != null)
             {
-                var text = SettingsFooterModel.StatusText(state.Status);
+                // 저장 실패 글이 '저장하지 않은 변경이 있어요'보다 먼저다 — 방금 [확인]이 실패했다는 것을 알려야 한다(K-10)
+                var text = _saveFailed ? SettingsFooterModel.SaveFailedText : SettingsFooterModel.StatusText(state.Status);
                 _status.text = text;
-                _status.color = state.Status == SettingsFooterStatus.Unsaved ? UiTheme.Warning : UiTheme.TextSecondary;
+                _status.color = _saveFailed || state.Status == SettingsFooterStatus.Unsaved ? UiTheme.Warning : UiTheme.TextSecondary;
                 bool show = !string.IsNullOrEmpty(text);
                 if (_status.gameObject.activeSelf != show) _status.gameObject.SetActive(show);
             }

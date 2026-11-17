@@ -111,8 +111,7 @@ namespace OpenMascotAI.Settings
             ["jarvis.fileIndexAllDrives"] = s => s.jarvis.fileIndexAllDrives,
             ["jarvis.fileIndexWatch"] = s => s.jarvis.fileIndexWatch,
             ["jarvis.useLora"] = s => s.jarvis.useLora,
-            // 서버 연결 — 포트 번호
-            ["server.port"] = s => s.server.port,
+            // (서버 연결의 포트 번호는 기본 보기로 올라가 숨긴 값이 아니다 — 점검 2026-11-17 K-12. 포트 표기 비교 Same은 그대로 둔다)
             // 일반 — 리얼톡 세부·알림 거르기·감정 상태 함께 보내기
             ["desktop.realTalkPixel"] = s => s.desktop.realTalkPixel,
             ["desktop.minSendInterval"] = s => s.desktop.minSendInterval,

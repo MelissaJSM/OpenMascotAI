@@ -109,6 +109,12 @@ namespace OpenMascotAI.Windows.Watchers
         /// </summary>
         private TrayIconService Tray => _tray != null ? _tray : (_tray = FindFirstObjectByType<TrayIconService>());
 
+        /// <summary>Windows 알림 읽기의 상태(꺼짐·준비 중·읽는 중·권한 거부·시작 실패·파일 없음) — 설정 창이 '알림 읽어 주기' 줄에 보일 수 있게 내준다(점검 2026-11-17 K-13).</summary>
+        public WindowsToastWatcher.ListenerState ToastState => _toastWatcher.State;
+
+        /// <summary>Windows 알림을 읽지 못하는 까닭과 할 일 한 줄 — 문제가 없으면 null(말풍선 안내와 같은 글, K-13).</summary>
+        public string ToastProblemText => WindowsToastWatcher.ProblemText(_toastWatcher.State);
+
         /// <summary>
         /// 알림 설정 값(0=끄기, 1=윈도우만, 2=윈도우+카톡)에 맞춰 워처를 개별 시작/정지한다.
         /// </summary>

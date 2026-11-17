@@ -43,6 +43,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         readonly OpenMascotAI.Settings.CharacterViewSnapshot _viewSnapshot = new OpenMascotAI.Settings.CharacterViewSnapshot();
         CharacterUiModel.Options _options = new CharacterUiModel.Options();   // 선택 드롭다운의 라벨↔id 대응(Refresh마다 재생성)
         string _lastError = "";                   // 상태줄에 보여 줄 마지막 실패 본문(쉬운 말 — 이유 원문은 알림의 '▸ 자세히', 성공 시 비움)
+        string _failedLoadId;                     // 불러오지 못해 지울지 묻는 중인 캐릭터 id(없으면 null) — 확인 줄의 [삭제]가 지금 캐릭터 대신 이것을 지운다(K-4)
         bool _suppress;                           // Refresh가 SetValueWithoutNotify로 값을 넣는 동안 onValueChanged 핸들러를 무시
         System.Action<LoadedCharacter> _onChanged;   // CharacterChanged 구독 해제용 델리게이트 보관
 
@@ -82,7 +83,7 @@ namespace OpenMascotAI.GUI.CharacterUi
             _openFolder.onClick.AddListener(OnOpenFolder);
             _mapping.onClick.AddListener(OnOpenMapping);
             _confirmOk?.onClick.AddListener(OnConfirmOk);
-            _confirmCancel?.onClick.AddListener(() => { if (_confirmRow != null) _confirmRow.SetActive(false); });
+            _confirmCancel?.onClick.AddListener(() => { _failedLoadId = null; if (_confirmRow != null) _confirmRow.SetActive(false); });
             _light?.onValueChanged.AddListener(OnLight);
             _pitch?.onValueChanged.AddListener(OnPitch);
             _yaw?.onValueChanged.AddListener(OnYaw);
@@ -139,6 +140,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 _deleteLabel.color = restore ? _deleteLabelColor : OpenMascotAI.Layout.UiTheme.Danger;
             }
             if (_confirmRow != null) _confirmRow.SetActive(false);
+            _failedLoadId = null;   // 확인 줄을 접었다 — 불러오지 못한 캐릭터를 지울지 묻던 것도 끝난다(K-4)
             // 3D 전용 행 표시/값 동기화 — 2D면 접는다(스펙 2026-08-17 §4.7·§5).
             bool is3d = _host.Current != null && _host.Current.Kind == CharacterKind.Vrm;
             // 상황 카드(3D일 때만 — '3D 캐릭터 보기' 카드째) — 단계 표지와 합친다(SettingsUi.SettingLevelTag, 스펙 2026-10-16 §4-5)
@@ -208,7 +210,40 @@ namespace OpenMascotAI.GUI.CharacterUi
             {
                 if (!ok) ShowFailure(CharacterUiModel.CardFailure.Switch, err);
                 Refresh();
+                if (!ok) OfferDeleteFailed(id, err);   // Refresh가 확인 줄을 접으므로 그 뒤에 묻는다
             });
+        }
+
+        /// <summary>
+        /// 불러오지 못한 캐릭터를 지울지 확인 줄로 묻는다(점검 2026-11-17 K-4) — 가져온 뒤(또는 목록에서 골랐을 때) 불러오기에 실패한 캐릭터는 지금 캐릭터가 되지 못해
+        /// [삭제](지금 캐릭터를 지운다)로는 지울 수 없고 목록에 계속 남았다. 기본 캐릭터·지금 캐릭터·폴더가 없는 것·'다른 캐릭터를 불러오는 중'이라 거절된 것은 묻지 않는다.
+        /// 답은 OnConfirmOk가 _failedLoadId로 받는다.
+        /// </summary>
+        void OfferDeleteFailed(string id, string err)
+        {
+            if (_confirmRow == null || err == CharacterHost.BusyMessage) return;
+            if (!CharacterUiModel.CanOfferDeleteAfterLoadFailure(id, _host.Current != null ? _host.Current.Id : "")) return;
+            var entry = _host.Library != null ? _host.Library.Get(id) : null;
+            if (entry == null) return;
+            _failedLoadId = id;
+            if (_confirmText != null) _confirmText.text = CharacterUiModel.LoadFailedDeleteConfirmText(entry.DisplayName);
+            var okLabel = _confirmOk != null ? _confirmOk.GetComponentInChildren<TMP_Text>(true) : null;
+            if (okLabel != null) okLabel.text = CharacterUiModel.ConfirmOkLabel(false);
+            _confirmRow.SetActive(true);
+        }
+
+        /// <summary>불러오지 못한 캐릭터의 폴더와 저장 상태를 지운다(K-4 — 지금 캐릭터는 그대로라 교체가 필요 없다). 실패하면 삭제 실패 알림.</summary>
+        void DeleteFailedCharacter(string id)
+        {
+            if (!_host.Library.Delete(id, out var derr)) ShowFailure(CharacterUiModel.CardFailure.Delete, derr);
+            else if (OpenMascotAI.Settings.SettingsService.Current != null)
+            {
+                OpenMascotAI.Settings.SettingsService.Current.RemoveCharacterState(id);
+                // 삭제에 딸린 정리라 자동 기록(SaveAuto, D22) — OnConfirmOk의 삭제와 같은 규칙
+                if (!OpenMascotAI.Settings.SettingsService.SaveAuto() && !OpenMascotAI.Settings.SettingsService.LoadedFromFallback)
+                    Debug.LogWarning("[CharacterCard] settings.json 저장 실패 — 삭제한 캐릭터 상태가 남을 수 있습니다: " + id);
+            }
+            Refresh();
         }
 
         /// <summary>텍스처 품질 드롭다운 변경 — 매니페스트에 저장한 뒤 현재 캐릭터를 재로드한다(Live2D 전용, 값이 같으면 무시).</summary>
@@ -360,6 +395,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         void OnDeleteOrRestore()
         {
             if (_confirmRow == null) return;
+            _failedLoadId = null;   // [삭제]를 직접 눌렀다 — 확인 줄은 지금 캐릭터의 것이다(K-4)
             bool restore = RestoreCase();
             var cur = _host.Current != null ? _host.Current.Entry : null;
             if (_confirmText != null) _confirmText.text = CharacterUiModel.ConfirmText(restore, cur != null ? cur.DisplayName : "");
@@ -375,6 +411,14 @@ namespace OpenMascotAI.GUI.CharacterUi
         void OnConfirmOk()
         {
             if (_confirmRow != null) _confirmRow.SetActive(false);
+            // 불러오지 못한 캐릭터를 지울지 물은 확인 줄이었다 — 지금 캐릭터가 아니라 그 캐릭터를 지운다(K-4)
+            if (_failedLoadId != null)
+            {
+                var failedId = _failedLoadId;
+                _failedLoadId = null;
+                DeleteFailedCharacter(failedId);
+                return;
+            }
             if (RestoreCase())
             {
                 if (!_host.Library.RestoreDefault(out var err)) { ShowFailure(CharacterUiModel.CardFailure.Restore, err); Refresh(); return; }
@@ -409,12 +453,13 @@ namespace OpenMascotAI.GUI.CharacterUi
             if (!Directory.Exists(dir)) return;
             // 탐색기 창이 최상위 전체 화면(메인 창) 아래 깔리지 않게 최상위를 먼저 내린다(ExternalLinks, K3 후속 — 설정창을 닫거나 포커스가 돌아오면 되돌린다).
             OpenMascotAI.GUI.Widgets.ExternalLinks.BeforeExternalWindow();
-            // explorer.exe 직접 기동 — Application.OpenURL(file:///)은 기본 브라우저가 가로채
-            // 폴더 대신 탭이 열리는 환경이 있다. 실패 시에만 구 경로로 폴백.
-            try { System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\""); }
-            catch (System.Exception e)
+            // 폴더를 셸의 '열기'로 연다(자비스 도구와 같은 창구 ShellLaunch — 실빌드는 ShellExecuteW) — Application.OpenURL(file:///)은 기본 브라우저가
+            // 가로채 폴더 대신 탭이 열리는 환경이 있다. 전에는 Process.Start("explorer.exe", …)였는데 IL2CPP 실빌드에는 그 경로(UseShellExecute)가 없어
+            // 늘 예외로 떨어져 아래 폴백으로만 열렸다(점검 2026-11-17 K-20). 설정을 넘기지 않으므로 셸 게이트는 걸리지 않는다(폴더 열기). 실패 시에만 구 경로로 폴백.
+            var opened = OpenMascotAI.Jarvis.Tools.ShellLaunch.OpenDocument(dir, null);
+            if (!opened.Ok)
             {
-                Debug.LogWarning("[CharacterCard] explorer.exe 실행 실패 — OpenURL 폴백: " + e.Message);
+                Debug.LogWarning("[CharacterCard] 폴더 열기 실패 — OpenURL 폴백: " + opened.Error + " " + opened.Output);
                 Application.OpenURL("file:///" + dir.Replace('\\', '/'));
             }
         }

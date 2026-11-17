@@ -191,14 +191,14 @@ namespace OpenMascotAI.Settings
         public const string ResetRowLabel = "설정을 처음 상태로 되돌려요";   // loc-key
         /// <summary>일반 — '설정 초기화' 확인 카드 글(스펙 §5-2 — 하려는 일·다시 시작·지워지는 것·남는 것, 세 줄).</summary>
         public const string ResetConfirmText = "설정을 처음 상태로 되돌릴까요? 되돌린 뒤 앱이 다시 시작돼요.\n지워지는 것: 이 PC의 캐릭터 앱 설정(서버 주소·그래픽·소리·마이크·잠금과 비밀번호·캐릭터 배치·자비스 허용과 '다시 묻지 않기' 목록)\n남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어";   // loc-key
-        /// <summary>잠금 — 화면 잠그기 줄 이름(옛 '화면 잠금').</summary>
-        public const string LockRowLabel = "화면 잠그기";   // loc-key
+        /// <summary>잠금 — 앱 잠그기 줄 이름(옛 '화면 잠금'·'화면 잠그기' — Windows 잠금으로 읽혔다: 잠그는 것은 캐릭터 앱이다, 점검 2026-11-17 CU-04).</summary>
+        public const string LockRowLabel = "앱 잠그기";   // loc-key
         /// <summary>잠금 — [잠그기](옛 [잠금 활성화]·확인 카드의 [잠금] — 버튼은 동사).</summary>
         public const string LockButtonLabel = "잠그기";   // loc-key
         /// <summary>잠금 — 앱을 켤 때 잠그기(옛 '부팅 시 잠금').</summary>
         public const string BootLockLabel = "앱을 켤 때 잠그기";   // loc-key
-        /// <summary>잠금 — 확인 카드 글(옛 '잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.').</summary>
-        public const string LockConfirmText = "화면을 잠글까요? 풀려면 비밀번호가 필요해요.";   // loc-key
+        /// <summary>잠금 — 확인 카드 글(옛 '잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.'·'화면을 잠글까요? …' — 잠그는 것은 캐릭터 앱이다, CU-04).</summary>
+        public const string LockConfirmText = "캐릭터 앱을 잠글까요? 풀려면 비밀번호가 필요해요.";   // loc-key
         /// <summary>잠금 — 비밀번호 바꾸기 카드 머리(옛 '비밀번호 변경').</summary>
         public const string PasswordHeader = "비밀번호 바꾸기";   // loc-key
         /// <summary>잠금 — 지금 비밀번호(옛 '현재 비밀번호').</summary>
@@ -218,18 +218,19 @@ namespace OpenMascotAI.Settings
         // 재실행 금지)와 손으로 만든 정보 카드가 구웠고 카드 순서를 이 표가 갖지 않는다 — 글자만 이 표(SceneTexts)로 바꾼다.
         /// <summary>업데이트 — 지금 버전 줄 이름(옛 '현재 버전' — 관리 패널 업데이트 탭과 같은 말).</summary>
         public const string CurrentVersionLabel = "지금 버전";   // loc-key
-        /// <summary>업데이트 — 새 버전 확인 줄(옛 'GitHub에서 최신 릴리스를 조회합니다').</summary>
-        public const string CheckRowLabel = "새 버전이 있는지 확인해요";   // loc-key
+        /// <summary>업데이트 — 새 버전 확인 줄(옛 'GitHub에서 최신 릴리스를 조회합니다'·'새 버전이 있는지 확인해요' — 버튼 [새 버전 확인]과 같은 말이 두 번이었다:
+        /// 줄 이름은 버튼이 말하지 않는 것만 짧게, 점검 2026-11-17 CU-20).</summary>
+        public const string CheckRowLabel = "인터넷에서 찾아봐요";   // loc-key
         /// <summary>업데이트 — [새 버전 확인](옛 [최신 버전 확인] — 관리 패널과 같은 이름).</summary>
         public const string CheckButtonLabel = "새 버전 확인";   // loc-key
-        /// <summary>업데이트 — 바뀐 점 줄(옛 '이번 릴리스에서 바뀐 점을 봅니다').</summary>
-        public const string NotesRowLabel = "이번 버전에서 바뀐 점을 봐요";   // loc-key
+        /// <summary>업데이트 — 바뀐 점 줄(옛 '이번 릴리스에서 바뀐 점을 봅니다'·'이번 버전에서 바뀐 점을 봐요' — 버튼 [바뀐 점 보기 ↗]와 같은 말, CU-20).</summary>
+        public const string NotesRowLabel = "브라우저에서 열려요";   // loc-key
         /// <summary>업데이트 — [바뀐 점 보기 ↗](옛 [변경 내용 보기] — 업데이트 창의 Intro/Model/UpdateFlowModel.NotesLabel과 같은 글).</summary>
         public const string NotesButtonLabel = "바뀐 점 보기 ↗";   // loc-key
         /// <summary>업데이트 — 앱을 켤 때 새 버전 확인(옛 '시작할 때 업데이트 확인').</summary>
         public const string UpdateCheckOnStartupLabel = "앱을 켤 때 새 버전 확인";   // loc-key
-        /// <summary>업데이트 — 지금 업데이트 줄(옛 '내려받아 적용하고 다시 시작합니다').</summary>
-        public const string UpdateNowRowLabel = "받아서 적용하고 앱을 다시 시작해요";   // loc-key
+        /// <summary>업데이트 — 지금 업데이트 줄(옛 '내려받아 적용하고 다시 시작합니다'·'받아서 적용하고 앱을 다시 시작해요' — 짧게, CU-20).</summary>
+        public const string UpdateNowRowLabel = "받은 뒤 앱이 다시 시작돼요";   // loc-key
         /// <summary>정보 — 라이선스 두 줄(옛 '해당 프로젝트는 MIT 라이선스의 영향을 받으며…' — 관리 패널 정보 탭의 라이선스 카드와 같은 뜻, 해요체).</summary>
         public const string AboutLicenseText = "OpenMascotAI는 MIT 라이선스로 공개해요 — 상업적으로 써도 되지만, 출처(개발자 표기)는 바꾸지 말고 그대로 밝혀야 해요.\n함께 쓰는 외부 라이브러리는 각자의 라이선스를 따라요.";   // loc-key
         /// <summary>정보 — 개발자 표기(옛 '- 닉네임 : 멜리사J' — 관리 패널 정보 탭과 같은 글).</summary>
@@ -267,7 +268,7 @@ namespace OpenMascotAI.Settings
         /// <summary>표정·모션 창 — [캐릭터 모션 먼저](옛 [캐릭터 모션 우선]).</summary>
         public const string MappingPresetAuthorLabel = "캐릭터 모션 먼저";   // loc-key
         /// <summary>표정·모션 창 — 한 번에 고르기 안내(옛 '체크된 모션만 재생됩니다. [캐릭터]는…' — 줄의 출처 표시 셋, Characters/Ui/MappingNames와 같은 말, 해요체).</summary>
-        public const string MappingPresetHint = "켜진 모션만 나와요. '캐릭터'는 캐릭터 폴더에 있던 모션, '자동 생성'은 [표정·모션 만들기]로 만든 모션, '기본 제공'은 앱에 들어 있는 3D 기본 세트예요. 아래 버튼은 모든 목록의 켜고 끄기를 한 번에 바꿔요.";   // loc-key
+        public const string MappingPresetHint = "켜진 모션만 나와요. 아래 버튼은 모든 목록을 한 번에 켜고 꺼요. '캐릭터'·'자동 생성'·'기본 제공'은 그 모션이 어디서 왔는지예요.";   // loc-key
         /// <summary>표정·모션 창 — [폴더 파일로 다시 배정](옛 [폴더 파일로 자동 배정] — 스펙 §7, 확인 카드와 실패 알림의 제목도 같은 말: Characters/Ui/MappingWindowModel.AutoMapTitle).</summary>
         public const string MappingAutoMapLabel = "폴더 파일로 다시 배정";   // loc-key
         /// <summary>표정·모션 창 — 다시 배정 확인 카드 본문(옛 '…지금 지정한 연결은 모두 초기화됩니다.' — 해요체).</summary>
@@ -437,7 +438,7 @@ namespace OpenMascotAI.Settings
             (PagePath("Etc", ResetCardId + "/ResetRow/Label"), OldRowTemplateLabel, ResetRowLabel),
             (PagePath("Etc", ResetConfirmCardId + "/Notice"), OldResetConfirmText, ResetConfirmText),
             // ── 잠금 탭(캐릭터 앱 C4c — 스펙 §3-7) ──
-            (PagePath("Lock", "Card/LockOnRow/Label"), "화면 잠금", LockRowLabel),   // loc-ignore
+            (PagePath("Lock", "Card/LockOnRow/Label"), OldLockRowLabel, LockRowLabel),
             (PagePath("Lock", "Card/LockOnRow/LockOn/Text (TMP)"), "잠금 활성화", LockButtonLabel),   // loc-ignore
             (PagePath("Lock", "Card/BootingLockSwitch/Label"), "부팅 시 잠금", BootLockLabel),   // loc-ignore
             (PagePath("Lock", "ConfirmCard/Notice"), OldLockConfirmText, LockConfirmText),
@@ -453,12 +454,12 @@ namespace OpenMascotAI.Settings
             ("Dimmers/AlartDimmerLock/Alert/Main/Text (TMP)", "잠금을 활성화 합니다.", ""),   // loc-ignore
             // ── 업데이트 탭(캐릭터 앱 C4d — 스펙 §3-8, 옛 UpdateTabBaker가 구운 글) ──
             (PagePath("Update", "Card/CurrentVersionRow/Label"), "현재 버전", CurrentVersionLabel),   // loc-ignore
-            (PagePath("Update", "Card/CheckRow/Label"), "GitHub에서 최신 릴리스를 조회합니다", CheckRowLabel),   // loc-ignore
+            (PagePath("Update", "Card/CheckRow/Label"), OldCheckRowLabel, CheckRowLabel),
             (PagePath("Update", "Card/CheckRow/CheckButton/Text (TMP)"), "최신 버전 확인", CheckButtonLabel),   // loc-ignore
-            (PagePath("Update", "Card/ReleaseNotesRow/Label"), "이번 릴리스에서 바뀐 점을 봅니다", NotesRowLabel),   // loc-ignore
+            (PagePath("Update", "Card/ReleaseNotesRow/Label"), OldNotesRowLabel, NotesRowLabel),
             (PagePath("Update", "Card/ReleaseNotesRow/ReleaseNotesButton/Text (TMP)"), "변경 내용 보기", NotesButtonLabel),   // loc-ignore
             (PagePath("Update", "Card/IsUpdateCheckOnStartup/Text (TMP)"), "시작할 때 업데이트 확인", UpdateCheckOnStartupLabel),   // loc-ignore
-            (PagePath("Update", "Card/UpdateNowRow/Label"), "내려받아 적용하고 다시 시작합니다", UpdateNowRowLabel),   // loc-ignore
+            (PagePath("Update", "Card/UpdateNowRow/Label"), OldUpdateNowRowLabel, UpdateNowRowLabel),
             // ── 정보 탭(캐릭터 앱 C4d — 스펙 §3-8·§14-16; 이름과 버전·소개·링크 줄·접기는 런타임 GUI/SettingsUi/AboutTabView) ──
             (PagePath("About", "Card/License"), OldAboutLicense, AboutLicenseText),
             (PagePath("About", "Card/name"), "- 닉네임 : 멜리사J", AboutDeveloper),   // loc-ignore
@@ -510,8 +511,12 @@ namespace OpenMascotAI.Settings
         const string OldAccessTokenHint = "다른 컴퓨터의 서버에 접속할 때만 넣어요. 관리 패널에서 만든 토큰을 붙여 넣으세요.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 '설정 초기화' 확인 카드 글(비교용 원문 — 합니다체·'클라이언트').</summary>
         const string OldResetConfirmText = "설정을 처음 상태로 되돌립니다. 되돌린 뒤 자동으로 재시작됩니다.\n지워지는 것: 이 PC의 클라이언트 설정(서버 주소·그래픽·음성·잠금과 비밀번호·캐릭터 배치·자비스 허용, '다시 묻지 않기' 목록)\n남는 것: 서버의 대화 기록·기억·서버 설정, 캐릭터 파일, 자비스 메모·타이머, 표시 언어";   // loc-ignore — 옛 글자는 비교용 원문
-        /// <summary>옛 잠금 확인 카드 글(비교용 원문 — 합니다체).</summary>
-        const string OldLockConfirmText = "잠금을 활성화합니다. 해제하려면 비밀번호가 필요합니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 잠금 확인 카드 글(비교용 원문 — 캐릭터 앱 C4c가 구운 글: Windows 잠금으로 읽혔다, 점검 2026-11-17 CU-04. 그 전 원문은 '잠금을 활성화합니다. …').</summary>
+        const string OldLockConfirmText = "화면을 잠글까요? 풀려면 비밀번호가 필요해요.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 잠금 줄 이름(비교용 원문 — 캐릭터 앱 C4c가 구운 글, CU-04. 그 전 원문은 '화면 잠금').</summary>
+        const string OldLockRowLabel = "화면 잠그기";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 업데이트 탭 줄 이름 셋(비교용 원문 — 캐릭터 앱 C4d가 구운 글: 문장이라 버튼과 같은 말이 두 번이었다, 점검 2026-11-17 CU-20).</summary>
+        const string OldCheckRowLabel = "새 버전이 있는지 확인해요", OldNotesRowLabel = "이번 버전에서 바뀐 점을 봐요", OldUpdateNowRowLabel = "받아서 적용하고 앱을 다시 시작해요";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>쓰지 않는 옛 초기화 팝업의 본문(비교용 원문 — 합니다체).</summary>
         const string OldResetPopupText = "리셋 하시겠습니까?\n리셋 완료 후 자동 재시작\n됩니다.";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 정보 탭 라이선스 글(비교용 원문 — 합니다체).</summary>
@@ -528,8 +533,8 @@ namespace OpenMascotAI.Settings
         const string OldMappingActionsHint = "표정·모션 만들기: 이 모델의 파라미터로 표정·모션을 새로 만들어 빈 칸에 연결합니다(원작자 파일은 건드리지 않음).\n폴더 파일로 자동 배정: 폴더에 있는 표정·모션 파일을 이름 기준으로 다시 배정합니다(현재 연결 초기화).";   // loc-ignore — 옛 글자는 비교용 원문
         /// <summary>옛 다시 배정 확인 카드 본문(비교용 원문 — 캐릭터 앱 C8이 구운 글: 되돌릴 수 없다는 말이 없었다, 스펙 §5-4 — C9 C7·C8 검토 후속 M-12).</summary>
         const string OldMappingRemapConfirm = "폴더의 표정·모션 파일을 이름에 맞춰 다시 배정할까요? 지금 직접 고른 연결은 모두 처음으로 돌아가요.";   // loc-ignore — 옛 글자는 비교용 원문
-        /// <summary>옛 한 번에 고르기 안내(비교용 원문 — 합니다체·옛 출처 표시).</summary>
-        const string OldMappingPresetHint = "체크된 모션만 재생됩니다. [캐릭터]는 캐릭터 폴더에 있던 모션, [자동 생성]은 만들기로 만든 모션, [내장]은 앱에 들어 있는 3D 기본 세트입니다. 아래 버튼은 대기·터치·반응·파츠 그룹의 체크 상태를 한 번에 바꿉니다.";   // loc-ignore — 옛 글자는 비교용 원문
+        /// <summary>옛 한 번에 고르기 안내(비교용 원문 — 캐릭터 앱 C8이 구운 글: 세 줄이라 첫 화면의 설명이 조작 요소보다 많았다, 점검 2026-11-17 CU-07. 그 전 원문은 '체크된 모션만 재생됩니다. …').</summary>
+        const string OldMappingPresetHint = "켜진 모션만 나와요. '캐릭터'는 캐릭터 폴더에 있던 모션, '자동 생성'은 [표정·모션 만들기]로 만든 모션, '기본 제공'은 앱에 들어 있는 3D 기본 세트예요. 아래 버튼은 모든 목록의 켜고 끄기를 한 번에 바꿔요.";   // loc-ignore — 옛 글자는 비교용 원문
 
         /// <summary>창 제목 바꾸기: (GUI/TotalCanvas 아래 창 이름, 옛 제목, 새 제목) — 제목 글자(ChromeTitleBar/Title)와 크롬의 Title 값을 함께 바꾼다.</summary>
         public static readonly IReadOnlyList<(string Window, string From, string To)> WindowTitles = new[]
@@ -761,8 +766,8 @@ namespace OpenMascotAI.Settings
                 new Card("VadCard", VadHeader),
             },
             // 서버 연결: 연결 설정(다른 PC 서버면 필수) → 상태 → 그래픽카드(정보) → 다시 시작(되돌리기 어려운 버튼, 맨 아래).
-            // 연결 카드의 포트(고급)는 [서버 설정 적용] 바로 위 — 그 버튼은 저장 방식 단계(C5)에서 숨김이 되어(Settings/SettingLevels) 고급 줄이 보이는 줄의 맨 아래다
-            // (런타임이 그 앞에 "고급" 소제목을 끼운다). 버튼 줄은 SettingsLayoutBaker의 카드 서명 행이라 이 표에 그대로 둔다.
+            // 연결 카드의 포트는 [서버 설정 적용] 바로 위 — 그 버튼은 저장 방식 단계(C5)에서 숨김이 되어(Settings/SettingLevels) 포트가 보이는 줄의 맨 아래다.
+            // 포트는 기본 보기로 올라가(점검 2026-11-17 K-12 — 옛 고급) 이 카드에 "고급" 소제목은 없다. 버튼 줄은 SettingsLayoutBaker의 카드 서명 행이라 이 표에 그대로 둔다.
             ["Monitoring"] = new[]
             {
                 new Card("ConnectionCard", null, new[] { "IP", "AccessToken", "AccessTokenHint", "ServerPort", "ServerApply" }),

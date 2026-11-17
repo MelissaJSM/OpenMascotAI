@@ -215,6 +215,24 @@ namespace OpenMascotAI.Characters.Ui
                 ? Loc.T("기본 캐릭터를 처음 받은 상태로 되돌릴까요? 바꾼 표정·모션 설정과 감정 이미지가 사라져요.")
                 : Loc.F("'{0}' 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.", displayName ?? "");
 
+        /// <summary>
+        /// 불러오지 못한 캐릭터를 지울지 묻는 확인 줄의 글(점검 2026-11-17 K-4) — 가져온 뒤(또는 목록에서 골랐을 때) 불러오기에 실패한 캐릭터는 지금 캐릭터가 되지 못해
+        /// [삭제]로 지울 길이 없었다. 불러오기 실패 알림 뒤 같은 확인 줄로 묻는다. 무엇이 사라지는지 + 되돌릴 수 있는지는 ConfirmText와 같은 말.
+        /// </summary>
+        public static string LoadFailedDeleteConfirmText(string displayName)
+            => Loc.F("'{0}' 캐릭터를 불러오지 못했어요. 이 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.", displayName ?? "");
+
+        /// <summary>
+        /// 불러오지 못한 캐릭터(failedId)를 지울지 물어도 되는가(K-4, 순수) — 기본 캐릭터가 아니고(지울 수 없다 — 되돌리기는 [처음 상태로 되돌리기]),
+        /// 지금 화면에 떠 있는 캐릭터도 아닐 때만(그 캐릭터는 [삭제]가 맡는다). id는 폴더 이름이라 대소문자를 무시하고 견준다.
+        /// </summary>
+        public static bool CanOfferDeleteAfterLoadFailure(string failedId, string currentId)
+        {
+            if (string.IsNullOrEmpty(failedId)) return false;
+            if (string.Equals(failedId, CharacterPaths.DefaultId, StringComparison.OrdinalIgnoreCase)) return false;
+            return !string.Equals(failedId, currentId ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>확인 줄의 실행 버튼 글 — 동사, 짧게(확인 줄 버튼은 베이크 때 정한 좁은 폭이다).</summary>
         public static string ConfirmOkLabel(bool isDefault) => isDefault ? Loc.T("되돌리기") : Loc.T("삭제");
 
@@ -278,6 +296,8 @@ namespace OpenMascotAI.Characters.Ui
         static string ImportBody(string reason)
         {
             if (reason == CharacterLibrary.WrongFileTypeMessage) return reason;
+            // 폴더를 통째로 복사하면 안 되는 자리(바탕 화면·다운로드 등)·지나치게 큰 폴더 — 이유가 곧 할 일이다(점검 2026-11-17 K-5)
+            if (reason == CharacterLibrary.BroadFolderMessage || reason == CharacterLibrary.FolderTooLargeMessage) return reason;
             if (reason == CharacterLibrary.AlreadyInLibraryMessage) return Loc.T("이미 가져온 캐릭터예요. 캐릭터 고르기 목록에서 골라 주세요.");
             if (reason == CharacterLibrary.LibraryParentMessage)
                 return Loc.T("캐릭터 폴더를 품은 폴더에서는 가져올 수 없어요. 캐릭터 파일이 든 폴더를 다른 곳에 두고 다시 가져와 주세요.");
@@ -290,7 +310,8 @@ namespace OpenMascotAI.Characters.Ui
         /// <summary>가져오기 이유를 본문이 그대로·바꿔 말했는가(ImportBody의 앞 넷) — 그때는 '▸ 자세히'에 다시 쓰지 않는다.</summary>
         static bool ImportReasonIsTheBody(string reason)
             => reason == CharacterLibrary.WrongFileTypeMessage || reason == CharacterLibrary.AlreadyInLibraryMessage
-               || reason == CharacterLibrary.LibraryParentMessage || reason == CharacterHost.BusyMessage;
+               || reason == CharacterLibrary.LibraryParentMessage || reason == CharacterHost.BusyMessage
+               || reason == CharacterLibrary.BroadFolderMessage || reason == CharacterLibrary.FolderTooLargeMessage;
 
         /// <summary>실패 알림의 '▸ 자세히' 글 — 이유 원문(파일·경로 포함). 본문이 말한 가져오기 이유(ImportReasonIsTheBody)와 이유가 없으면 "".</summary>
         public static string FailureDetail(CardFailure f, string reason)

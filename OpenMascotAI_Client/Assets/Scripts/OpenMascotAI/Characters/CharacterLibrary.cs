@@ -268,6 +268,103 @@ namespace OpenMascotAI.Characters
         public static string LibraryParentMessage => Loc.T("캐릭터 폴더의 상위 폴더는 가져올 수 없어요.");
 
         /// <summary>
+        /// 고른 Live2D 파일이 바탕 화면·다운로드·문서 같은 사용자 폴더(또는 드라이브 맨 위)에 바로 놓여 있을 때의 이유(점검 2026-11-17 K-5) — Live2D 가져오기는
+        /// 표정·모션 파일을 폴더에서 찾아 쓰려고 캐릭터 파일이 든 폴더를 통째로 복사한다. 바탕 화면에 풀어 둔 캐릭터를 가져오면 바탕 화면 전체가 복사됐다.
+        /// 이 이유가 곧 할 일이라 카드가 본문으로 쓴다(CharacterUiModel.ImportBody).
+        /// </summary>
+        public static string BroadFolderMessage
+            => Loc.T("바탕 화면·다운로드·문서 같은 폴더에 바로 놓인 캐릭터 파일은 가져올 수 없어요(가져오기는 그 폴더를 통째로 복사해요). 캐릭터 파일만 든 폴더를 따로 만들어 옮긴 뒤 다시 가져와 주세요.");
+
+        /// <summary>고른 Live2D 파일이 든 폴더가 지나치게 클 때(파일 수·용량 상한 — ImportMaxFiles·ImportMaxBytes)의 이유(K-5) — 카드가 본문으로 쓴다.</summary>
+        public static string FolderTooLargeMessage
+            => Loc.T("캐릭터 파일이 든 폴더에 다른 파일이 너무 많아 가져올 수 없어요(가져오기는 그 폴더를 통째로 복사해요). 캐릭터 파일만 든 폴더를 따로 만들어 옮긴 뒤 다시 가져와 주세요.");
+
+        /// <summary>Live2D 가져오기가 통째로 복사할 폴더의 파일 수 상한 기본값 — 넘으면 캐릭터 폴더가 아니라고 보고 복사 전에 막는다(K-5). 모션·음성이 많은 캐릭터도 수백 개 수준이다.</summary>
+        public const int DefaultImportMaxFiles = 5000;
+        /// <summary>같은 폴더의 용량 상한 기본값(바이트) — 2GB.</summary>
+        public const long DefaultImportMaxBytes = 2L * 1024 * 1024 * 1024;
+
+        /// <summary>이 라이브러리의 가져오기 파일 수 상한(테스트가 작게 바꾼다).</summary>
+        public int ImportMaxFiles { get; set; } = DefaultImportMaxFiles;
+        /// <summary>이 라이브러리의 가져오기 용량 상한(바이트).</summary>
+        public long ImportMaxBytes { get; set; } = DefaultImportMaxBytes;
+
+        /// <summary>
+        /// dir이 통째로 복사하면 안 되는 넓은 폴더인가(K-5, 순수) — 드라이브 맨 위(C:\)이거나 broadFolders(사용자 폴더·바탕 화면·문서·다운로드 등) 중 하나와 같은 폴더.
+        /// 그 아래의 하위 폴더(바탕 화면\캐릭터)는 해당하지 않는다. 경로는 끝 구분자·대소문자를 무시하고 견준다.
+        /// </summary>
+        public static bool IsBroadFolder(string dir, IEnumerable<string> broadFolders)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            string raw;
+            try { raw = Path.GetFullPath(dir); }
+            catch (Exception) { return false; }
+            var full = TrimDir(raw);
+            // 드라이브 맨 위 — 뿌리는 구분자를 떼기 전 경로에서 구한다("C:"만 남기면 GetFullPath가 그 드라이브의 현재 폴더로 읽는다)
+            var root = TrimDir(Path.GetPathRoot(raw) ?? "");
+            if (root.Length > 0 && string.Equals(full, root, StringComparison.OrdinalIgnoreCase)) return true;
+            if (broadFolders == null) return false;
+            foreach (var b in broadFolders)
+            {
+                var other = NormalizeDir(b);
+                if (other.Length > 0 && string.Equals(full, other, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>경로 끝의 구분자를 뗀다(견주기용).</summary>
+        static string TrimDir(string fullPath) => fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        /// <summary>전체 경로로 바꾸고 끝 구분자를 뗀다(견주기용). 비었거나 경로로 볼 수 없으면 "".</summary>
+        static string NormalizeDir(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return "";
+            try { return TrimDir(Path.GetFullPath(dir)); }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>이 컴퓨터의 넓은 사용자 폴더 목록 — 사용자 폴더·바탕 화면·문서·다운로드·사진·동영상·음악·공용 바탕 화면. 못 구한 항목은 빈 글이라 IsBroadFolder가 건너뛴다.</summary>
+        static IEnumerable<string> BroadUserFolders()
+        {
+            string profile = KnownFolderPath(Environment.SpecialFolder.UserProfile);
+            yield return profile;
+            yield return KnownFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            yield return KnownFolderPath(Environment.SpecialFolder.MyDocuments);
+            yield return KnownFolderPath(Environment.SpecialFolder.MyPictures);
+            yield return KnownFolderPath(Environment.SpecialFolder.MyVideos);
+            yield return KnownFolderPath(Environment.SpecialFolder.MyMusic);
+            yield return KnownFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+            if (!string.IsNullOrEmpty(profile)) yield return Path.Combine(profile, "Downloads");   // 다운로드에는 SpecialFolder 값이 없다
+        }
+
+        /// <summary>Environment.GetFolderPath — 못 구하면 "".</summary>
+        static string KnownFolderPath(Environment.SpecialFolder folder)
+        {
+            try { return Environment.GetFolderPath(folder) ?? ""; }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>
+        /// dir(하위 포함)이 상한을 넘는가(K-5) — 파일을 세다가 maxFiles개나 maxBytes를 넘는 순간 그만 센다(큰 폴더를 끝까지 훑지 않는다).
+        /// 폴더를 읽지 못하면(권한 등) false — 그때는 복사가 같은 까닭으로 실패해 그 이유를 알린다.
+        /// </summary>
+        public static bool ExceedsImportLimits(string dir, int maxFiles, long maxBytes)
+        {
+            try
+            {
+                int count = 0; long bytes = 0;
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    if (++count > maxFiles) return true;
+                    bytes += new FileInfo(file).Length;
+                    if (bytes > maxBytes) return true;
+                }
+                return false;
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>
         /// 파일을 캐릭터 폴더로 옮기거나 가져온 캐릭터를 준비하다 실패한 이유 — 끝에 원문(예외 글)을 붙인다. 카드는 본문에서 디스크 공간·쓰기 권한을 말하고 이 글은
         /// '▸ 자세히'로 보낸다(C4a 검토 후속).
         /// </summary>
@@ -314,6 +411,10 @@ namespace OpenMascotAI.Characters
             // srcDir이 RuntimeRoot의 상위(조상) 폴더인 경우도 막는다 — 이 방향을 허용하면 RuntimeRoot 자신을
             // 자기 안에 복사하려는 셈이 된다. 위 검사와 상호 배타적으로 반대 방향을 막는다.
             if (CharacterPaths.IsInside(srcDir, RuntimeRoot)) { error = LibraryParentMessage; return false; }
+            // Live2D는 폴더를 통째로 복사한다(표정·모션 파일을 폴더에서 찾아 쓴다) — 바탕 화면·다운로드·문서 같은 폴더에 바로 놓인 파일이면 그 폴더 전체가,
+            // 다른 파일이 잔뜩 든 폴더면 그것까지 복사됐다. 복사 전에 막고 할 일을 알린다(점검 2026-11-17 K-5).
+            if (IsBroadFolder(srcDir, BroadUserFolders())) { error = BroadFolderMessage; return false; }
+            if (ExceedsImportLimits(srcDir, ImportMaxFiles, ImportMaxBytes)) { error = FolderTooLargeMessage; return false; }
 
             var info = Model3Reader.FromFile(model3Path);
             if (info == null) { error = Loc.T("캐릭터 파일(model3)을 읽지 못했어요."); return false; }

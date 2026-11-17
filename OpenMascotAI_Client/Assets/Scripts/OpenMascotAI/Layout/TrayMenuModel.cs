@@ -18,6 +18,9 @@ namespace OpenMascotAI.Layout
     /// <summary>항목 종류 — 실행 항목·체크 토글·구분선.</summary>
     public enum TrayItemKind { Action, Toggle, Separator }
 
+    /// <summary>켜고 끈 뒤 한 줄 안내를 띄우는 모드 토글(TrayMenuModel.ModeNotice) — 리얼톡·생각 모드·자비스 모드.</summary>
+    public enum TrayMode { RealTalk, Think, Jarvis }
+
     /// <summary>메뉴 항목 1줄. Separator면 Kind 외 필드는 비어 있다.</summary>
     public sealed class TrayMenuItem
     {
@@ -219,6 +222,40 @@ namespace OpenMascotAI.Layout
             if (!on) return Loc.T("다시 리얼톡·알림으로 먼저 말을 걸어요");
             return minutes >= 60 ? Loc.T("1시간 동안 리얼톡·알림으로 먼저 말을 걸지 않아요") : Loc.T("30분 동안 리얼톡·알림으로 먼저 말을 걸지 않아요");
         }
+
+        /// <summary>
+        /// 모드 토글(리얼톡·생각 모드·자비스 모드)을 켜거나 끈 뒤의 짧은 안내(번역) — 그 모드가 무엇을 하는지 한 줄(점검 2026-11-17 CU-01: 켜도 그 모드가 무엇인지
+        /// 화면 어디에도 나오지 않았고, 안내가 나오는 것은 '먼저 말 걸기 쉬기'뿐이었다 — SnoozeNotice와 같은 길로 띄운다). 문장 통째(조각을 잇지 않는다).
+        /// </summary>
+        public static string ModeNotice(TrayMode mode, bool on)
+        {
+            switch (mode)
+            {
+                case TrayMode.RealTalk:
+                    return on ? Loc.T("리얼톡을 켰어요 — 화면을 보고 먼저 말을 걸어요") : Loc.T("리얼톡을 껐어요 — 화면을 보지 않아요");
+                case TrayMode.Think:
+                    return on ? Loc.T("생각 모드를 켰어요 — 답하기 전에 더 오래 생각해요(첫 마디가 늦어져요)") : Loc.T("생각 모드를 껐어요 — 바로 답해요");
+                default:
+                    return on ? Loc.T("자비스 모드를 켰어요 — 말로 컴퓨터 일을 시킬 수 있어요") : Loc.T("자비스 모드를 껐어요 — 컴퓨터 일은 하지 않고 대화만 해요");
+            }
+        }
+
+        /// <summary>
+        /// 서버가 있어야 도는 모드(리얼톡·생각 모드)를 지금 누를 수 있는가 — 끄는 것은 늘, 켜는 것은 서버에 연결돼 있을 때만(점검 2026-11-17 K-25: 끊긴 동안 켜면
+        /// 재접속 시도가 실패할 때마다 도로 꺼져 체크가 들어갔다가 말없이 풀렸다). 못 누르면 부르는 쪽이 NeedsServerNotice를 띄운다.
+        /// </summary>
+        public static bool CanToggleServerMode(bool nowOn, bool serverConnected) => nowOn || serverConnected;
+
+        /// <summary>서버가 끊긴 동안 리얼톡·생각 모드를 켜려 할 때의 안내(번역).</summary>
+        public static string NeedsServerNotice => Loc.T("서버에 연결된 뒤에 켤 수 있어요");
+
+        /// <summary>
+        /// 서버에 붙지 못한 동안(끊김·접속 코드 틀림·잠시 막힘) '설정'으로 창을 새로 열면 서버 연결 탭부터 보이는가(점검 2026-11-17 CU-05 — 쓰는 도중 끊기면 원인과
+        /// [관리 패널 열기]가 있는 그 탭까지 설정 → 탭 → 버튼 세 번 들어가야 했다. 메뉴 항목은 그대로 두고 도착 탭만 바꾼다). 연결됨·연결 중·준비 중은 평소대로 첫 탭.
+        /// 이미 열려 있는 창은 탭을 바꾸지 않는다(부르는 쪽 — 편집 중인 탭을 빼앗지 않게).
+        /// </summary>
+        public static bool SettingsOpensAtServerTab(ServerLink link)
+            => link == ServerLink.Disconnected || link == ServerLink.AccessDenied || link == ServerLink.AccessThrottled;
 
         /// <summary>
         /// Win32 메뉴(트레이)에 넣을 글 — '&amp;'를 '&amp;&amp;'로 바꾼다. Win32 메뉴는 '&amp;'를 다음 글자의 단축키 밑줄로 먹어 영어 "Lock &amp; password"가

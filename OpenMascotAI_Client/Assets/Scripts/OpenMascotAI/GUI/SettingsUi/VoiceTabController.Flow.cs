@@ -175,7 +175,9 @@ namespace OpenMascotAI.GUI.SettingsUi
         void Record(Action<float[]> onSample)
         {
             if (_sampler == null) { EndBusy(SoundMicText.RecorderUnavailable); return; }
-            string device = S.Current != null ? S.Current.voice.micDevice : "default";
+            // 설정 창에서 방금 고른(아직 [확인] 전인) 마이크로 녹음한다 — 마이크 드롭다운은 편집 사본(Draft)만 바꾸므로 저장값(Current)을 읽으면
+            // 화면에 고른 장치가 아니라 저장돼 있던 장치로 등록·보정했다(점검 2026-11-17 K-9). A = Draft가 있으면 Draft, 없으면 Current.
+            string device = A != null ? A.voice.micDevice : "default";
             int flow = _flow;
             _sampler.Begin(device,
                 audio => { if (flow == _flow) onSample(audio); },

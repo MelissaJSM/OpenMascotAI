@@ -97,11 +97,30 @@ namespace OpenMascotAI.Jarvis.Tests
             CollectionAssert.AreEqual(new[] { "shutdown /r /t 30" }, log);
         }
 
+        /// <summary>
+        /// 점검 2026-11-17 T1 — 예약 종료의 결과 글은 초가 아니라 사람 단위 시간이다. 모델이 "2시간 뒤"를 720초로 넣고도 "2시간 뒤에 꺼져요"라고
+        /// 말했다 — 결과가 "12분 뒤"이면 마무리 말이 실제 예약을 따라간다.
+        /// </summary>
+        [TestCase(720, "12분 뒤(")]
+        [TestCase(7200, "2시간 뒤(")]
+        [TestCase(5400, "1시간 30분 뒤(")]
+        [TestCase(30, "30초 뒤(")]
+        public void Power_DelayedShutdown_ReportsHumanDuration(int delaySec, string expected)
+        {
+            var log = new List<string>();
+            var r = SystemTools.Power("shutdown", delaySec, FakePower(log: log));
+            Assert.IsTrue(r.Ok);
+            CollectionAssert.AreEqual(new[] { "shutdown /s /t " + delaySec }, log);
+            StringAssert.Contains(expected, r.Output);
+            StringAssert.Contains("쯤) 종료할게요", r.Output);
+            StringAssert.DoesNotContain(delaySec + "초", delaySec >= 60 ? r.Output : "");
+        }
+
         [Test]
         public void Create_RegistersTools_WithRisk()
         {
             var sys = new List<IJarvisTool>(SystemTools.Create(new JarvisPaths(@"C:\u", @"C:\u\Desktop", _ => null)));
-            CollectionAssert.AreEquivalent(new[] { "set_volume", "get_volume", "set_mute", "set_app_volume", "set_audio_output", "power", "cancel_shutdown", "get_system_info", "get_battery", "empty_recycle_bin", "open_settings_page", "toggle_dark_mode", "set_wallpaper" }, sys.ConvertAll(t => t.Name));
+            CollectionAssert.AreEquivalent(new[] { "set_volume", "get_volume", "set_mute", "set_mic_mute", "set_app_volume", "set_audio_output", "power", "cancel_shutdown", "get_system_info", "get_battery", "empty_recycle_bin", "open_settings_page", "toggle_dark_mode", "set_wallpaper" }, sys.ConvertAll(t => t.Name));
             Assert.IsTrue(sys.TrueForAll(t => t.Category == "system"));
             var power = sys.Find(t => t.Name == "power");
             // 잠금 무확인 예외 제거(2026-08-28) — 잠금 포함 전 동작 power 확인

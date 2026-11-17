@@ -173,6 +173,63 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsFalse(Directory.Exists(Path.Combine(_runtime, "Escape")));
         }
 
+        // 점검 2026-11-17 K-5: Live2D 가져오기는 폴더를 통째로 복사한다 — 다른 파일이 잔뜩 든 폴더(바탕 화면에 풀어 둔 캐릭터 등)는 복사 전에 막는다.
+        [Test]
+        public void Import_RejectsFolderOverFileLimit_BeforeCopying()
+        {
+            var lib = Lib();
+            lib.ImportMaxFiles = 6;   // WriteFake가 만드는 파일은 5개
+            var src = Path.Combine(_external, "Crowded"); WriteFake(src, "c");
+            Assert.IsTrue(lib.ValidateImport(Path.Combine(src, "c.model3.json"), out _, out var okErr), okErr);   // 상한 안쪽이면 그대로 된다
+            File.WriteAllText(Path.Combine(src, "other1.txt"), "x");
+            Directory.CreateDirectory(Path.Combine(src, "sub", "deep"));
+            File.WriteAllText(Path.Combine(src, "sub", "deep", "other2.txt"), "x");   // 하위 폴더의 파일도 센다(7개째)
+            var r = lib.Import(Path.Combine(src, "c.model3.json"));
+            Assert.IsFalse(r.Success);
+            Assert.AreEqual(CharacterLibrary.FolderTooLargeMessage, r.Error, "캐릭터 카드가 이 이유를 본문으로 쓴다");
+            Assert.IsFalse(Directory.Exists(Path.Combine(_runtime, "Crowded")), "복사를 시작하지 않는다");
+        }
+
+        [Test]
+        public void Import_RejectsFolderOverByteLimit()
+        {
+            var lib = Lib();
+            lib.ImportMaxBytes = 1024;
+            var src = Path.Combine(_external, "Heavy"); WriteFake(src, "h");
+            File.WriteAllBytes(Path.Combine(src, "big.bin"), new byte[2048]);
+            var r = lib.Import(Path.Combine(src, "h.model3.json"));
+            Assert.IsFalse(r.Success);
+            Assert.AreEqual(CharacterLibrary.FolderTooLargeMessage, r.Error);
+            Assert.IsFalse(Directory.Exists(Path.Combine(_runtime, "Heavy")));
+        }
+
+        [Test]
+        public void ExceedsImportLimits_CountsFilesAndBytes()
+        {
+            var src = Path.Combine(_external, "Count"); WriteFake(src, "n");   // 파일 5개, 몇십 바이트
+            Assert.IsFalse(CharacterLibrary.ExceedsImportLimits(src, 5, 1L << 20), "꼭 맞는 수는 넘지 않은 것");
+            Assert.IsTrue(CharacterLibrary.ExceedsImportLimits(src, 4, 1L << 20));
+            Assert.IsTrue(CharacterLibrary.ExceedsImportLimits(src, 100, 1));
+            Assert.IsFalse(CharacterLibrary.ExceedsImportLimits(Path.Combine(_external, "없는폴더"), 1, 1), "못 읽는 폴더는 여기서 막지 않는다(복사가 이유를 알린다)");
+            Assert.AreEqual(5000, CharacterLibrary.DefaultImportMaxFiles);
+            Assert.AreEqual(2L * 1024 * 1024 * 1024, CharacterLibrary.DefaultImportMaxBytes);
+        }
+
+        [Test]
+        public void IsBroadFolder_MatchesListedFoldersAndDriveRoot_NotTheirSubfolders()
+        {
+            var desktop = Path.Combine(_root, "Desktop");
+            var broad = new[] { desktop, "", null, Path.Combine(_root, "Documents") };
+            Assert.IsTrue(CharacterLibrary.IsBroadFolder(desktop, broad));
+            Assert.IsTrue(CharacterLibrary.IsBroadFolder(desktop + Path.DirectorySeparatorChar, broad), "끝 구분자는 무시");
+            Assert.IsTrue(CharacterLibrary.IsBroadFolder(desktop.ToUpperInvariant(), broad), "대소문자 무시");
+            Assert.IsFalse(CharacterLibrary.IsBroadFolder(Path.Combine(desktop, "Hiyori"), broad), "그 아래에 따로 만든 폴더는 된다");
+            Assert.IsFalse(CharacterLibrary.IsBroadFolder(_external, broad));
+            Assert.IsTrue(CharacterLibrary.IsBroadFolder(Path.GetPathRoot(Path.GetFullPath(_root)), null), "드라이브 맨 위");
+            Assert.IsFalse(CharacterLibrary.IsBroadFolder("", broad));
+            Assert.IsFalse(CharacterLibrary.IsBroadFolder(null, broad));
+        }
+
         [Test]
         public void Delete_RefusesDefault_AndOutsideRoot_DeletesOthers()
         {

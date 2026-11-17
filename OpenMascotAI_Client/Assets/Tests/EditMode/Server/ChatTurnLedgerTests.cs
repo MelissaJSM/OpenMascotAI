@@ -334,6 +334,18 @@ namespace OpenMascotAI.Server.Protocol.Tests
             Assert.That(m.Judge("B2", 1, "", 2f, "observe", busy: off), Is.EqualTo(SegmentVerdict.Accept));
         }
 
+        [Test]
+        public void DropObserveSpeech_AlsoWhileDoNotDisturb()
+        {
+            // 점검 2026-11-17 K-18 — '먼저 말 걸기 쉬기'를 켠 직후 도착한 관찰 발화(켜기 직전 올라간 틱)도 버린다
+            Assert.That(ChatTurnLedger.DropObserveSpeech("observe", realTalkOn: true, doNotDisturb: true), Is.True);
+            Assert.That(ChatTurnLedger.DropObserveSpeech("observe", realTalkOn: true, doNotDisturb: false), Is.False);
+            Assert.That(ChatTurnLedger.DropObserveSpeech("observe", realTalkOn: false, doNotDisturb: false), Is.True, "리얼톡 끄기 규칙은 그대로");
+            // 알림 발화·채팅·외부 트리거·하루 첫 인사는 대상이 아니다(자비스 타이머 통보는 방해 금지와 무관)
+            foreach (var source in new[] { "notification", "notify", "greeting", "chat", "", null })
+                Assert.That(ChatTurnLedger.DropObserveSpeech(source, realTalkOn: true, doNotDisturb: true), Is.False, source ?? "null");
+        }
+
         // ── 부록 S14: 도구 신호를 턴에 묶기 ──────────────────────────────────
 
         [Test]

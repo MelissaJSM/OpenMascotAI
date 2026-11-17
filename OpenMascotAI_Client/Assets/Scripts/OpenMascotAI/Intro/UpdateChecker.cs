@@ -68,9 +68,12 @@ namespace OpenMascotAI.Intro
 
         /// <summary>zip 내려받기 → 크기·해시 검증(sha256 사이드카, 없으면 자산 digest, 둘 다 없으면 크기만 — UpdateFlowModel.VerificationFor) →
         /// stage 압축 해제 → stage exe 확인. done(성공, 오류(로그용), 실패 사유). 검증할 것이 아무것도 없는(None) 릴리스는 호출부가 먼저 사용자에게 묻는다.
-        /// onStatus: 다운로드 뒤 단계 문구(검증/준비). overrideActive: feedUrlOverride 사용 중(https 강제 해제).</summary>
+        /// onStatus: 다운로드 뒤 단계 문구(검증/준비). overrideActive: feedUrlOverride 사용 중(https 강제 해제).
+        /// handle: 호출부가 넘기면 받는 도중 handle.Cancel()로 그만둘 수 있다(시작 화면의 [업데이트 없이 시작], 점검 2026-11-17 K-17) — 그때는
+        /// done(false, "취소됨", …)으로 끝나고 받던 zip은 지워진다. 검증·압축 해제 단계에서는 끊지 않는다(호출부가 끝난 뒤 적용하지 않으면 된다).</summary>
         public static IEnumerator DownloadAndStage(ReleaseInfo info, string appDir, bool overrideActive,
-            Action<float, float> onProgress, Action<string> onStatus, Action<bool, string, DownloadFailureKind> done)
+            Action<float, float> onProgress, Action<string> onStatus, Action<bool, string, DownloadFailureKind> done,
+            FileDownloadService.Handle handle = null)
         {
             if (!IsAllowedUrl(info.ZipUrl, overrideActive)) { done(false, "허용되지 않는 URL 스킴: " + info.ZipUrl, DownloadFailureKind.Other); yield break; }   // loc-ignore 업데이트 실패 사유(로그 전용)
             if (!string.IsNullOrEmpty(info.Sha256Url) && !IsAllowedUrl(info.Sha256Url, overrideActive))
@@ -104,7 +107,7 @@ namespace OpenMascotAI.Intro
             if (spaceErr != null) { done(false, spaceErr, DownloadFailureKind.DiskFull); yield break; }
 
             // zip — SHA1 검증 없음(null): 아래 크기·sha256(사이드카 또는 자산 digest)으로 대신한다
-            var handle = new FileDownloadService.Handle();
+            handle ??= new FileDownloadService.Handle();
             yield return FileDownloadService.Download(info.ZipUrl, zipPath, null, null, onProgress, handle);
             if (!handle.Success) { done(false, handle.Error, handle.Kind == DownloadFailureKind.None ? DownloadFailureKind.Network : handle.Kind); yield break; }
 

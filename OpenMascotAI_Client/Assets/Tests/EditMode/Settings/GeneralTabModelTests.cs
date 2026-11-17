@@ -16,8 +16,13 @@ namespace OpenMascotAI.Settings.Tests
         {
             Assert.That(GeneralTabModel.RealTalkIntro, Is.EqualTo("화면을 보고 먼저 말을 걸어요. 켜고 끄기는 트레이 메뉴 '리얼톡'에서 해요."));
             Assert.That(GeneralTabModel.EmotionHint, Is.EqualTo("켜면 대화 모델에 내 감정 상태를 함께 보내요. 지금은 감정을 읽지 않고 늘 '보통'으로 보내요."));
-            foreach (var text in new[] { GeneralTabModel.RealTalkIntro, GeneralTabModel.EmotionHint })
+            // 점검 2026-11-17 CU-16·CU-06 — '알림 읽어 주기' 첫 설명과 캐릭터 탭 '반응' 카드 스위치 셋의 한 줄 설명
+            StringAssert.Contains("읽어 줘요", GeneralTabModel.NotificationIntro);
+            StringAssert.Contains("'고급 설정 보기'", GeneralTabModel.NotificationIntro, "앱 목록 칸이 어디 있는지");
+            foreach (var text in new[] { GeneralTabModel.RealTalkIntro, GeneralTabModel.EmotionHint, GeneralTabModel.NotificationIntro,
+                                         GeneralTabModel.IdleMotionHint, GeneralTabModel.TouchMotionHint, GeneralTabModel.EmotionCardHint })
             {
+                Assert.That(text, Is.Not.Empty);
                 StringAssert.DoesNotContain("니다", text, "해요체");
                 StringAssert.DoesNotContain("LLM", text);
             }

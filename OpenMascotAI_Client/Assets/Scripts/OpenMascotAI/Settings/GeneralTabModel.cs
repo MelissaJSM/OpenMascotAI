@@ -21,6 +21,20 @@ namespace OpenMascotAI.Settings
         /// <summary>'내 감정' 카드(고급)의 안내 — 실제 동작 그대로(서버는 감정을 읽지 않고 늘 '보통'으로 보낸다, 스펙 §15).</summary>
         public const string EmotionHint = "켜면 대화 모델에 내 감정 상태를 함께 보내요. 지금은 감정을 읽지 않고 늘 '보통'으로 보내요.";   // loc-key
 
+        /// <summary>
+        /// '알림 읽어 주기' 카드 머리 아래 첫 설명(점검 2026-11-17 CU-16 — 기본 보기에는 고르기 한 줄뿐이라 무엇을 하는 카드인지 나오지 않았다. 카드의 옛 안내 줄
+        /// NotiHint는 고급 칸(앱 목록 적는 법)의 설명이라 고급에 그대로 둔다).
+        /// </summary>
+        public const string NotificationIntro = "Windows나 카카오톡에 알림이 오면 캐릭터가 읽어 줘요. 앱을 골라 듣거나 빼는 칸은 '고급 설정 보기'를 켜면 나와요.";   // loc-key
+
+        // 캐릭터 탭 '반응' 카드의 스위치 셋 아래 한 줄 설명(점검 2026-11-17 CU-06 — 스위치만 있고 무엇을 켜고 끄는지 나오지 않았다). 일반 탭 줄과 같은 런타임 안내 줄이라 여기 둔다.
+        /// <summary>'대기 모션' 스위치 아래.</summary>
+        public const string IdleMotionHint = "가만히 있을 때 가끔 스스로 움직여요.";   // loc-key
+        /// <summary>'터치 모션' 스위치 아래.</summary>
+        public const string TouchMotionHint = "캐릭터를 누르면 반응해요.";   // loc-key
+        /// <summary>'감정 카드' 스위치 아래.</summary>
+        public const string EmotionCardHint = "대답할 때 캐릭터 옆에 지금 감정을 그림으로 보여 줘요.";   // loc-key
+
         /// <summary>'화면 읽는 해상도' 저장값(desktop.realTalkPixel) — 드롭다운 자리 순서.</summary>
         public static readonly string[] PixelValues = { "Low", "Medium", "High", "Ultra" };
         /// <summary>그 자리의 캡처 축소 이미지 세로 픽셀(PixelValues와 같은 순서 — Low 180은 글자를 읽지 못하는 수준, 스펙 2026-09-08 §7).</summary>

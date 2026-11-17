@@ -85,16 +85,40 @@ namespace OpenMascotAI.Layout
             return text;
         }
 
-        /// <summary>음성 감지 등 — 색이 같은 오류라도 이유를 나눠 보인다(이름은 소리·마이크 탭과 같은 말 — '말 감지 파일'·'내 목소리', 캐릭터 앱 C4b).</summary>
+        /// <summary>
+        /// 마이크 등 — 색이 같은 오류라도 이유를 나눠 보인다. 등 이름은 트레이·우클릭 메뉴 항목과 같은 '마이크'(옛 '음성 입력' — 같은 것을 곳마다 달리 불렀다),
+        /// 파일 이름은 소리·마이크 탭 카드와 같은 '말 시작·끝 감지 파일'(옛 '말 감지 파일' — 점검 2026-11-17 CU-10, 용어 사전).
+        /// </summary>
         public static string Vad(VadLightReason reason) => reason switch
         {
-            VadLightReason.Listening => Loc.T("음성 입력: 듣는 중"),
-            VadLightReason.Off => Loc.T("음성 입력: 꺼짐"),
-            VadLightReason.NoModel => Loc.T("음성 입력: 말 감지 파일 없음"),
-            VadLightReason.MicFault => Loc.T("음성 입력: 마이크 연결 문제"),
-            VadLightReason.SpeakerError => Loc.T("음성 입력: 내 목소리 확인 오류"),
-            _ => Loc.T("음성 입력: 등록되지 않은 목소리"),
+            VadLightReason.Listening => Loc.T("마이크: 듣는 중"),
+            VadLightReason.Off => Loc.T("마이크: 꺼짐"),
+            VadLightReason.NoModel => Loc.T("마이크: 말 시작·끝 감지 파일 없음"),
+            VadLightReason.MicFault => Loc.T("마이크: 연결 문제"),
+            VadLightReason.SpeakerError => Loc.T("마이크: 내 목소리 확인 오류"),
+            _ => Loc.T("마이크: 등록되지 않은 목소리"),
         };
+
+        /// <summary>
+        /// 설정·대화 기록 창이 열려 있어 멈춰 둔 동안의 마이크 등 줄(점검 2026-11-17 K-11 — 창을 열면 마이크가 안내 없이 꺼진 것처럼 보였다). 창을 닫으면 다시 켜진다.
+        /// </summary>
+        public static string MicPausedForWindow => Loc.T("마이크: 창이 열려 있어 쉬는 중");
+
+        /// <summary>창이 열려 있는 동안 리얼톡 등 라벨에 덧붙이는 줄(K-11) — 켜져 있어도 그동안은 화면을 보지 않는다.</summary>
+        public static string RealTalkPausedForWindow => Loc.T("창이 열려 있는 동안은 쉬어요");
+
+        /// <summary>
+        /// 리얼톡 등 호버 라벨(창 쉼 포함) — RealTalkDetail에 더해, 켜져 있고 창 때문에 쉬는 중이면(pausedForWindow) 그 줄을 덧붙인다(K-11). 꺼져 있으면 덧붙이지 않는다.
+        /// </summary>
+        public static string RealTalkDetail(bool on, string dndLine, bool pausedForWindow)
+            => on && pausedForWindow ? RealTalkDetail(on, dndLine) + "\n" + RealTalkPausedForWindow : RealTalkDetail(on, dndLine);
+
+        /// <summary>
+        /// 서버에 붙지 못한 동안(끊김·접속 코드 틀림·잠시 막힘) 서버 등 라벨에 덧붙이는 줄 — 고치는 곳으로 가는 길(점검 2026-11-17 CU-05: 그동안 트레이·우클릭
+        /// '설정'은 서버 연결 탭을 바로 연다 — TrayMenuModel.SettingsOpensAtServerTab). 그 밖의 상태면 "".
+        /// </summary>
+        public static string ServerFixHint(ServerLink link)
+            => TrayMenuModel.SettingsOpensAtServerTab(link) ? Loc.T("메뉴의 '설정'을 누르면 서버 연결 탭이 열려요") : "";
 
         /// <summary>
         /// 트레이 아이콘 툴팁 — 앱 이름 다음 줄에 서버 연결 상태. 길이 상한(TrayTooltipMax)을 넘으면 앱 이름 쪽을 줄인다(상태는 남긴다).

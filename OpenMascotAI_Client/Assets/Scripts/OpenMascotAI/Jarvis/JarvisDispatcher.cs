@@ -354,7 +354,7 @@ namespace OpenMascotAI.Jarvis
         {
             switch (tool)
             {
-                case "power": return PowerConfirmMessage(args.GetString("action"));
+                case "power": return PowerConfirmMessage(args.GetString("action"), args.GetInt("delay_sec", 0));
                 case "move_to_recycle_bin": return Loc.F("'{0}'을(를) 휴지통으로 보낼까요?", args.GetString("path"));
                 // view_file(S9) — 서버 risk safe라 K5 규칙(ShouldConfirm)으로는 묻지 않지만, 서버가 확인을 요청하면 무엇을 보여 주는지 말한다.
                 case "view_file": return Loc.F("'{0}'을(를) 보여 줄까요?", args.GetString("path"));
@@ -423,9 +423,17 @@ namespace OpenMascotAI.Jarvis
         /// 전원 동작을 사람 말 문장으로(C8·결정 G5) — 확인 패널에 원시 값('sleep')이 그대로 노출되지 않게 한다.
         /// 서버 power enum(lock/sleep/hibernate/shutdown/restart/sign_out)과 1:1. 모르는 값은 뜻을 단정하지 않는 기본 문장.
         /// </summary>
-        static string PowerConfirmMessage(string action)
+        static string PowerConfirmMessage(string action, int delaySec = 0)
         {
-            switch ((action ?? "").Trim().ToLowerInvariant())
+            var act = (action ?? "").Trim().ToLowerInvariant();
+            // 예약 종료·재시작(delay_sec > 0)은 언제 꺼지는지를 문장에 싣는다(점검 2026-11-17 T1) — "컴퓨터를 끌까요?"만으로는 모델이 넣은 시간이
+            // 보이지 않아, "2시간 뒤"라고 말하고 12분 뒤로 예약한 것을 확인 창이 걸러 주지 못했다.
+            if (delaySec > 0 && (act == "shutdown" || act == "restart"))
+            {
+                string after = DelayText(delaySec);
+                return act == "shutdown" ? Loc.F("{0} 뒤에 컴퓨터를 끌까요?", after) : Loc.F("{0} 뒤에 컴퓨터를 다시 시작할까요?", after);
+            }
+            switch (act)
             {
                 case "sleep": return Loc.T("컴퓨터를 절전 모드로 바꿀까요?");
                 case "hibernate": return Loc.T("컴퓨터를 최대 절전 모드로 바꿀까요?");
@@ -435,6 +443,16 @@ namespace OpenMascotAI.Jarvis
                 case "sign_out": return Loc.T("로그아웃할까요?");
                 default: return Loc.T("전원 동작을 실행할까요?");
             }
+        }
+
+        /// <summary>초를 화면에 보일 시간 글로(번역) — "2시간", "1시간 30분", "12분", "1분 30초", "45초". 0인 자리는 뺀다. 음수는 0초.</summary>
+        public static string DelayText(int seconds)
+        {
+            int s = Math.Max(0, seconds);
+            int h = s / 3600, m = (s % 3600) / 60, sec = s % 60;
+            if (h > 0) return m > 0 ? Loc.F("{0}시간 {1}분", h, m) : Loc.F("{0}시간", h);
+            if (m > 0) return sec > 0 ? Loc.F("{0}분 {1}초", m, sec) : Loc.F("{0}분", m);
+            return Loc.F("{0}초", sec);
         }
 
         /// <summary>

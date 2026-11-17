@@ -28,6 +28,28 @@ namespace OpenMascotAI.Server.Protocol.Tests
         public void IsWellFormed_FollowsServerRule(string token, bool expected)
             => Assert.That(AccessTokenRules.IsWellFormed(token), Is.EqualTo(expected));
 
+        [TestCase("Tok_abcdefghijklmnop1234", true)]
+        [TestCase("abc def+/=", true)]                        // 형식은 틀려도 머리글에는 실을 수 있다
+        [TestCase("  abcdefghijklmnop \r\n", true)]          // 앞뒤 공백·줄바꿈은 정리 뒤 판정
+        [TestCase("", true)]
+        [TestCase(null, true)]
+        [TestCase("토큰토큰토큰토큰토큰토큰토큰토큰", false)]  // 한글
+        [TestCase("abcdefghijklmnop한", false)]              // 한 글자만 섞여도
+        [TestCase("abc\ndef", false)]                        // 가운데 줄바꿈
+        [TestCase("abc\u007Fdef", false)]                    // DEL
+        [TestCase("ａｂｃ", false)]                            // 전각 영문
+        public void IsHeaderSafe_OnlyPrintableAscii(string token, bool expected)
+            => Assert.That(AccessTokenRules.IsHeaderSafe(token), Is.EqualTo(expected));   // 점검 2026-11-17 K-7
+
+        [Test]
+        public void EveryWellFormedTokenIsHeaderSafe_AndNoticeSaysWhatToDo()
+        {
+            foreach (var t in new[] { Good, "abcdefghijklmnop", "A.b_c~d-0123456789", new string('a', 128) })
+                Assert.That(AccessTokenRules.IsHeaderSafe(t), Is.True, t);
+            StringAssert.Contains("접속 코드", AccessTokenRules.UnusableNotice);
+            StringAssert.Contains("서버 연결", AccessTokenRules.UnusableNotice);
+        }
+
         [Test]
         public void IsWellFormed_MaxLength128()
         {

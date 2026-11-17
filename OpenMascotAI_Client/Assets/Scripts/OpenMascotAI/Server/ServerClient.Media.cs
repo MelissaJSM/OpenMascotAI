@@ -15,6 +15,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using OpenMascotAI.Diagnostics;
 using OpenMascotAI.GUI;
+using OpenMascotAI.Server.Protocol;
 
 namespace OpenMascotAI.Server
 {
@@ -216,6 +217,7 @@ namespace OpenMascotAI.Server
         {
             // 조용한 모드(F10) — 서버가 목소리를 만들어 보냈더라도(외부 트리거·구 서버) 재생하지 않고 읽기 시간만 기다린다.
             if (QuietNow) audioFilename = null;
+            _legacyText = text;   // 재생 중에 '목소리 끄기'를 누르면 읽기 시간 대기로 바꿀 때 쓴다(K-8, Features 조각의 SilenceVoiceNow)
             if (!string.IsNullOrEmpty(audioFilename))
             {
                 var audioUrl = AudioUrl(audioFilename);   // 접속 토큰이 있으면 token= 쿼리(음성 파일 서버, 보안 S2 2단계)
@@ -235,22 +237,79 @@ namespace OpenMascotAI.Server
         /// <summary>
         /// 텍스트 길이에 따른 읽기 시간 계산 (평균 읽기 속도 기반)
         /// </summary>
-        private float CalculateReadingDuration(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return 3.0f;
-            return Mathf.Max(3.0f, text.Length * 0.3f + 2.0f);
-        }
+        private float CalculateReadingDuration(string text) => SilentTurnTiming.ReadingSec(text);   // 글자 수×0.3+2초, 최소 3초(순수 규칙, K-3)
 
         /// <summary>
-        /// 텍스트 읽기 시간만큼 대기 후 말풍선 닫기
+        /// 목소리 없는 답 — 말풍선은 읽기 시간(duration)만큼 띄워 두되, 턴 자체(마이크 억제·터치·리얼톡·알림을 막는 _hasActiveAnswer)는
+        /// 짧은 여유 뒤에 끝낸다(점검 2026-11-17 K-3 — 전에는 읽기 시간 내내 막혀 200자 답이면 약 62초였다).
         /// </summary>
         private IEnumerator WaitForTextReadRoutine(float duration)
         {
-            yield return new WaitForSeconds(duration);
-            _panelManager.ResponseTextEndUnlessHovered(true);   // 읽는 중(마우스가 말풍선 위)이면 말풍선만 남긴다(C7)
+            yield return new WaitForSeconds(SilentTurnTiming.ReleaseAfterSec(duration));
+            _audioWaitCo = null;
+            EndSilentTurnKeepBubble(SilentTurnTiming.LingerSec(duration));
+        }
+
+        // 단발 답(레거시 재생 경로)의 전문 — 재생 중 '목소리 끄기'로 읽기 시간 대기로 바꿀 때의 길이 기준(K-8).
+        private string _legacyText;
+
+        // 목소리 없는 턴을 끝낸 뒤 말풍선·감정 카드만 남겨 두는 타이머(K-3) — 하나만 돈다. 재생 대기(_audioWaitCo)와 달리 '재생 중'으로 세지 않는다.
+        private Coroutine _bubbleLingerCo;
+        // 그 말풍선의 세대(PanelManager.TextGen) — 다른 글이 인수했는지 가른다.
+        private int _bubbleLingerGen;
+
+        /// <summary>
+        /// 목소리 없는 턴의 끝(K-3) — 표정을 되돌리고 _hasActiveAnswer를 내려 마이크·터치·리얼톡·알림을 풀되, 말풍선과 감정 카드는 lingerSec 동안 남긴다
+        /// (마우스가 말풍선 위일 때 턴만 끝내고 말풍선을 남기는 기존 길과 같은 모양 — PanelManager.ResponseTextEndUnlessHovered). 남길 시간이 없으면
+        /// 평소처럼 바로 닫는다. 남긴 동안 다음 말(사용자 입력의 "생각 중…"·선톡·안내)이 오면 그 글이 말풍선을 인수한다(BeginStreamTurn·ResponseTextProcess).
+        /// </summary>
+        private void EndSilentTurnKeepBubble(float lingerSec)
+        {
+            StopBubbleLinger();
+            if (lingerSec <= 0f)
+            {
+                _panelManager.ResponseTextEndUnlessHovered(true);
+                SetLive2DIdle();
+                _hasActiveAnswer = false;
+                return;
+            }
             SetLive2DIdle();
             _hasActiveAnswer = false;
-            _audioWaitCo = null;
+            // 전송 때 걸린 마이크 억제만 푼다 — 억제가 없는데 부르면 재개 쿨다운이 괜히 돌아 말 첫머리를 버린다(ReleaseMicSuppressionIfIdle과 같은 이유).
+            var mic = GameManager.Instance != null ? GameManager.Instance.StreamingSampleMic : null;
+            if (mic != null && mic.IsListeningSuppressed) mic.ResumeListening();
+            _bubbleLingerGen = _panelManager.TextGen;
+            _bubbleLingerCo = StartCoroutine(BubbleLingerRoutine(_bubbleLingerGen, lingerSec));
+        }
+
+        /// <summary>
+        /// 새 스트리밍 턴이 시작될 때(BeginStreamTurn) — 앞 턴이 남겨 둔 말풍선이 아직 그대로면 타이머를 멈추고 닫는다(K-3). 재생 중인 앞 턴을 새 턴이 끊을 때
+        /// ResponseTextEnd로 말풍선을 정리하는 것과 같은 길이다 — 닫지 않으면 새 턴이 글을 비운 뒤 첫 문장(음성 내려받기 뒤)이 붙을 때까지 빈 말풍선이 보인다.
+        /// 마이크는 건드리지 않는다(isTalk=false — 채팅 턴이면 전송 때 건 억제를 유지해야 한다). "생각 중…"처럼 다른 글이 이미 인수했으면(세대 변경) 타이머만 멈춘다.
+        /// </summary>
+        private void TakeOverLingeringBubble()
+        {
+            if (_bubbleLingerCo == null) return;
+            StopBubbleLinger();
+            if (_panelManager != null && _panelManager.TextGen == _bubbleLingerGen) _panelManager.ResponseTextEnd(false);
+        }
+
+        /// <summary>남은 읽기 시간 뒤 말풍선·감정 카드를 닫는다 — 그 사이 다른 글이 말풍선을 인수했거나 새 턴이 진행 중이면 손대지 않는다
+        /// (SilentTurnTiming.ShouldCloseLingering). 마이크는 건드리지 않고(isTalk=false — 이미 돌려줬다), 마우스가 말풍선 위면 닫기를 미루는 규칙은 그대로다(C7).</summary>
+        private IEnumerator BubbleLingerRoutine(int bubbleGen, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            _bubbleLingerCo = null;
+            if (_panelManager != null && SilentTurnTiming.ShouldCloseLingering(bubbleGen, _panelManager.TextGen, IsSpeakingOrWaiting))
+                _panelManager.ResponseTextEndUnlessHovered(false);
+        }
+
+        /// <summary>말풍선 남기기 타이머를 멈춘다 — 사용자 중단(ForceStopResponse)·다음 목소리 없는 턴의 끝.</summary>
+        private void StopBubbleLinger()
+        {
+            if (_bubbleLingerCo == null) return;
+            StopCoroutine(_bubbleLingerCo);
+            _bubbleLingerCo = null;
         }
 
         /// <summary>레거시 재생 경로 — WAV를 통째로 받아(15초 타임아웃) AudioSource로 재생하고 WaitForAudioEndRoutine에 마무리를 맡긴다.

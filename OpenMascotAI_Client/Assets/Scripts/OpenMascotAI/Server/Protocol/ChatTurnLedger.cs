@@ -181,6 +181,14 @@ namespace OpenMascotAI.Server.Protocol
         /// </summary>
         public static bool DropObserveSpeech(string source, bool realTalkOn) => source == ObserveSource && !realTalkOn;
 
+        /// <summary>
+        /// 위와 같되 방해 금지('먼저 말 걸기 쉬기'·방해 금지 시간·프로그램)가 시작된 뒤 도착한 관찰 발화도 버린다(점검 2026-11-17 K-18).
+        /// 쉬기를 켜는 순간 이미 서버로 올라간 틱의 한마디가 "쉬는 중"인데도 한 번 더 나왔다 — 리얼톡 끄기와 같은 까닭이라 같은 자리에서 막는다.
+        /// 알림 발화(source=notification)는 대상이 아니다(자비스 타이머 통보는 방해 금지와 무관하고, 앱 알림은 보내기 전에 걸러진다).
+        /// </summary>
+        public static bool DropObserveSpeech(string source, bool realTalkOn, bool doNotDisturb)
+            => source == ObserveSource && (!realTalkOn || doNotDisturb);
+
         /// <summary>세그먼트 프레임 판정. Promote면 CurrentTurnId를 turnId로 바꾼다(호출자가 이전 턴을 정리한다).
         /// 선톡(source≠chat) 첫 프레임은 내 chat 대기가 없고 재생 중인 답변도 없을 때만 승격하며 pending을 소모하지
         /// 않는다(스펙 2026-09-10 §4-2 — 기존 OnObserveResult의 무시 조건과 동일). busy는 호출자의 _hasActiveAnswer.</summary>

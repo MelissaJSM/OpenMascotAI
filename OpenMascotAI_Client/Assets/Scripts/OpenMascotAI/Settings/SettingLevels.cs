@@ -93,7 +93,7 @@ namespace OpenMascotAI.Settings
         public const string NoticeFileIndex = "파일 색인";   // loc-key
         /// <summary>자비스 — 캐릭터 말투(LoRA).</summary>
         public const string NoticeStyle = "캐릭터 말투(LoRA)";   // loc-key
-        /// <summary>서버 연결 — 포트 번호.</summary>
+        /// <summary>서버 연결 — 포트 번호. 포트 칸이 기본 보기로 올라가(점검 2026-11-17 K-12) 숨긴 값 알림에는 더 쓰이지 않는다 — 칸 이름과 같은 말이라 남긴다(SettingsLayoutSpec.PortLabel).</summary>
         public const string NoticePort = "포트 번호";   // loc-key
         /// <summary>리얼톡 세부.</summary>
         public const string NoticeRealTalk = "리얼톡 세부";   // loc-key
@@ -216,7 +216,8 @@ namespace OpenMascotAI.Settings
             // ── 서버(Monitoring) ──
             Row("Monitoring", "ConnectionCard/IP", SettingLevel.Basic, "server.ip"),
             Row("Monitoring", "ConnectionCard/IP/MyIPViewButton", SettingLevel.Hidden),          // 공인 IP를 넣어 같은 네트워크에선 틀린 주소(결정 3)
-            AdvRow("Monitoring", "ConnectionCard/ServerPort", NoticePort, "server.port"),
+            // 포트는 기본 보기(점검 2026-11-17 K-12 — 옛 고급): 시작 화면과 끊김 안내가 "포트 번호를 확인"하라고 하는데 넘겨받은 이 탭에 그 칸이 보이지 않았다
+            Row("Monitoring", "ConnectionCard/ServerPort", SettingLevel.Basic, "server.port"),
             Row("Monitoring", "ConnectionCard/AccessToken", SettingLevel.Basic, "server.accessToken"),
             Row("Monitoring", "ConnectionCard/AccessTokenHint", SettingLevel.Basic),
             Row("Monitoring", "ConnectionCard/ServerApply", SettingLevel.Hidden),               // [서버 설정 적용] — 숨김(스펙 §9-1 ⑤, 캐릭터 앱 C5): 서버 연결 탭도 [확인]으로 저장·다시 연결. 줄은 SettingsLayoutBaker의 카드 서명 행이라 지우지 않는다

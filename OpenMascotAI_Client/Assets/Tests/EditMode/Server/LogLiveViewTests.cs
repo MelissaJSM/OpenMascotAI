@@ -71,6 +71,44 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void PendingHint_SaysBusyWhileCharacterIsAnswering()
+        {
+            // 점검 2026-11-17 K-2 — 답을 만드는 중에 창을 열면 서버가 턴 뒤에야 답한다: 기다리는 동안 그 까닭을 보인다.
+            Assert.AreEqual(LogLiveView.HintWaitingServer, LogLiveView.PendingHint(serverConnected: false, serverBusy: false));
+            Assert.AreEqual(LogLiveView.HintWaitingServer, LogLiveView.PendingHint(serverConnected: false, serverBusy: true), "끊겨 있으면 연결 대기가 먼저");
+            Assert.AreEqual(LogLiveView.HintServerBusy, LogLiveView.PendingHint(serverConnected: true, serverBusy: true));
+            Assert.IsNull(LogLiveView.PendingHint(serverConnected: true, serverBusy: false), "한가하면 응답 전에는 비워 둔다(깜빡임 방지)");
+        }
+
+        [Test]
+        public void TimedOutHint_NeverSaysNoLogs()
+        {
+            // K-2 — 시간 초과는 "저장된 대화가 없어요"가 아니다(전에는 10초 뒤 그렇게 보였다).
+            Assert.AreEqual(LogLiveView.HintServerBusy, LogLiveView.TimedOutHint(serverConnected: true, serverBusy: true));
+            Assert.AreEqual(LogLiveView.HintLoadFailed, LogLiveView.TimedOutHint(serverConnected: true, serverBusy: false));
+            Assert.AreEqual(LogLiveView.HintWaitingServer, LogLiveView.TimedOutHint(serverConnected: false, serverBusy: true));
+            foreach (var busy in new[] { true, false })
+                foreach (var connected in new[] { true, false })
+                    Assert.AreNotEqual(LogLiveView.HintNoLogs, LogLiveView.TimedOutHint(connected, busy));
+            CollectionAssert.AllItemsAreUnique(new[]
+            {
+                LogLiveView.HintNoLogs, LogLiveView.HintTruncated, LogLiveView.HintWaitingServer, LogLiveView.HintServerBusy, LogLiveView.HintLoadFailed,
+            });
+            foreach (var hint in new[] { LogLiveView.HintServerBusy, LogLiveView.HintLoadFailed })
+                StringAssert.DoesNotContain("니다", hint);
+        }
+
+        [Test]
+        public void ReloadAfterBusy_OnlyWhenWaitingConnectedAndIdle()
+        {
+            // K-2 — 답이 끝나면 창이 스스로 다시 읽는다. 기다리지 않았거나, 끊겼거나, 아직 답하는 중이면 읽지 않는다.
+            Assert.IsTrue(LogLiveView.ShouldReloadAfterBusy(waitingForIdle: true, serverConnected: true, serverBusy: false));
+            Assert.IsFalse(LogLiveView.ShouldReloadAfterBusy(waitingForIdle: true, serverConnected: true, serverBusy: true));
+            Assert.IsFalse(LogLiveView.ShouldReloadAfterBusy(waitingForIdle: true, serverConnected: false, serverBusy: false), "끊긴 동안은 재연결이 다시 읽는다");
+            Assert.IsFalse(LogLiveView.ShouldReloadAfterBusy(waitingForIdle: false, serverConnected: true, serverBusy: false));
+        }
+
+        [Test]
         public void SessionFilter_SkipsOtherSession_WhenBothKnown()
         {
             // 보고 있는 세션과 다른 세션의 푸시(웹에서 전환한 뒤 온 선톡 등)는 붙이지 않는다(스펙 2026-10-08 §6-2).

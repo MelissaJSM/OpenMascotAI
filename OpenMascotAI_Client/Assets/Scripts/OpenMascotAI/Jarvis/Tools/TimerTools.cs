@@ -107,8 +107,11 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 int seconds = a.GetInt("seconds", 60);
                 var now = DateTime.Now;
-                var e = s.Store.AddTimer(seconds, a.GetString("label"), now);
-                return ToolOutcome.Success($"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤에 알려드릴게요");   // loc-ignore
+                // repeat(점검 2026-11-17 T3) — 참이면 같은 길이로 되풀이한다("30분마다 스트레칭"). 반복 표식을 결과에 실어 모델이 지어내지 않게 한다.
+                var e = s.Store.AddTimer(seconds, a.GetString("label"), now, a.GetBool("repeat", false));
+                return ToolOutcome.Success(e.IsRepeating
+                    ? $"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤부터 알려드릴게요{TimerStore.RepeatTag(e)}. 멈추려면 '{e.Label} 취소'"   // loc-ignore
+                    : $"[{e.Id}] {e.Label} — {TimerStore.Remaining(e.Due - now)} 뒤에 알려드릴게요");   // loc-ignore
             }));
 
             // routine(F20) — 서버가 확인 단계 없는 저장 루틴인지 판정한 뒤 저장된 이름으로 바꿔 보낸다(Core/jarvis/routine_schedule). 만료 때 Service.RoutineDue.

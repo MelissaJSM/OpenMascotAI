@@ -261,6 +261,23 @@ namespace OpenMascotAI.Settings
             Save();
         }
 
+        /// <summary>
+        /// 확인 — CommitDraft와 같되 저장 결과를 돌려주고, 저장하지 못하면 Current·Draft를 그대로 되돌린다(점검 2026-11-17 K-10 — 전에는 결과를 버려
+        /// 파일에 못 썼는데도 "설정을 저장했어요"가 나갔다). 설정창([확인])이 이 결과로 창을 닫을지 정한다. Draft가 없으면 Current를 그대로 저장한 결과.
+        /// </summary>
+        public static bool TryCommitDraft()
+        {
+            if (Draft == null) return Save();
+            var previous = Current;
+            var draft = Draft;
+            Current = draft;
+            Draft = null;
+            if (Save()) return true;
+            Current = previous;
+            Draft = draft;
+            return false;
+        }
+
         /// <summary>취소 — Draft를 버린다(Current 불변).</summary>
         public static void CancelDraft() => Draft = null;
 

@@ -1039,5 +1039,35 @@ namespace OpenMascotAI.Settings.Tests
             Assert.IsFalse(SettingsService.Current.misc.showAdvanced, "설정 초기화 뒤에는 꺼진다");
             Assert.IsFalse(SettingsStore.Load(_path).misc.showAdvanced);
         }
+
+        [Test]
+        public void TryCommitDraft_SaveFails_KeepsDraftAndCurrent_ThenSucceedsOnRetry()
+        {
+            // 점검 2026-11-17 K-10 — [확인]이 파일에 못 써도 "설정을 저장했어요"가 나갔다. 저장하지 못하면 창이 열린 채 남도록 Current·Draft를 그대로 둔다.
+            SettingsService.Init(_path, null);
+            var before = SettingsService.Current;
+            var draft = SettingsService.BeginDraft();
+            draft.voice.micDevice = "새장치";
+            using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))   // 다른 프로그램이 잡고 있어 교체가 막힌다
+            {
+                Assert.IsFalse(SettingsService.TryCommitDraft(), "저장 실패를 돌려준다");
+                Assert.AreSame(before, SettingsService.Current, "실패하면 Current는 그대로");
+                Assert.AreSame(draft, SettingsService.Draft, "실패하면 Draft도 그대로(창이 열린 채 남는다)");
+                Assert.AreEqual("default", SettingsService.Current.voice.micDevice);
+            }
+            Assert.IsTrue(SettingsService.TryCommitDraft(), "잠금이 풀리면 저장");
+            Assert.AreSame(draft, SettingsService.Current);
+            Assert.IsNull(SettingsService.Draft);
+            Assert.AreEqual("새장치", SettingsStore.Load(_path).voice.micDevice);
+        }
+
+        [Test]
+        public void TryCommitDraft_NoDraft_SavesCurrent()
+        {
+            SettingsService.Init(_path, null);
+            SettingsService.Current.voice.micDevice = "직접";
+            Assert.IsTrue(SettingsService.TryCommitDraft(), "Draft가 없으면 Current를 그대로 저장한 결과");
+            Assert.AreEqual("직접", SettingsStore.Load(_path).voice.micDevice);
+        }
     }
 }

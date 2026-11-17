@@ -27032,8 +27032,8 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uD654\uBA74\uC744 \uC7A0\uAE00\uAE4C\uC694? \uD480\uB824\uBA74 \uBE44\uBC00\uBC88\uD638\uAC00
-    \uD544\uC694\uD574\uC694."
+  m_text: "\uCE90\uB9AD\uD130 \uC571\uC744 \uC7A0\uAE00\uAE4C\uC694? \uD480\uB824\uBA74
+    \uBE44\uBC00\uBC88\uD638\uAC00 \uD544\uC694\uD574\uC694."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -33294,7 +33294,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uD654\uBA74 \uC7A0\uADF8\uAE30"
+  m_text: "\uC571 \uC7A0\uADF8\uAE30"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -35971,7 +35971,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC774\uBC88 \uBC84\uC804\uC5D0\uC11C \uBC14\uB010 \uC810\uC744 \uBD10\uC694"
+  m_text: "\uBE0C\uB77C\uC6B0\uC800\uC5D0\uC11C \uC5F4\uB824\uC694"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -36291,7 +36291,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC0C8 \uBC84\uC804\uC774 \uC788\uB294\uC9C0 \uD655\uC778\uD574\uC694"
+  m_text: "\uC778\uD130\uB137\uC5D0\uC11C \uCC3E\uC544\uBD10\uC694"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -99317,8 +99317,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uBC1B\uC544\uC11C \uC801\uC6A9\uD558\uACE0 \uC571\uC744 \uB2E4\uC2DC
-    \uC2DC\uC791\uD574\uC694"
+  m_text: "\uBC1B\uC740 \uB4A4 \uC571\uC774 \uB2E4\uC2DC \uC2DC\uC791\uB3FC\uC694"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
@@ -124832,12 +124831,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uCF1C\uC9C4 \uBAA8\uC158\uB9CC \uB098\uC640\uC694. '\uCE90\uB9AD\uD130'\uB294
-    \uCE90\uB9AD\uD130 \uD3F4\uB354\uC5D0 \uC788\uB358 \uBAA8\uC158, '\uC790\uB3D9
-    \uC0DD\uC131'\uC740 [\uD45C\uC815\xB7\uBAA8\uC158 \uB9CC\uB4E4\uAE30]\uB85C \uB9CC\uB4E0
-    \uBAA8\uC158, '\uAE30\uBCF8 \uC81C\uACF5'\uC740 \uC571\uC5D0 \uB4E4\uC5B4 \uC788\uB294
-    3D \uAE30\uBCF8 \uC138\uD2B8\uC608\uC694. \uC544\uB798 \uBC84\uD2BC\uC740 \uBAA8\uB4E0
-    \uBAA9\uB85D\uC758 \uCF1C\uACE0 \uB044\uAE30\uB97C \uD55C \uBC88\uC5D0 \uBC14\uAFD4\uC694."
+  m_text: "\uCF1C\uC9C4 \uBAA8\uC158\uB9CC \uB098\uC640\uC694. \uC544\uB798 \uBC84\uD2BC\uC740
+    \uBAA8\uB4E0 \uBAA9\uB85D\uC744 \uD55C \uBC88\uC5D0 \uCF1C\uACE0 \uAEBC\uC694.
+    '\uCE90\uB9AD\uD130'\xB7'\uC790\uB3D9 \uC0DD\uC131'\xB7'\uAE30\uBCF8 \uC81C\uACF5'\uC740
+    \uADF8 \uBAA8\uC158\uC774 \uC5B4\uB514\uC11C \uC654\uB294\uC9C0\uC608\uC694."
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}
   m_sharedMaterial: {fileID: 3086786688966291697, guid: 95a1c510f64d26f4b9d62743032eccda, type: 2}

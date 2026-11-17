@@ -248,10 +248,46 @@ namespace OpenMascotAI.Windows.Tray
             Installed = Shell_NotifyIcon(NimAdd, ref _data);
             if (!Installed)
             {
-                Debug.LogError("[Tray] 아이콘 등록 실패 — 작업표시줄 유지");
                 RestoreWndProc();
                 s_instance = null;
+                ScheduleAddRetry();
             }
+        }
+
+        /// <summary>등록(NIM_ADD)이 실패했을 때 다시 시도하는 횟수와 간격(초) — 합쳐 약 1분.</summary>
+        const int AddRetryMax = 30;
+        const float AddRetryIntervalSec = 2f;
+        int _addRetriesLeft = AddRetryMax;   // 남은 재시도 횟수(이 인스턴스 수명 동안)
+        float _nextAddRetryAt = -1f;         // 다음 재시도 시각(unscaledTime) — 음수면 예약 없음
+
+        /// <summary>
+        /// 등록 실패 뒤 재시도를 예약한다(점검 2026-11-17 K-22) — 로그인 직후처럼 셸(탐색기)이 아직 알림 영역을 준비하지 못했을 때 NIM_ADD가 실패하는데,
+        /// 전에는 한 번 실패하면 서브클래싱까지 되돌려 TaskbarCreated도 받지 못해 그 실행 동안 트레이 아이콘이 없었다. 횟수를 다 쓰면 그만둔다(작업표시줄 유지).
+        /// </summary>
+        void ScheduleAddRetry()
+        {
+            if (_addRetriesLeft <= 0)
+            {
+                _nextAddRetryAt = -1f;
+                Debug.LogError("[Tray] 아이콘 등록을 끝내 하지 못함 — 트레이 미설치, 작업표시줄 유지");
+                return;
+            }
+            if (_addRetriesLeft == AddRetryMax)
+                Debug.LogError($"[Tray] 아이콘 등록 실패 — 작업표시줄 유지, {AddRetryIntervalSec:0}초 간격으로 {AddRetryMax}번까지 다시 시도");
+            _addRetriesLeft--;
+            _nextAddRetryAt = Time.unscaledTime + AddRetryIntervalSec;
+        }
+
+        /// <summary>예약한 등록 재시도 한 번(Update) — 성공하면 늦은 설치로 알려 호출부가 그때 작업표시줄 숨김을 켠다. 실패하면 InstallOn이 다음 재시도를 예약한다.</summary>
+        void RetryAdd()
+        {
+            _nextAddRetryAt = -1f;
+            if (_icon != IntPtr.Zero && _icon != (IntPtr)1) { DestroyIcon(_icon); _icon = IntPtr.Zero; }   // InstallOn이 다시 뽑는다
+            InstallOn(_hWnd);
+            if (!Installed) return;
+            DebugLog.Verbose("[Tray] 아이콘 등록 재시도 성공 — 트레이를 설치했다");
+            try { InstalledLate?.Invoke(); }
+            catch (Exception e) { Debug.LogError("[Tray] InstalledLate 처리 예외: " + e); }
         }
 
         /// <summary>
@@ -476,6 +512,8 @@ namespace OpenMascotAI.Windows.Tray
         {
 #if !UNITY_EDITOR
             if (_installRetryFrames > 0 && !Installed) RetryInstall();
+            // 등록(NIM_ADD) 실패 뒤의 한정 횟수 재시도(K-22)
+            if (_nextAddRetryAt >= 0f && !Installed && Time.unscaledTime >= _nextAddRetryAt) RetryAdd();
 #endif
             PollTooltip();   // 연결 상태 툴팁(C6) — 아래 커맨드 루프는 큐가 비면 return하므로 그보다 먼저
             bool displayDue;

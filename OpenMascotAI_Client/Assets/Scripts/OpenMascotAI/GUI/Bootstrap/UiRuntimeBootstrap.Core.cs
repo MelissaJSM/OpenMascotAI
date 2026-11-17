@@ -462,6 +462,11 @@ namespace OpenMascotAI.GUI.Bootstrap
 
         /// <summary>첫 실행 안내 문구(C14) — 사람 이름 없이, 메뉴를 여는 두 길(캐릭터 우클릭·트레이)을 알려 준다.</summary>
         const string FirstRunHint = "캐릭터를 우클릭하면 메뉴가 열려요. 설정은 트레이 아이콘에서도 열 수 있어요";   // loc-key
+        /// <summary>
+        /// 첫 실행 안내의 첫 말풍선 — 말 거는 법(점검 2026-11-17 CU-14: 메뉴 여는 길만 알려 주고 말 거는 법은 없었다). 첫 실행의 입력창은 '캐릭터 가까이 가면'
+        /// 나오는 기본값이라(Settings/ChatInputModeModel.Default) 이 말이 맞다. 메뉴 안내(FirstRunHint)보다 먼저 띄운다.
+        /// </summary>
+        const string FirstRunTalkHint = "마우스를 캐릭터 가까이 대면 입력창이 나와요. 글을 쓰고 Enter를 누르면 말을 걸 수 있어요";   // loc-key
 
         /// <summary>
         /// 처음 실행(설정 파일을 이번 실행이 막 만든 세션)이면 메인 씬 진입 뒤 한 번 안내 말풍선을 띄운다(C14). 실제로 띄운 순간
@@ -473,6 +478,8 @@ namespace OpenMascotAI.GUI.Bootstrap
             if (s_firstRunHintQueued) return;
             if (!S.CreatedThisSession || S.Current == null || S.Current.misc.firstRunHintShown) return;
             s_firstRunHintQueued = true;
+            // 말 거는 법 먼저, 그다음 메뉴 여는 길(CU-14) — 한 말풍선에 다 넣으면 6초에 읽기에 길다. 띄운 기록은 지금처럼 메뉴 안내가 뜬 순간 남긴다.
+            OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(OpenMascotAI.Localization.Loc.T(FirstRunTalkHint));
             OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(OpenMascotAI.Localization.Loc.T(FirstRunHint), () =>
             {
                 if (S.Current == null) return;

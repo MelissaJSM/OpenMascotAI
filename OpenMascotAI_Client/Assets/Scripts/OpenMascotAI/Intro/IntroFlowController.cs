@@ -549,14 +549,30 @@ namespace OpenMascotAI.Intro
                 Debug.LogWarning("[Intro] 검증 수단 없는 업데이트를 사용자 동의로 설치: " + info.Tag);
             }
 
-            // 지금 업데이트 (또는 pendingTag 자동 진행)
-            view.ShowDownload(UpdateFlowModel.DownloadLabel, UpdateFlowModel.DownloadingStatus(info.Tag));
+            // 지금 업데이트 (또는 pendingTag 자동 진행) — 받는 동안 오른쪽 버튼 [업데이트 없이 시작]으로 그만둘 수 있다(점검 2026-11-17 K-17:
+            // 전에는 버튼이 없어 느린 회선이면 다 받을 때까지(또는 60초 멈춤 판정까지) 앱을 쓸 수 없었다). 씬의 기존 버튼 행을 쓴다.
+            view.ShowDownload(UpdateFlowModel.DownloadLabel, UpdateFlowModel.DownloadingStatus(info.Tag),
+                IntroFlowModel.ContinueLabel(IntroFailure.Update));
+            _decision = Decision.None;
+            var download = new FileDownloadService.Handle();
+            UnityEngine.Events.UnityAction cancelDownload = download.Cancel;   // 버튼의 기본 리스너(Awake)가 _decision도 Continue로 바꾼다
+            view.ContinueButton.onClick.AddListener(cancelDownload);
             bool staged = false; string stageErr = null; var stageKind = DownloadFailureKind.None;
             yield return UpdateChecker.DownloadAndStage(info, appDir, overrideActive,
                 onProgress: (p, elapsed) => view.SetDownloadProgress(p,
                     DownloadMath.ProgressMeta(p, DownloadMath.EstimateRemainingSeconds(p, elapsed))),
                 onStatus: view.SetStatus,
-                done: (ok, e, kind) => { staged = ok; stageErr = e; stageKind = kind; });
+                done: (ok, e, kind) => { staged = ok; stageErr = e; stageKind = kind; },
+                handle: download);
+            view.ContinueButton.onClick.RemoveListener(cancelDownload);
+            if (_decision == Decision.Continue)
+            {
+                // 사용자가 그만뒀다(받는 중이면 위 Cancel이 요청을 끊었고, 검증·압축 해제 중에 눌렀으면 끝난 뒤 여기서 버린다) — 업데이트 없이 시작한다.
+                // 건너뛴 버전으로 기록하지 않는다([나중에]와 달리 다음 시작 때 다시 묻는다). 받다 만 것은 치운다(남으면 다음 부팅이 치운다).
+                Debug.Log("[Intro] 업데이트 받기를 사용자가 그만둠 — 업데이트 없이 시작");
+                UpdateChecker.CleanupLeftovers(appDir);
+                onDone(StepOutcome.Success()); yield break;
+            }
             if (!staged)
             {
                 Debug.LogWarning($"[Intro] 업데이트 실패({stageKind}): {stageErr}");

@@ -92,6 +92,12 @@ namespace OpenMascotAI.Characters.Ui
         /// <summary>[부위 추가]가 붙이는 n번째 부위의 이름.</summary>
         public static string NewPartName(int n) => Loc.F(NewPartFormat, n);
 
+        /// <summary>자동 부위(2D 머리·몸·가슴·아래 / 3D 가슴·아래 — CharacterManifest.IsAutoGroup)의 [삭제]를 받지 않을 때 상태 줄에 보이는 글의 틀({0} = 부위 이름) —
+        /// 지워서 저장해도 캐릭터를 다시 불러오면 되살아나 "지워졌다가 돌아오는" 것으로 보였다(점검 2026-11-17 K-21).</summary>
+        public const string AutoPartKeptFormat = "'{0}'은(는) 캐릭터를 불러올 때마다 자동으로 만들어지는 부위라 지울 수 없어요.";   // loc-key
+        /// <summary>자동 부위는 지울 수 없다는 상태 줄 글.</summary>
+        public static string AutoPartKept(string name) => Loc.F(AutoPartKeptFormat, name ?? "");
+
         // ── 진단 카드(고급 — 기술 기록은 개발자 도구로) ──
         /// <summary>진단 카드 글 — 기술 기록이 있는 곳(번역하지 않는 개발자 글이라 이 창에 쏟지 않는다).</summary>
         public const string DiagnosticsPointer = "캐릭터를 불러올 때 남긴 기술 기록은 설정 창 '개발자 도구' 탭의 '캐릭터' 카드에 있어요.";   // loc-key

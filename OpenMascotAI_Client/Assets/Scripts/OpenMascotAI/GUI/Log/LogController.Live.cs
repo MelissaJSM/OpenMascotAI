@@ -44,6 +44,9 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>LoadFromServer 호출 번호 — 응답이 오기 전에 다시 조회(검색어 변경·재연결·닫았다 열기)했으면 먼저 보낸 요청의 늦은 응답을 버린다.</summary>
         private int _loadSeq;
 
+        /// <summary>캐릭터가 답하는 중이라 목록 응답이 시간 초과로 끝났다 — 답이 끝나면 다시 읽는다(Update의 ReloadWhenServerIdle, 점검 2026-11-17 K-2).</summary>
+        private bool _reloadWhenIdle;
+
         #region Load / Reload (목록 재조회)
 
         /// <summary>서버에서 목록을 받아 다시 그린다(열기·재연결·검색 공용) — 검색 중이면 그 검색어의 결과만.</summary>
@@ -56,9 +59,12 @@ namespace OpenMascotAI.GUI.Log
             _pendingAppends.Clear();
             var query = _query;
             int seq = ++_loadSeq;
+            _reloadWhenIdle = false;
             // 응답 전: 미연결이면 즉시 대기 안내(RequestLogQuery가 빈 응답을 바로 돌려준다), 연결이면 응답 후 판정 —
-            // 연결 중에 "대화 없음"·"검색 결과 없음"이 먼저 깜빡이지 않게 비워 둔다.
-            ShowEmptyHint(IsServerConnected() ? null : LogLiveView.HintWaitingServer);
+            // 연결 중에 "대화 없음"·"검색 결과 없음"이 먼저 깜빡이지 않게 비워 둔다. 캐릭터가 답하는 중이면 서버가 그 턴 뒤에야 답하므로
+            // 기다리는 까닭을 보인다(K-2).
+            bool busyAtSend = IsServerBusy();
+            ShowEmptyHint(LogLiveView.PendingHint(IsServerConnected(), busyAtSend));
 
             _logRpc.InQuiryLogData(0, 0, query, reply =>
             {
@@ -80,7 +86,16 @@ namespace OpenMascotAI.GUI.Log
                 _lastLogData = list;
                 _truncated = reply.Truncated;
                 _windowStart = reply.WindowStart;
-                ShowEmptyHint(LogSearch.EmptyHint(IsServerConnected(), _lastLogData.Count, query));
+                string hint = LogSearch.EmptyHint(IsServerConnected(), _lastLogData.Count, query);
+                if (reply.TimedOut && IsServerConnected())
+                {
+                    // 연결돼 있는데 응답이 없었다(10초) — "저장된 대화가 없어요"가 아니다(K-2). 캐릭터가 답하는 중이었으면(보낼 때든 지금이든)
+                    // 서버가 그 턴 뒤에 답하려던 것이라, 답이 끝나면 다시 읽는다(ReloadWhenServerIdle). 그 밖의 시간 초과는 안내만 한다(다시 묻기를 되풀이하지 않게).
+                    bool busy = busyAtSend || IsServerBusy();
+                    hint = LogLiveView.TimedOutHint(true, busy);
+                    _reloadWhenIdle = busy;
+                }
+                ShowEmptyHint(hint);
                 if (_lastLogData.Count > 0)
                 {
                     if (_createPrefabsCoroutine != null) StopCoroutine(_createPrefabsCoroutine);
@@ -101,6 +116,14 @@ namespace OpenMascotAI.GUI.Log
             if (!_logsOpen) return;
             LoadFromServer();
             LoadSessions();
+        }
+
+        /// <summary>캐릭터가 답하는 중이라 못 읽은 목록(_reloadWhenIdle)을 답이 끝난 뒤 다시 읽는다 — 창이 열려 있는 동안 Update가 매 프레임 부른다(K-2).</summary>
+        private void ReloadWhenServerIdle()
+        {
+            if (!LogLiveView.ShouldReloadAfterBusy(_reloadWhenIdle, IsServerConnected(), IsServerBusy())) return;
+            _reloadWhenIdle = false;
+            ReloadIfOpen();
         }
 
         #endregion
@@ -185,6 +208,13 @@ namespace OpenMascotAI.GUI.Log
         {
             var client = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
             return client != null && client.IsConnected;
+        }
+
+        /// <summary>캐릭터가 답하는 중인가(ServerClient.IsBusyForSessionOps) — 그동안 서버는 목록·삭제 요청을 그 턴 뒤로 미룬다(K-1·K-2).</summary>
+        private static bool IsServerBusy()
+        {
+            var client = GameManager.Instance != null ? GameManager.Instance.ServerClient : null;
+            return client != null && client.IsBusyForSessionOps;
         }
 
         #endregion

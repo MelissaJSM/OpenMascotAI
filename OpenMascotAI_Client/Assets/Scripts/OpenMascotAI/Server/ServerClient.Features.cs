@@ -53,6 +53,45 @@ namespace OpenMascotAI.Server
         /// <summary>요청 페이로드의 tts 값 — 조용한 모드면 false(서버가 그 발화의 목소리를 만들지 않는다). 구 서버는 이 필드를 무시한다.</summary>
         private static bool TtsWanted => !QuietNow;
 
+        /// <summary>직전 프레임의 조용한 모드 값 — 켜지는 순간을 잡아 나고 있던 목소리를 멈춘다(점검 2026-11-17 K-8).</summary>
+        private bool _quietWas;
+
+        /// <summary>매 프레임 — '목소리 끄기'가 막 켜졌으면(트레이·캐릭터 메뉴·설정 어디서 켰든 settings 값으로 본다) 재생 중·대기 중인 목소리를 멈춘다.</summary>
+        private void TickQuietMode()
+        {
+            bool quiet = QuietNow;
+            if (quiet && !_quietWas) SilenceVoiceNow();
+            _quietWas = quiet;
+        }
+
+        /// <summary>
+        /// '목소리 끄기'를 누른 즉시 소리를 멈춘다(K-8) — 전에는 새로 받는 문장만 소리 없이 보였고 이미 받아 둔 문장은 끝까지 소리가 났다.
+        /// 글·표정은 그대로 둔다: 스트리밍 턴은 재생 중인 문장만 멈추고(재생 루프가 다음 문장으로 넘어가 남은 문장을 자막만으로 잇는다 —
+        /// StreamPlaybackLoop이 차례가 온 문장의 목소리를 버린다), 단발 답(레거시)은 내려받기·재생을 거두고 읽기 시간 대기로 바꾼다.
+        /// </summary>
+        private void SilenceVoiceNow()
+        {
+            if (IsIntroScene() || _audioSource == null) return;
+            if (_streamPlayCo != null)
+            {
+                _audioSource.Stop();
+                return;
+            }
+            // 단발 답(레거시) — 내려받는 중(_activeAudioReq)이거나 재생·재생 뒤 여유 중(_legacyClip)일 때만
+            if (!_hasActiveAnswer || (_activeAudioReq == null && _legacyClip == null)) return;
+            if (_downloadAudioCo != null) { StopCoroutine(_downloadAudioCo); _downloadAudioCo = null; }
+            if (_activeAudioReq != null) { _activeAudioReq.Abort(); _activeAudioReq = null; }
+            if (_audioWaitCo != null) { StopCoroutine(_audioWaitCo); _audioWaitCo = null; }
+            _audioSource.Stop();
+            if (_legacyClip != null)
+            {
+                Destroy(_legacyClip);
+                if (_audioSource.clip == _legacyClip) _audioSource.clip = null;
+                _legacyClip = null;
+            }
+            _audioWaitCo = StartCoroutine(WaitForTextReadRoutine(CalculateReadingDuration(_legacyText)));
+        }
+
         #endregion
 
         #region F22 — 하루 첫 인사
@@ -209,7 +248,8 @@ namespace OpenMascotAI.Server
         /// <summary>한가해진 뒤(재생·대기·입력 전송 없음) 여유 1초가 지나면 가장 오래된 미룬 말을 평소 수신 경로로 다시 흘린다.</summary>
         private void FlushDeferredSpeechIfIdle(float now)
         {
-            bool idle = IsOpen && !_hasActiveAnswer && !_isWaitingForChatResult && !IsUserTyping;
+            // 목소리 없는 답의 말풍선이 읽을 시간 동안 남아 있으면(_bubbleLingerCo, K-3) 그 뒤에 흘린다 — 미뤄 둔 말이 읽던 답을 바로 덮지 않게(전과 같은 순서).
+            bool idle = IsOpen && !_hasActiveAnswer && !_isWaitingForChatResult && !IsUserTyping && _bubbleLingerCo == null;
             if (!_deferredSpeech.ShouldFlush(idle, now) || !_deferredSpeech.TryTake(now, out var frames)) return;
             DebugLog.Verbose("[Deferred] 미뤄 둔 선톡 재생 (" + frames.Count + " 프레임)");
             ReplayDeferred(frames);
@@ -237,6 +277,7 @@ namespace OpenMascotAI.Server
         private void TickFeatures()
         {
             float now = Time.realtimeSinceStartup;
+            TickQuietMode();   // '목소리 끄기'가 막 켜졌으면 나고 있던 목소리를 멈춘다(K-8)
             if (_newConv != null && !_newConv.TimeoutNotified && _newConv.TimedOut(now, ServerAheadOfNewConversation))
                 NotifyNewConversationTimeout();
             if (_greetingDue && IsOpen && _healthOk && !LockScreenActive)

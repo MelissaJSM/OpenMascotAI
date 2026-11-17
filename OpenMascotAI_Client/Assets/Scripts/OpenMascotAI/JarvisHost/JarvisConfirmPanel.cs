@@ -143,7 +143,10 @@ namespace OpenMascotAI.JarvisHost
             if (_open) Answer(false);   // 겹치면 이전 건은 거부
             _onAnswer = onAnswer; _open = true; _req = req;
             var detail = JarvisConfirmText.ClampDetail(req.Detail);
-            _main.text = string.IsNullOrEmpty(detail) ? req.Message : req.Message + "\n\n" + detail;
+            // 제목의 "(29)"가 0이 되면 어떻게 되는지 본문에 적는다(점검 2026-11-17 CU-13) — 시간이 다 되면 '아니오'로 닫히고 실행하지 않는다(AnswerTimeout).
+            int waitSec = Mathf.Max(1, req.WaitSec);
+            string question = req.Message + "\n" + Loc.F("{0}초 안에 고르지 않으면 하지 않아요.", waitSec);
+            _main.text = string.IsNullOrEmpty(detail) ? question : question + "\n\n" + detail;
             LayoutButtons(req.CanRemember);
             // 새 확인은 항상 맨 위(첫 줄 = 질문)부터 보여준다 — 이전 스크립트의 스크롤 위치가 남으면 안 된다.
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;

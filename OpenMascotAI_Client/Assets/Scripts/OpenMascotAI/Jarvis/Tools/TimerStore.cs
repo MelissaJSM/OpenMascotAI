@@ -30,7 +30,10 @@ namespace OpenMascotAI.Jarvis.Tools
         public DateTime Due;
         /// <summary>예약한 시각 — 타이머 길이(Due - Created) 계산용. 구 저장 파일에는 없어서 MinValue일 수 있다.</summary>
         public DateTime Created;
-        /// <summary>none | daily | weekdays | weekly — 알람·리마인더만. 구 저장 파일은 none.</summary>
+        /// <summary>
+        /// none | daily | weekdays | weekends | weekly | 요일 목록("mon,wed,fri") — 알람·리마인더. 되풀이 타이머는 "every:초"(TimerStore.IntervalPrefix).
+        /// 구 저장 파일은 none.
+        /// </summary>
         public string Repeat = TimerStore.RepeatNone;
         /// <summary>반복 예약인가(Repeat가 none이 아님) — 만료 뒤 목록에 남는다.</summary>
         public bool IsRepeating => !string.IsNullOrEmpty(Repeat) && Repeat != TimerStore.RepeatNone;
@@ -63,6 +66,21 @@ namespace OpenMascotAI.Jarvis.Tools
         public const string KindTimer = "timer", KindAlarm = "alarm", KindReminder = "reminder", KindPomodoro = "pomodoro";
         /// <summary>TimerEntry.Repeat 값 — 모델의 repeat 인자와 같은 철자.</summary>
         public const string RepeatNone = "none", RepeatDaily = "daily", RepeatWeekdays = "weekdays", RepeatWeekly = "weekly";
+        /// <summary>주말(토·일) 반복(점검 2026-11-17 T3) — "주말마다"가 weekly로 가 토요일만 울렸다.</summary>
+        public const string RepeatWeekends = "weekends";
+        /// <summary>되풀이 타이머의 Repeat 값 머리 — "every:1800"(초). set_timer의 repeat=true가 만든다("30분마다").</summary>
+        public const string IntervalPrefix = "every:";
+        /// <summary>되풀이 타이머의 가장 짧은 간격(초) — 이보다 짧으면 통보가 겹쳐 쌓인다.</summary>
+        public const int MinIntervalSeconds = 60;
+        /// <summary>요일 목록의 철자(월~일 순서 — 저장·표시 순서) — 모델의 repeat 인자("mon,wed,fri")와 같다.</summary>
+        static readonly string[] DayTokens = { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };
+        static readonly DayOfWeek[] DayOrder =
+        {
+            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday,
+        };
+        const int WeekdayMask = (1 << (int)DayOfWeek.Monday) | (1 << (int)DayOfWeek.Tuesday) | (1 << (int)DayOfWeek.Wednesday)
+                              | (1 << (int)DayOfWeek.Thursday) | (1 << (int)DayOfWeek.Friday);
+        const int WeekendMask = (1 << (int)DayOfWeek.Saturday) | (1 << (int)DayOfWeek.Sunday);
         /// <summary>포모도로 항목의 고정 라벨(취소 시 "포모도로"로 찾는다).</summary>
         public const string PomodoroLabel = "포모도로";
         static readonly string[] KoreanWeekdays = { "일", "월", "화", "수", "목", "금", "토" };   // DayOfWeek 순서(일=0)
@@ -106,10 +124,18 @@ namespace OpenMascotAI.Jarvis.Tools
 
         // ── 추가 ────────────────────────────────────────────────────────────
         /// <summary>지금부터 <paramref name="seconds"/>초 뒤.</summary>
-        public TimerEntry AddTimer(int seconds, string label, DateTime now)
+        public TimerEntry AddTimer(int seconds, string label, DateTime now) => AddTimer(seconds, label, now, false);
+
+        /// <summary>
+        /// 지금부터 <paramref name="seconds"/>초 뒤. repeat가 참이면 같은 길이로 되풀이한다(점검 2026-11-17 T3 — "30분마다"가 한 번짜리로 예약됐다):
+        /// 만료 뒤 목록에 남아 다음 회차로 밀리고, 취소(cancel_timer)해야 멈춘다. 되풀이는 1분 이상만.
+        /// </summary>
+        public TimerEntry AddTimer(int seconds, string label, DateTime now, bool repeat)
         {
             if (seconds <= 0) throw new ArgumentException("타이머는 1초 이상이어야 해요");
-            lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds), now);
+            if (repeat && seconds < MinIntervalSeconds) throw new ArgumentException("되풀이 타이머는 1분 이상이어야 해요");
+            string rep = repeat ? IntervalPrefix + seconds.ToString(CultureInfo.InvariantCulture) : RepeatNone;
+            lock (_gate) return Add(KindTimer, Label(label, "타이머"), now.AddSeconds(seconds), now, rep);
         }
 
         /// <summary>반복 없는 알람(구 호출·테스트용 오버로드).</summary>
@@ -158,40 +184,138 @@ namespace OpenMascotAI.Jarvis.Tools
             }
         }
 
-        /// <summary>빈 값·null은 none. 대소문자 무시. 모르는 값은 ArgumentException(도구가 bad_arg로 돌려준다).</summary>
+        /// <summary>
+        /// 반복 값을 저장 철자로 맞춘다. 빈 값·null은 none, 대소문자 무시. 요일 목록("mon,wed,fri" — 쉼표·공백·가운뎃점 구분, 영어 요일 이름·한국어 요일도
+        /// 받는다)은 월~일 순서로 다시 적고, 일곱 요일 전부는 daily, 월~금은 weekdays, 토·일은 weekends로 접는다(점검 2026-11-17 T3 — 값이 넷뿐이라
+        /// "월수금"이 평일 전부로, "주말마다"가 토요일만 예약됐다). "every:초"는 되풀이 타이머(저장 파일을 다시 읽을 때). 모르는 값은
+        /// ArgumentException(도구가 bad_arg로 돌려준다 — 모델이 고쳐 부른다).
+        /// </summary>
         public static string NormalizeRepeat(string raw)
         {
             var r = (raw ?? "").Trim().ToLowerInvariant();
             switch (r)
             {
                 case "": case RepeatNone: return RepeatNone;
-                case RepeatDaily: case RepeatWeekdays: case RepeatWeekly: return r;
-                default: throw new ArgumentException("반복 주기를 알아듣지 못했어요: " + raw + " (daily / weekdays / weekly)");
+                case RepeatDaily: case RepeatWeekdays: case RepeatWeekly: case RepeatWeekends: return r;
+                case "everyday": case "every day": return RepeatDaily;
+                case "weekend": return RepeatWeekends;
             }
+            if (IntervalSeconds(r) > 0) return r;
+            int mask = ParseDayList(r);
+            if (mask == 0)
+                throw new ArgumentException("반복 주기를 알아듣지 못했어요: " + raw + " (daily / weekdays / weekends / weekly / mon,wed,fri)");
+            if (mask == (WeekdayMask | WeekendMask)) return RepeatDaily;
+            if (mask == WeekdayMask) return RepeatWeekdays;
+            if (mask == WeekendMask) return RepeatWeekends;
+            var sb = new StringBuilder();
+            for (int i = 0; i < DayOrder.Length; i++)
+            {
+                if ((mask & (1 << (int)DayOrder[i])) == 0) continue;
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(DayTokens[i]);
+            }
+            return sb.ToString();
         }
 
-        /// <summary>weekdays인데 첫 시각이 토·일이면 다음 월요일 같은 시각으로.</summary>
+        /// <summary>요일 목록 글 → 요일 비트(비트 번호 = DayOfWeek). 모르는 낱말이 하나라도 있으면 0.</summary>
+        static int ParseDayList(string text)
+        {
+            int mask = 0;
+            foreach (var part in text.Split(new[] { ',', ' ', '/', '·', '+', '&' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int day = DayIndex(part);
+                if (day >= 0) { mask |= 1 << (int)DayOrder[day]; continue; }
+                // 붙여 쓴 한국어 요일("월수금") — 글자마다 요일이어야 한다
+                foreach (char ch in part)
+                {
+                    int one = DayIndex(ch.ToString());
+                    if (one < 0) return 0;
+                    mask |= 1 << (int)DayOrder[one];
+                }
+            }
+            return mask;
+        }
+
+        /// <summary>요일 낱말 하나 → DayOrder 번호(월=0 … 일=6). "mon"·"monday"·"월"·"월요일". 모르면 -1.</summary>
+        static int DayIndex(string word)
+        {
+            var w = (word ?? "").Trim().TrimEnd('.');
+            if (w.EndsWith("요일", StringComparison.Ordinal)) w = w.Substring(0, w.Length - 2);
+            for (int i = 0; i < DayTokens.Length; i++)
+            {
+                if (w == DayTokens[i] || w == KoreanWeekdays[(int)DayOrder[i]]) return i;
+                // 영어 온전한 이름(monday·tuesday…) — 앞 세 글자가 같고 "day"로 끝난다
+                if (w.Length > 3 && w.StartsWith(DayTokens[i], StringComparison.Ordinal) && w.EndsWith("day", StringComparison.Ordinal)) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>반복 값이 가리키는 요일 비트 — weekdays·weekends·요일 목록만. 그 밖(none·daily·weekly·every:초)은 0.</summary>
+        static int DayMask(string repeat)
+        {
+            if (string.IsNullOrEmpty(repeat)) return 0;
+            switch (repeat)
+            {
+                case RepeatNone: case RepeatDaily: case RepeatWeekly: return 0;
+                case RepeatWeekdays: return WeekdayMask;
+                case RepeatWeekends: return WeekendMask;
+            }
+            return IntervalSeconds(repeat) > 0 ? 0 : ParseDayList(repeat);
+        }
+
+        /// <summary>반복 값이 요일을 고른 것이면 그 요일들(월~일 순서), 아니면 빈 배열 — 설정 창 자비스 탭 목록이 요일 이름을 번역해 보인다.</summary>
+        public static DayOfWeek[] RepeatDays(string repeat)
+        {
+            int mask = DayMask(repeat);
+            var days = new List<DayOfWeek>();
+            foreach (var d in DayOrder)
+                if ((mask & (1 << (int)d)) != 0) days.Add(d);
+            return days.ToArray();
+        }
+
+        /// <summary>되풀이 타이머의 간격(초) — "every:1800"이면 1800, 아니면 0.</summary>
+        public static int IntervalSeconds(string repeat)
+        {
+            if (string.IsNullOrEmpty(repeat) || !repeat.StartsWith(IntervalPrefix, StringComparison.Ordinal)) return 0;
+            return int.TryParse(repeat.Substring(IntervalPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int sec) && sec > 0 ? sec : 0;
+        }
+
+        /// <summary>요일을 고른 반복(weekdays·weekends·요일 목록)인데 첫 시각이 그 요일이 아니면, 그 요일이 되는 가장 가까운 날 같은 시각으로.</summary>
         static DateTime FirstOccurrence(DateTime due, string repeat)
         {
-            if (repeat != RepeatWeekdays) return due;
-            while (due.DayOfWeek == DayOfWeek.Saturday || due.DayOfWeek == DayOfWeek.Sunday) due = due.AddDays(1);
+            int mask = DayMask(repeat);
+            if (mask == 0) return due;
+            while ((mask & (1 << (int)due.DayOfWeek)) == 0) due = due.AddDays(1);
             return due;
         }
 
         /// <summary>due 다음 회차 중 now보다 뒤인 첫 시각 — 여러 회차를 놓쳤어도 한 번만 통보하고 미래로 건너뛴다.</summary>
         public static DateTime NextOccurrence(DateTime due, string repeat, DateTime now)
         {
+            int interval = IntervalSeconds(repeat);
+            if (interval > 0)
+            {
+                // 되풀이 타이머 — 놓친 회차 수만큼 한 번에 건너뛴다(앱이 오래 꺼져 있었어도 하루치 회차를 하나씩 돌지 않는다)
+                long missed = now > due ? (long)((now - due).TotalSeconds / interval) : 0;
+                var next = due.AddSeconds((missed + 1) * (double)interval);
+                while (next <= now) next = next.AddSeconds(interval);
+                return next;
+            }
+            int mask = DayMask(repeat);
             var d = due;
             do
             {
                 d = repeat == RepeatWeekly ? d.AddDays(7) : d.AddDays(1);
-                if (repeat == RepeatWeekdays)
-                    while (d.DayOfWeek == DayOfWeek.Saturday || d.DayOfWeek == DayOfWeek.Sunday) d = d.AddDays(1);
+                if (mask != 0)
+                    while ((mask & (1 << (int)d.DayOfWeek)) == 0) d = d.AddDays(1);
             } while (d <= now);
             return d;
         }
 
-        /// <summary>목록 표시·성공 문구용 반복 표식: " (매일)" / " (평일)" / " (매주 금요일)". 반복 아니면 빈 문자열.</summary>
+        /// <summary>
+        /// 목록 표시·성공 문구용 반복 표식: " (매일)" / " (평일)" / " (주말)" / " (매주 금요일)" / " (매주 월·수·금요일)" / " (30분마다)".
+        /// 반복 아니면 빈 문자열.
+        /// </summary>
         public static string RepeatTag(TimerEntry e)
         {
             if (e == null || !e.IsRepeating) return "";
@@ -199,9 +323,20 @@ namespace OpenMascotAI.Jarvis.Tools
             {
                 case RepeatDaily: return " (매일)";
                 case RepeatWeekdays: return " (평일)";
+                case RepeatWeekends: return " (주말)";
                 case RepeatWeekly: return " (매주 " + KoreanWeekdays[(int)e.Due.DayOfWeek] + "요일)";
-                default: return "";
             }
+            int interval = IntervalSeconds(e.Repeat);
+            if (interval > 0) return " (" + Duration(TimeSpan.FromSeconds(interval)) + "마다)";
+            var days = RepeatDays(e.Repeat);
+            if (days.Length == 0) return "";
+            var sb = new StringBuilder(" (매주 ");
+            for (int i = 0; i < days.Length; i++)
+            {
+                if (i > 0) sb.Append('·');
+                sb.Append(KoreanWeekdays[(int)days[i]]);
+            }
+            return sb.Append("요일)").ToString();
         }
 
         /// <summary>라벨 정리 — 비었으면 종류 기본 이름(fallback), 아니면 Trim.</summary>
@@ -387,6 +522,9 @@ namespace OpenMascotAI.Jarvis.Tools
         {
             if (e.Kind != KindAlarm && e.Kind != KindReminder)
             {
+                // 되풀이 타이머는 간격이 길이다 — Due - Created는 회차가 지날수록 늘어난다
+                int interval = IntervalSeconds(e.Repeat);
+                if (interval > 0) return Duration(TimeSpan.FromSeconds(interval)) + " 타이머";
                 var span = e.Due - e.Created;
                 return e.Created > DateTime.MinValue && span.Ticks > 0 ? Duration(span) + " 타이머" : "타이머";
             }

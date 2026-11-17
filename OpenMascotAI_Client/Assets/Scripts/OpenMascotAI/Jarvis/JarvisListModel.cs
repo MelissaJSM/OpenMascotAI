@@ -206,9 +206,17 @@ namespace OpenMascotAI.Jarvis
             {
                 case TimerStore.RepeatDaily: return Loc.T("매일");
                 case TimerStore.RepeatWeekdays: return Loc.T("평일");
+                case TimerStore.RepeatWeekends: return Loc.T("주말");
                 case TimerStore.RepeatWeekly: return Loc.F("매주 {0}", WeekdayName(e.Due.DayOfWeek));
-                default: return "";
             }
+            // 되풀이 타이머("30분마다")와 요일 목록("매주 월요일·수요일·금요일") — 점검 2026-11-17 T3
+            int interval = TimerStore.IntervalSeconds(e.Repeat);
+            if (interval > 0) return Loc.F("{0}마다", JarvisDispatcher.DelayText(interval));
+            var days = TimerStore.RepeatDays(e.Repeat);
+            if (days.Length == 0) return "";
+            var names = new string[days.Length];
+            for (int i = 0; i < days.Length; i++) names[i] = WeekdayName(days[i]);
+            return Loc.F("매주 {0}", string.Join("·", names));
         }
 
         /// <summary>요일 이름(번역).</summary>

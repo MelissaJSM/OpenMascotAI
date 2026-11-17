@@ -428,6 +428,17 @@ namespace OpenMascotAI.Characters
             partGroups = list.ToArray();
         }
 
+        /// <summary>
+        /// name이 이 캐릭터 종류에서 EnsureAutoGroups가 늘 보장하는 자동 부위인가(2D: 머리·몸·가슴·아래 / 3D: 가슴·아래 — 이름은 토큰 그대로 견준다).
+        /// 이런 부위는 지워서 저장해도 다음 로드(Normalize)에 되살아난다 — 표정·모션 설정 창이 [삭제]를 받지 않고 그 까닭을 알리는 데 쓴다(점검 2026-11-17 K-21).
+        /// </summary>
+        public bool IsAutoGroup(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            var tokens = Kind == CharacterKind.Vrm ? VrmAutoGroupTokens : Live2DAutoGroupTokens;
+            return Array.IndexOf(tokens, name) >= 0;
+        }
+
         /// <summary>원자적 저장(SettingsStore.Save와 동일 취지) — 임시 파일 경유 후 교체, 성공 시에만 true.
         /// 교체(File.Replace)는 대상이 일시적으로 잠겨 있으면(백신·인덱서·탐색기류) 튕긴다 — 매핑 창에서
         /// 정책을 연달아 바꾸다 저장 1회가 실패한 제보(2026-08-29)로, 읽기와 같은 정책으로 재시도한다.</summary>

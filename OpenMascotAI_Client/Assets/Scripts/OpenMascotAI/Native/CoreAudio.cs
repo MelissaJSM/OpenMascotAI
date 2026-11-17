@@ -21,7 +21,9 @@ namespace OpenMascotAI.Native
     public static class CoreAudio
     {
         const int EDataFlowRender = 0;   // eRender
+        const int EDataFlowCapture = 1;  // eCapture
         const int ERoleConsole = 0;      // eConsole
+        const int ERoleCommunications = 2;   // eCommunications
         const int CLSCTX_ALL = 0x17;
 
         // ── COM 인터페이스 ────────────────────────────────────────────────
@@ -320,6 +322,57 @@ namespace OpenMascotAI.Native
             var vol = EndpointVolume(out var device);
             try { var ctx = Guid.Empty; Check(vol.SetMute(on, ref ctx), "SetMute"); }
             finally { Release(vol); Release(device); }
+        }
+
+        /// <summary>
+        /// 기본 녹음 장치(마이크)의 음소거 상태 — 기본 장치(eConsole)와 기본 통신 장치(eCommunications)가 서로 다르면 둘 다 음소거일 때만 true
+        /// (회의 앱은 통신 장치를 쓴다). 녹음 장치가 없거나 읽지 못하면 COMException.
+        /// </summary>
+        public static bool GetCaptureMute()
+        {
+            bool any = false, all = true;
+            ForEachDefaultCapture(vol => { Check(vol.GetMute(out bool mute), "GetMute(capture)"); any = true; all &= mute; });
+            return any && all;
+        }
+
+        /// <summary>기본 녹음 장치(마이크) 음소거 켜기/끄기 — 기본 장치와 기본 통신 장치 둘 다. 녹음 장치가 없거나 실패하면 COMException.</summary>
+        public static void SetCaptureMute(bool on)
+        {
+            ForEachDefaultCapture(vol => { var ctx = Guid.Empty; Check(vol.SetMute(on, ref ctx), "SetMute(capture)"); });
+        }
+
+        /// <summary>
+        /// 기본 녹음 장치의 IAudioEndpointVolume마다 act를 부른다 — eConsole 기본 장치는 반드시(없으면 COMException), eCommunications 기본 장치는
+        /// 있고 앞의 것과 다른 장치일 때만. RCW는 여기서 놓아준다.
+        /// </summary>
+        static void ForEachDefaultCapture(Action<IAudioEndpointVolume> act)
+        {
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            try
+            {
+                string firstId = null;
+                foreach (int role in new[] { ERoleConsole, ERoleCommunications })
+                {
+                    IMMDevice device = null;
+                    object volObj = null;
+                    try
+                    {
+                        int hr = enumerator.GetDefaultAudioEndpoint(EDataFlowCapture, role, out device);
+                        if (role == ERoleConsole) Check(hr, "GetDefaultAudioEndpoint(capture)");
+                        if (hr != 0 || device == null) continue;
+                        if (device.GetId(out var id) == 0)
+                        {
+                            if (role != ERoleConsole && string.Equals(id, firstId, StringComparison.OrdinalIgnoreCase)) continue;   // 같은 장치 — 이미 했다
+                            if (role == ERoleConsole) firstId = id;
+                        }
+                        var iid = typeof(IAudioEndpointVolume).GUID;
+                        Check(device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out volObj), "Activate(IAudioEndpointVolume, capture)");
+                        act((IAudioEndpointVolume)volObj);
+                    }
+                    finally { Release(volObj); Release(device); }
+                }
+            }
+            finally { Release(enumerator); }
         }
 
         /// <summary>

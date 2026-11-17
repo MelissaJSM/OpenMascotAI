@@ -41,6 +41,22 @@ namespace OpenMascotAI.Server.Protocol
         }
 
         /// <summary>
+        /// HTTP 머리글(Authorization: Bearer)에 실을 수 있는 값인가 — 정리한 값의 모든 글자가 공백·눈에 보이는 ASCII(0x20~0x7E)일 때만(빈 값은 true).
+        /// 한글 같은 ASCII 밖 글자나 제어 문자가 든 값을 UnityWebRequest.SetRequestHeader에 넘기면 요청을 만들다 실패해 그 코루틴이 멈춘다 —
+        /// 저장된 접속 코드에 한글이 섞이면 시작 화면의 서버 확인이 거기서 멈출 수 있었다(점검 2026-11-17 K-7). 형식 검사(IsWellFormed)보다 느슨하다:
+        /// 형식이 틀려도 실을 수는 있는 값은 그대로 보내 서버가 거절하게 둔다(안내는 '접속 코드가 맞지 않아요').
+        /// </summary>
+        public static bool IsHeaderSafe(string token)
+        {
+            foreach (char c in Normalize(token))
+                if (c < 0x20 || c > 0x7E) return false;
+            return true;
+        }
+
+        /// <summary>머리글에 실을 수 없는 글자가 든 접속 코드를 만났을 때 한 번 띄우는 말풍선 안내(K-7) — 무슨 일인지·할 일.</summary>
+        public static string UnusableNotice => Loc.T("접속 코드에 쓸 수 없는 글자(한글 등)가 들어 있어요. 설정 창 '서버 연결' 탭에서 접속 코드를 다시 붙여 넣어 주세요.");
+
+        /// <summary>
         /// 서버 연결 탭 '접속 코드' 행 아래의 기본 안내(스펙 2026-10-16 character-app-ui §3-5 — 옛 '접속 토큰', 캐릭터 앱 C4c). 관리 패널 화면 이름 '기기 연결'은
         /// Intro/Model/PanelScreens.Devices와 같은 말(이 어셈블리는 Intro를 참조하지 않아 글로 둔다). 씬에 구운 같은 줄의 글(Settings/SettingsLayoutSpec.AccessCodeHint)과
         /// 같은 글이다 — EditMode UiText/SceneTextSourcesTests가 견준다.

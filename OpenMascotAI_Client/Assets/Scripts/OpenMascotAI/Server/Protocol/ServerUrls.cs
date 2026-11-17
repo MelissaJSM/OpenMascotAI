@@ -88,11 +88,13 @@ namespace OpenMascotAI.Server.Protocol
             return url + (url.IndexOf('?') >= 0 ? "&" : "?") + TokenQueryKey + "=" + Uri.EscapeDataString(t);
         }
 
-        /// <summary>HTTP Authorization 머리글 값 "Bearer &lt;토큰&gt;"(앞뒤 공백 제거) — 토큰이 비면 null(머리글을 붙이지 않는다).</summary>
+        /// <summary>HTTP Authorization 머리글 값 "Bearer &lt;토큰&gt;"(앞뒤 공백 제거) — 토큰이 비면 null(머리글을 붙이지 않는다).
+        /// 머리글에 실을 수 없는 글자(한글 등 ASCII 밖·제어 문자)가 든 토큰도 null — 그대로 넘기면 UnityWebRequest가 요청을 만들다 실패한다
+        /// (AccessTokenRules.IsHeaderSafe, 점검 2026-11-17 K-7). 그때는 머리글 없이 보내 서버가 거절하고(401) 화면이 접속 코드를 확인하라고 안내한다.</summary>
         public static string BearerHeader(string token)
         {
             var t = (token ?? "").Trim();
-            return t.Length == 0 ? null : "Bearer " + t;
+            return t.Length == 0 || !AccessTokenRules.IsHeaderSafe(t) ? null : "Bearer " + t;
         }
 
         /// <summary>ip/port/clientId(+기기 종류·이름)로 URL 묶음을 만든다. 빈 ip/port는 기본값으로, 앞뒤 공백은 잘라낸다. 예외를 던지지 않는다.

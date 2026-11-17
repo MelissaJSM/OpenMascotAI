@@ -193,6 +193,32 @@ namespace OpenMascotAI.Jarvis.Tests
                 StringAssert.DoesNotContain("'를", msg, "받침을 모르는 이름 뒤에 '를'만 붙이지 않는다");
         }
 
+        /// <summary>
+        /// 점검 2026-11-17 T1 — 예약 종료·재시작의 확인 문장은 언제 꺼지는지를 보인다. "컴퓨터를 끌까요?"만으로는 모델이 넣은 시간(2시간 → 720초)이
+        /// 보이지 않아 사용자가 걸러 낼 수 없었다.
+        /// </summary>
+        [Test]
+        public void Power_DelayedShutdown_ShowsWhen()
+        {
+            var twelve = JarvisDispatcher.BuildConfirmMessage("power", new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["action"] = "shutdown", ["delay_sec"] = 720.0 }));
+            StringAssert.Contains("12분 뒤에 컴퓨터를 끌까요", twelve);
+            var twoHours = JarvisDispatcher.BuildConfirmMessage("power", new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["action"] = "restart", ["delay_sec"] = 7200.0 }));
+            StringAssert.Contains("2시간 뒤에 컴퓨터를 다시 시작할까요", twoHours);
+            // 지연이 없거나 지연이 뜻 없는 동작(잠금·절전)은 종전 문장
+            StringAssert.StartsWith("컴퓨터를 끌까요", JarvisDispatcher.BuildConfirmMessage("power", new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["action"] = "shutdown", ["delay_sec"] = 0.0 })));
+            StringAssert.StartsWith("컴퓨터를 잠글까요", JarvisDispatcher.BuildConfirmMessage("power", new ToolArgs(new System.Collections.Generic.Dictionary<string, object> { ["action"] = "lock", ["delay_sec"] = 600.0 })));
+        }
+
+        [TestCase(45, "45초")]
+        [TestCase(60, "1분")]
+        [TestCase(90, "1분 30초")]
+        [TestCase(720, "12분")]
+        [TestCase(3600, "1시간")]
+        [TestCase(5400, "1시간 30분")]
+        [TestCase(86400, "24시간")]
+        [TestCase(-5, "0초")]
+        public void DelayText_DropsZeroUnits(int seconds, string expected) => Assert.AreEqual(expected, JarvisDispatcher.DelayText(seconds));
+
         [Test]
         public void UnknownTool_FallsBackToNameAndArgs()
         {

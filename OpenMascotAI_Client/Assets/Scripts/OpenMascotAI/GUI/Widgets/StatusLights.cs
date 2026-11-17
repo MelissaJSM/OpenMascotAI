@@ -49,6 +49,8 @@ namespace OpenMascotAI.GUI.Widgets
 
         StreamingSampleMic _mic;
         ServerClient _server;
+        OpenMascotAI.GUI.SettingsUi.SettingController _settings;   // 창(설정·대화 기록) 때문에 마이크·리얼톡을 쉬는 중인지 묻는다(K-11)
+        bool _windowPaused, _micHeld;             // 이번 프레임 — 창 때문에 쉬는 중 / 그 창이 닫히면 마이크가 다시 켜진다
         Color _lastReal, _lastVad, _lastThink, _lastServer, _lastJarvis;   // 마지막으로 칠한 색 — 같으면 대입을 건너뛴다
 
         // ── 호버 라벨(C6) ────────────────────────────────────────────────────
@@ -104,6 +106,7 @@ namespace OpenMascotAI.GUI.Widgets
             var gm = GameManager.Instance;
             _mic = gm != null ? gm.StreamingSampleMic : null;
             _server = gm != null ? gm.ServerClient : null;
+            _settings = gm != null ? gm.SettingController : null;
         }
 
         /// <summary>다섯 출처를 읽어 각 등의 상태를 정하고 Paint에 넘긴다 — 상태 변경 코드는 표시등을 몰라도 된다. 이어서 호버 라벨을 갱신한다.</summary>
@@ -119,6 +122,8 @@ namespace OpenMascotAI.GUI.Widgets
             _outboundLine = _server != null ? _server.OutboundLightLine : "";
             _causeLine = _server != null ? _server.CauseLine : "";
             _retryIn = _serverLink == ServerLink.AccessThrottled && _server != null ? _server.AccessRetryInSec : 0;
+            _windowPaused = _settings != null && _settings.VoicePausedForWindow;
+            _micHeld = _settings != null && _settings.MicHeldForWindow;
 
             Paint(RealTalk, ref _lastReal, _realOn ? StatusLightState.On : StatusLightState.Off);
             Paint(Vad, ref _lastVad, VadLightRule.Light(_vadReason));
@@ -137,7 +142,8 @@ namespace OpenMascotAI.GUI.Widgets
         string LabelFor(int index) => index switch
         {
             0 => RealTalkLabel(),
-            1 => StatusLightLabels.Vad(_vadReason),
+            // 창을 열어 마이크를 멈춰 둔 동안은 그냥 '꺼짐'이 아니라 왜 쉬는지 — 창을 닫으면 다시 켜진다(K-11)
+            1 => _micHeld && _vadReason == VadLightReason.Off ? StatusLightLabels.MicPausedForWindow : StatusLightLabels.Vad(_vadReason),
             2 => StatusLightLabels.Think(_thinkOn),
             3 => ServerLabel(),
             4 => StatusLightLabels.Jarvis(_jarvisOn),
@@ -149,20 +155,23 @@ namespace OpenMascotAI.GUI.Widgets
         bool _realLabelOn;
         OpenMascotAI.Notifications.DndReason _realLabelDnd;
         int _realLabelSnooze = -1;
+        bool _realLabelPaused;
 
         /// <summary>리얼톡 등 라벨 — 켜짐/꺼짐 + 먼저 말 걸기를 쉬는 까닭(방해 금지, F13 — 판정은 Windows.Watchers.DoNotDisturbGate.Cached). 커서가 등 위에 있을 때만 불린다.</summary>
         string RealTalkLabel()
         {
             var dnd = OpenMascotAI.Windows.Watchers.DoNotDisturbGate.Cached();
             int snooze = dnd == OpenMascotAI.Notifications.DndReason.Snoozed ? OpenMascotAI.Windows.Watchers.DoNotDisturbGate.SnoozeRemainingMinutes() : 0;
-            if (_realLabel == null || _realLabelOn != _realOn || _realLabelDnd != dnd || _realLabelSnooze != snooze)
+            if (_realLabel == null || _realLabelOn != _realOn || _realLabelDnd != dnd || _realLabelSnooze != snooze || _realLabelPaused != _windowPaused)
             {
                 _realLabelOn = _realOn;
                 _realLabelDnd = dnd;
                 _realLabelSnooze = snooze;
+                _realLabelPaused = _windowPaused;
+                // 창(설정·대화 기록)이 열려 있는 동안은 켜져 있어도 화면을 보지 않는다 — 그 줄을 덧붙인다(K-11)
                 _realLabel = StatusLightLabels.RealTalkDetail(_realOn, StatusLightLabels.DndLine(
                     dnd == OpenMascotAI.Notifications.DndReason.Snoozed, snooze,
-                    dnd == OpenMascotAI.Notifications.DndReason.QuietHours, dnd == OpenMascotAI.Notifications.DndReason.BusyApp));
+                    dnd == OpenMascotAI.Notifications.DndReason.QuietHours, dnd == OpenMascotAI.Notifications.DndReason.BusyApp), _windowPaused);
             }
             return _realLabel;
         }
@@ -185,6 +194,9 @@ namespace OpenMascotAI.GUI.Widgets
                 _serverLabelRetry = _retryIn;
                 _serverLabelHotkeyFails = hotkeyFails;
                 _serverLabel = StatusLightLabels.ServerDetail(_serverLink, _quietOn, _outboundLine, _retryIn, StatusLightLabels.HotkeyFailLine(hotkeyFails), _causeLine);
+                // 붙지 못한 동안은 고치는 곳으로 가는 길 한 줄(CU-05 — 그동안 메뉴의 '설정'은 서버 연결 탭을 바로 연다)
+                var fixHint = StatusLightLabels.ServerFixHint(_serverLink);
+                if (fixHint.Length > 0) _serverLabel += "\n" + fixHint;
             }
             return _serverLabel;
         }

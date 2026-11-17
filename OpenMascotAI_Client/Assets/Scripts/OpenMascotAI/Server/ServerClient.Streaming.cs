@@ -72,9 +72,10 @@ namespace OpenMascotAI.Server
 
             // busy = 기존 OnObserveResult 무시 조건과 동일(업로드 중 포함) — 캡처 첨부 업로드 중(Register 전) 도착한 선톡도 승격하지 않는다.
             // 리얼톡을 끈 뒤 도착한 관찰 발화도 승격하지 않는다(끄기 직전 올라간 틱의 늦은 결과, 2026-09-13).
+            // '먼저 말 걸기 쉬기'(방해 금지)를 켠 뒤 도착한 것도 같다(점검 2026-11-17 K-18 — Protocol 조각의 DropObserveSpeechNow).
+            // 이미 재생 중인 관찰 턴의 뒤 문장은 Judge가 Accept하므로 말하던 문장이 도중에 끊기지는 않는다.
             var verdict = _ledger.Judge(seg.turn_id, seg.seq, seg.req_id, Time.realtimeSinceStartup, seg.source,
-                busy: _hasActiveAnswer || _isWaitingForChatResult
-                      || ChatTurnLedger.DropObserveSpeech(seg.source, OpenMascotAI.Settings.RuntimeState.IsRealTalk));
+                busy: _hasActiveAnswer || _isWaitingForChatResult || DropObserveSpeechNow(seg.source));
             if (verdict == SegmentVerdict.Stale)
             {
                 // 취소·선점된 턴의 늦은 프레임(스펙 §3-2), 또는 채팅 대기·재생 중에 도착한 선톡(스펙 2026-09-10 §4-2)
@@ -118,6 +119,7 @@ namespace OpenMascotAI.Server
                 if (_activeAudioReq != null) { _activeAudioReq.Abort(); _activeAudioReq = null; }
                 _panelManager.ResponseTextEnd(true);        // 이전 말풍선 정리 (곧 첫 세그먼트가 다시 연다)
             }
+            TakeOverLingeringBubble();   // 목소리 없는 앞 턴이 읽을 시간 동안 남겨 둔 말풍선(K-3) — 같은 뜻으로 정리한다(Media 조각)
             ResetStreamingState(sendCancel: false);
             // 남아 있던 시스템 안내 문구(오류·설정 안내)를 지우고 시작 — 첫 문장이 그 뒤에 이어 붙지 않게 (스펙 2026-09-02 §5-3).
             // 일시 상태("생각 중…" 등)는 남겨 둔다 — 첫 문장은 오디오를 받은 뒤에야 붙어서, 여기서 비우면 그 사이 빈 말풍선이
@@ -204,6 +206,7 @@ namespace OpenMascotAI.Server
             int next = 0;
             bool finished = false;
             bool anyAudioPlayed = false;
+            bool lastShownSilently = false;           // 마지막 문장을 소리 없이 보였는가 — 도중에 '목소리 끄기'를 누른 턴도 끝에서 읽기 시간을 준다(K-8)
             var shownText = new System.Text.StringBuilder();
             while (!finished)
             {
@@ -212,7 +215,8 @@ namespace OpenMascotAI.Server
                 StreamSegment seg = null;
                 while (true)
                 {
-                    if (_streamSegments.TryGetValue(next, out var s) && s.ready) { seg = s; break; }
+                    // '목소리 끄기'가 켜져 있으면 음성 내려받기를 기다리지 않는다 — 어차피 자막만 보인다(K-8, 늦게 온 클립은 턴 정리가 버린다)
+                    if (_streamSegments.TryGetValue(next, out var s) && (s.ready || QuietNow)) { seg = s; break; }
                     if (_streamEndReceived && _streamTotal >= 0 && next >= _streamTotal) { finished = true; break; }
                     float baseTime = Mathf.Max(waitStart, _streamWaitEpoch);
                     if (Time.realtimeSinceStartup - baseTime > SegmentWaitTimeoutSec)
@@ -225,10 +229,19 @@ namespace OpenMascotAI.Server
                 }
                 if (finished) break;
 
+                // '목소리 끄기'(F10)를 누른 뒤 차례가 온 문장 — 미리 받아 둔 목소리를 버리고 자막만 보인다(점검 2026-11-17 K-8:
+                // 전에는 이미 받아 둔 문장이 끝까지 소리가 났다). 누른 뒤 도착한 문장은 OnChatSegment가 이미 소리 없이 등록한다.
+                if (QuietNow && (seg.clip != null || seg.ttsEnabled))
+                {
+                    if (seg.clip != null) { Destroy(seg.clip); seg.clip = null; }
+                    seg.ttsEnabled = false;
+                }
+
                 // 자막은 이 문장의 재생(또는 읽기) 시작 시점에 누적 (스펙 §6)
                 _panelManager.ResponseTextAppend(seg.text, true);
                 shownText.Append(seg.text).Append(' ');
 
+                lastShownSilently = seg.clip == null && !seg.ttsEnabled;
                 if (seg.clip != null)
                 {
                     anyAudioPlayed = true;
@@ -247,6 +260,8 @@ namespace OpenMascotAI.Server
                         }
                         yield return null;
                     }
+                    // 재생 중에 '목소리 끄기'를 눌러 멈춘 문장(SilenceVoiceNow) — 소리 없이 보인 문장으로 친다(턴 끝에서 읽기 시간을 준다, K-8)
+                    if (QuietNow) lastShownSilently = true;
                 }
                 else if (seg.ttsEnabled)
                 {
@@ -258,17 +273,29 @@ namespace OpenMascotAI.Server
                 next++;
             }
 
-            // 턴 종료 — 오디오가 하나도 없던 턴(TTS 꺼짐)은 전문 기준 읽기 시간으로 1회 대기,
+            // 턴 종료 — 오디오가 하나도 없던 턴(TTS 꺼짐)은 말풍선을 전문 기준 읽기 시간만큼 띄워 두되, 턴 자체(마이크·터치·리얼톡·알림을 막는
+            // _hasActiveAnswer)는 짧은 여유 뒤에 끝낸다(점검 2026-11-17 K-3 — 전에는 읽기 시간 내내 막혔다: 200자면 약 62초).
             // 그 외는 기존과 같은 2초 여유 (기존 WaitForAudioEndRoutine 마무리 순서)
-            if (!anyAudioPlayed && shownText.Length > 0)
-                yield return new WaitForSeconds(CalculateReadingDuration(shownText.ToString()));
+            // 도중에 '목소리 끄기'를 눌러 뒤 문장이 소리 없이 보인 턴(lastShownSilently)도 같은 길로 끝낸다 — 2초 뒤 닫으면 한꺼번에 뜬 글을 읽을 수 없다(K-8).
+            float lingerSec = 0f;
+            if ((!anyAudioPlayed || lastShownSilently) && shownText.Length > 0)
+            {
+                float reading = CalculateReadingDuration(shownText.ToString());
+                yield return new WaitForSeconds(SilentTurnTiming.ReleaseAfterSec(reading));
+                lingerSec = SilentTurnTiming.LingerSec(reading);
+            }
             else
                 yield return _wait2Sec;
             _ledger.EndTurn(myTurn);                 // 자기 턴일 때만 지운다 — 그 사이 승격된 새 턴 보호
-            // 마우스가 말풍선 위에 있으면(읽는 중) 말풍선만 남기고 떠난 뒤 2초에 닫는다(C7) — 턴 자체(마이크 재개·표정)는 여기서 끝낸다.
-            _panelManager.ResponseTextEndUnlessHovered(true);
-            SetLive2DIdle();
-            _hasActiveAnswer = false;
+            if (lingerSec > 0f)
+                EndSilentTurnKeepBubble(lingerSec);  // 말풍선·감정 카드는 남은 읽기 시간 동안 남긴다(Media 조각 — 다음 말이 오면 그 글이 인수한다)
+            else
+            {
+                // 마우스가 말풍선 위에 있으면(읽는 중) 말풍선만 남기고 떠난 뒤 2초에 닫는다(C7) — 턴 자체(마이크 재개·표정)는 여기서 끝낸다.
+                _panelManager.ResponseTextEndUnlessHovered(true);
+                SetLive2DIdle();
+                _hasActiveAnswer = false;
+            }
             _streamPlayCo = null;                   // 자기 자신 — StopCoroutine 대신 참조만 끊는다
             ResetStreamingState(sendCancel: false);
         }

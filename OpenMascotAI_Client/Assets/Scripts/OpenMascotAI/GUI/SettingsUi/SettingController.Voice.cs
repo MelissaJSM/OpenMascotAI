@@ -40,11 +40,23 @@ namespace OpenMascotAI.GUI.SettingsUi
             || (_logController != null && _logController.LogsOpen)
             || (S.Initialized && S.Current.locking.lockingOn);
 
-        /// <summary>창이 열릴 때 — 이미 다른 창 때문에 멈춰 있으면 아무것도 하지 않는다.</summary>
+        /// <summary>
+        /// 창이 열릴 때 — 이미 다른 창 때문에 멈춰 있으면 아무것도 하지 않는다. 실제로 쉬게 되는 것이 있으면(마이크가 켜져 있었거나 리얼톡이 켜져 있다) 실행 동안 한 번
+        /// 말풍선으로 알린다(점검 2026-11-17 K-11 — 창을 열어 둔 동안 마이크와 리얼톡이 안내 없이 멈췄다. 멈추는 것 자체는 그대로). 대기열(PendingNoticeRunner)에 넣어
+        /// 창 열림 안내 말풍선 뒤에 뜨고, 잠금 화면은 따로 알리지 않는다(잠근 동안은 안내가 나오지 않는다). 그 뒤로는 상태등 라벨이 같은 말을 보인다(StatusLights).
+        /// </summary>
         public void PauseVoiceForWindow()
         {
-            if (_voiceGate.OnWindowOpened()) VoiceRecordChecking(true);
+            if (!_voiceGate.OnWindowOpened()) return;
+            bool micWasOn = _microphoneRecord != null && _microphoneRecord.isRecording;
+            VoiceRecordChecking(true);
+            bool locked = S.Initialized && S.Current.locking.lockingOn;
+            if ((micWasOn || RuntimeState.IsRealTalk) && !locked)
+                OpenMascotAI.GUI.Widgets.PendingNoticeRunner.Queue.Enqueue(OpenMascotAI.Localization.Loc.T(WindowVoiceGate.PausedNotice));
         }
+
+        /// <summary>창(설정·대화 기록·잠금) 때문에 마이크·리얼톡을 쉬는 중인가 — 상태등 라벨이 까닭을 보인다(K-11).</summary>
+        public bool VoicePausedForWindow => _voiceGate.Paused;
 
         /// <summary>창이 닫힐 때 — 남은 창이 없을 때만 재개한다. 호출부는 창 플래그를
         /// 내린 **뒤에** 부른다.</summary>

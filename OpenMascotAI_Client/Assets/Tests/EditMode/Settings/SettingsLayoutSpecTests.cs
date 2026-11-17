@@ -500,6 +500,9 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(ToOf("사용자 감정 분석"), Is.EqualTo(SettingLevels.NoticeEmotion), "숨긴 값 알림 이름과 같은 말");
             Assert.That(ToOf("잠금 활성화"), Is.EqualTo("잠그기"));
             Assert.That(ToOf("잠금"), Is.EqualTo("잠그기"), "확인 카드 버튼도 동사");
+            // 점검 2026-11-17 CU-04 — '화면 잠그기'는 Windows 잠금으로 읽혔다: 잠그는 것은 캐릭터 앱이다
+            Assert.That(ToOf("화면 잠그기"), Is.EqualTo("앱 잠그기"));
+            Assert.That(ToOf("화면을 잠글까요? 풀려면 비밀번호가 필요해요."), Is.EqualTo("캐릭터 앱을 잠글까요? 풀려면 비밀번호가 필요해요."));
             Assert.That(ToOf("변경"), Is.EqualTo("바꾸기"));
             var reset = c4c.Single(t => t.Path.EndsWith(SettingsLayoutSpec.ResetConfirmCardId + "/Notice")).To;
             Assert.That(reset, Does.StartWith("설정을 처음 상태로 되돌릴까요? 되돌린 뒤 앱이 다시 시작돼요.").And.Contains("캐릭터 앱 설정").And.Not.Contains("클라이언트"));
@@ -531,6 +534,16 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(ToOf("히트 파츠"), Is.EqualTo("마우스 아래 부위"));
             foreach (var (path, _, newText) in c4d)
                 StringAssert.DoesNotContain("니다", newText, path + " — 해요체");
+            // 점검 2026-11-17 CU-20 — 줄 이름이 문장이라 버튼과 같은 말이 두 번이었다. 줄 이름은 버튼이 말하지 않는 것만(버튼 글의 낱말을 되풀이하지 않는다)
+            foreach (var (row, button) in new[] { ("CheckRow", "CheckButton"), ("ReleaseNotesRow", "ReleaseNotesButton") })
+            {
+                var label = c4d.Single(t => t.Path == UpdateContent + "Card/" + row + "/Label").To;
+                var buttonText = c4d.Single(t => t.Path == UpdateContent + "Card/" + row + "/" + button + "/Text (TMP)").To;
+                foreach (var word in buttonText.Split(' ').Where(w => w.Length >= 2))
+                    StringAssert.DoesNotContain(word, label, row + " — 버튼과 같은 말");
+            }
+            Assert.That(ToOf("새 버전이 있는지 확인해요"), Is.EqualTo(SettingsLayoutSpec.CheckRowLabel));
+            Assert.That(ToOf("받아서 적용하고 앱을 다시 시작해요"), Is.EqualTo(SettingsLayoutSpec.UpdateNowRowLabel));
         }
 
         [Test]
@@ -574,6 +587,8 @@ namespace OpenMascotAI.Settings.Tests
                 "변경 내용 보기", "시작할 때 업데이트 확인", "내려받아 적용하고 다시 시작합니다", "현재 버전",
                 "해당 프로젝트는 MIT 라이선스의 영향을 받으며 일부 라이브러리는 다른 라이선스의 영향을 받습니다.", "- 닉네임 : 멜리사J",
                 "Verbose", "Warn", "화면 바운즈", "히트 파츠", "(로그 없음)",
+                // 점검 2026-11-17 CU-04·CU-20 — 캐릭터 앱 C4c·C4d가 구웠던 글(지금은 '앱 잠그기'·'캐릭터 앱을 잠글까요? …'·짧은 업데이트 줄 이름)
+                "화면 잠그기", "화면을 잠글까요? 풀려면 비밀번호가 필요해요.", "새 버전이 있는지 확인해요", "이번 버전에서 바뀐 점을 봐요", "받아서 적용하고 앱을 다시 시작해요",
             };
             var left = old.Where(t => texts.Contains(t)).Concat(texts.Where(t => t.StartsWith("설정을 처음 상태로 되돌립니다. 되돌린 뒤"))).ToArray();
             Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 탭 베이커 재실행): " + string.Join(", ", left));
@@ -619,7 +634,8 @@ namespace OpenMascotAI.Settings.Tests
                 "폴더의 표정·모션 파일을 이름 기준으로 다시 배정할까요? 지금 지정한 연결은 모두 초기화됩니다.",
             };
             var left = old.Where(t => texts.Contains(t))
-                .Concat(texts.Where(t => t.StartsWith("체크된 모션만 재생됩니다.") || t.StartsWith("표정·모션 만들기: 이 모델의 파라미터로"))).ToArray();
+                .Concat(texts.Where(t => t.StartsWith("체크된 모션만 재생됩니다.") || t.StartsWith("표정·모션 만들기: 이 모델의 파라미터로")
+                                         || t.StartsWith("켜진 모션만 나와요. '캐릭터'는"))).ToArray();   // 마지막은 캐릭터 앱 C8이 구웠던 세 줄 안내(점검 2026-11-17 CU-07 — 짧게)
             Assert.That(left, Is.Empty, "옛 글이 씬에 남아 있다(베이커 미실행 또는 옛 베이커 재실행): " + string.Join(", ", left));
         }
 

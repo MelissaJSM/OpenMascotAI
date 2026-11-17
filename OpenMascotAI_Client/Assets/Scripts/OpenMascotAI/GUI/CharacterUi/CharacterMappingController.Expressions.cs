@@ -106,13 +106,61 @@ namespace OpenMascotAI.GUI.CharacterUi
         {
             if (C.Kind == CharacterKind.Vrm)
             {
-                if (C.VrmMotions != null && C.VrmMotions.Clips.TryGetValue(file, out var vc)) C.VrmDriver?.PlayMotion(vc);
+                if (C.VrmMotions != null && C.VrmMotions.Clips.TryGetValue(file, out var vc)) { C.VrmDriver?.PlayMotion(vc); return; }
+                // 꺼 둔(체크 안 한) 모션 — 모션 세트에는 켜진 것만 실려 있어 전에는 늘 '불러오지 못했어요'였다(점검 2026-11-17 K-15). 2D처럼 그 자리에서 실어 보여 준다.
+                var preview = LoadVrmPreviewClip(file);
+                if (preview != null) C.VrmDriver?.PlayMotion(preview);
                 else CharacterAlert.Show(Loc.T(MappingWindowModel.PreviewTitle), Loc.T(MappingWindowModel.PreviewFailed), file);
                 return;
             }
             var clip = CharacterLoader.LoadMotionForPreview(C, file);
             if (clip == null) { CharacterAlert.Show(Loc.T(MappingWindowModel.PreviewTitle), Loc.T(MappingWindowModel.PreviewFailed), file); return; }
             _emotial?.PlayMotion(clip);
+        }
+
+        // 꺼 둔 3D 폴더 모션의 미리보기용 클립(K-15) — 한 번에 하나만 들고, 다음 미리보기·창 닫기·캐릭터 교체 때 버린다. 모션 세트(VrmMotions)의 것이 아니다.
+        OpenMascotAI.Characters.Vrm.Motion.VrmaClip _vrmPreviewClip;
+        LoadedCharacter _vrmPreviewOwner;   // 그 클립을 실은 캐릭터 — 그사이 바뀌었으면 새 캐릭터의 모션은 건드리지 않는다
+
+        /// <summary>
+        /// 꺼 둔 3D 폴더 모션(.vrma)을 미리보기용으로 싣는다(K-15) — 캐릭터 폴더 안의 파일만, 모션 세트와 같은 자리(Root/VrmaClips) 아래 숨은 인스턴스로.
+        /// 못 실으면 null(까닭은 재빌드 진단에 — 개발자 도구 '캐릭터' 카드). 앞서 들고 있던 미리보기 클립은 먼저 버린다.
+        /// </summary>
+        OpenMascotAI.Characters.Vrm.Motion.VrmaClip LoadVrmPreviewClip(string file)
+        {
+            DisposeVrmPreviewClip();
+            var c = C;
+            if (c == null || c.Root == null || string.IsNullOrEmpty(file)) return null;
+            string path;
+            try { path = Path.Combine(c.Entry.Dir, file); }
+            catch (Exception) { return null; }   // 잘못된 문자 — 매니페스트는 사용자가 손댈 수 있는 텍스트다
+            if (!CharacterPaths.IsInside(c.Entry.Dir, path) || !File.Exists(path)) return null;
+            var holder = c.Root.transform.Find("VrmaClips");
+            var clip = OpenMascotAI.Characters.Vrm.Motion.VrmaClip.LoadSync(path, holder != null ? holder : c.Root.transform, out var err);
+            if (clip == null)
+            {
+                if (!string.IsNullOrEmpty(err)) c.RebuildDiagnostics.Add(err);
+                return null;
+            }
+            _vrmPreviewClip = clip;
+            _vrmPreviewOwner = c;
+            return clip;
+        }
+
+        /// <summary>
+        /// 미리보기용 3D 클립을 버린다 — 아직 재생 큐에 있으면 모션을 먼저 멈춘다(버린 클립을 드라이버가 샘플링하지 않게 — VrmCharacterLoader.RebuildMotionSet과 같은 규칙).
+        /// 그 캐릭터가 이미 사라졌으면(교체) 드라이버는 건드리지 않는다. 여러 번 불러도 안전.
+        /// </summary>
+        void DisposeVrmPreviewClip()
+        {
+            var clip = _vrmPreviewClip;
+            var owner = _vrmPreviewOwner;
+            _vrmPreviewClip = null;
+            _vrmPreviewOwner = null;
+            if (clip == null) return;
+            if (owner != null && owner.Root != null && owner.VrmDriver != null && owner.VrmDriver.IsMotionQueued(clip))
+                owner.VrmDriver.StopAllMotions();
+            clip.Dispose();
         }
     }
 }

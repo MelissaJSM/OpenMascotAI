@@ -71,7 +71,7 @@ namespace OpenMascotAI.Jarvis.Tools
     /// </summary>
     public static class SystemTools
     {
-        /// <summary>시스템 도구 13종을 만든다. paths는 set_wallpaper의 경로 정규화에만 쓴다.</summary>
+        /// <summary>시스템 도구 14종을 만든다. paths는 set_wallpaper의 경로 정규화에만 쓴다.</summary>
         public static IEnumerable<IJarvisTool> Create(JarvisPaths paths)
         {
             yield return new LambdaTool("set_volume", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
@@ -95,6 +95,20 @@ namespace OpenMascotAI.Jarvis.Tools
                 var r = ToolOutcome.Success((on ? "muted" : "unmuted") + RoutedNote());
                 if (prev == on) return r;
                 return r.WithUndo(on ? "음소거" : "음소거 해제", () => Task.FromResult(Audio(() => { CoreAudio.SetMute(prev); return prev ? "다시 음소거했어요" : "음소거를 풀었어요"; })));
+            })));
+
+            // 마이크 음소거(점검 2026-11-17 T2) — 마이크 도구가 없을 때 "마이크 음소거"가 스피커 set_mute로 갔다(실측 10/10). 기본 녹음 장치(통신 장치 포함)를
+            // 음소거한다. 캐릭터 앱의 음성 입력도 같은 마이크라 음소거 뒤에는 말로 다시 풀 수 없다 — 결과 글에 실어 모델이 알리게 한다.
+            yield return new LambdaTool("set_mic_mute", JarvisCategories.System, (a, h, ct) => Task.FromResult(Audio(() =>
+            {
+                bool on = a.GetBool("on", true);
+                bool prev = CoreAudio.GetCaptureMute();
+                CoreAudio.SetCaptureMute(on);
+                var r = ToolOutcome.Success(on
+                    ? "마이크를 음소거했어요 — 이제 말로 불러도 들리지 않으니, 다시 켜려면 글로 '마이크 음소거 풀어줘'라고 하거나 되돌리기를 쓰세요"
+                    : "마이크 음소거를 풀었어요");
+                if (prev == on) return r;
+                return r.WithUndo(on ? "마이크 음소거" : "마이크 음소거 해제", () => Task.FromResult(Audio(() => { CoreAudio.SetCaptureMute(prev); return prev ? "마이크를 다시 음소거했어요" : "마이크 음소거를 풀었어요"; })));
             })));
 
             yield return new LambdaTool("set_app_volume", JarvisCategories.System, (a, h, ct) =>
@@ -400,7 +414,11 @@ namespace OpenMascotAI.Jarvis.Tools
                                 ? "shutdown.exe를 실행하지 못했어요"
                                 : $"shutdown.exe가 거절했어요 (코드 {exit}{(exit == 1190 ? " — 이미 예약된 종료가 있어요, cancel_shutdown으로 먼저 취소하세요" : "")})");
                         string what = act == "shutdown" ? "종료" : act == "restart" ? "재시작" : "로그아웃";
-                        return ToolOutcome.Success(delaySec > 0 && act != "sign_out" ? $"{delaySec}초 뒤 {what}할게요 (cancel_shutdown으로 취소)" : $"{what}할게요");
+                        // 예약 시간은 사람 단위로 돌려준다(점검 2026-11-17 T1) — 모델이 "2시간 뒤"를 720초로 넣고도 "2시간 뒤에 꺼져요"라고 말했다.
+                        // 결과 글이 "12분 뒤(14:15쯤)"이면 모델의 마무리 말이 실제 예약을 따라간다.
+                        return ToolOutcome.Success(delaySec > 0 && act != "sign_out"
+                            ? $"{TimerStore.Duration(TimeSpan.FromSeconds(delaySec))} 뒤({DateTime.Now.AddSeconds(delaySec).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)}쯤) {what}할게요 (cancel_shutdown으로 취소)"
+                            : $"{what}할게요");
                     }
                     default:
                         return ToolOutcome.Failure("unknown_action", $"'{action}' — lock/sleep/hibernate/shutdown/restart/sign_out 중에서 골라주세요");

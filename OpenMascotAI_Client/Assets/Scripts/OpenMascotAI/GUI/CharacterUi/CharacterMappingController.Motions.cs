@@ -207,6 +207,14 @@ namespace OpenMascotAI.GUI.CharacterUi
                 row.transform.Find("Buttons/Remove")?.GetComponent<Button>()?.onClick.AddListener(() =>
                 {
                     if (M == null || index >= M.partGroups.Length) return;
+                    // 자동 부위(2D 머리·몸·가슴·아래 / 3D 가슴·아래)는 지워도 다음 로드에 되살아난다(CharacterManifest.EnsureAutoGroups) — 지우는 척하지 않고
+                    // 상태 줄로 까닭을 알린다(점검 2026-11-17 K-21)
+                    if (M.IsAutoGroup(M.partGroups[index].name))
+                    {
+                        HideConfirm();
+                        SetStatus(MappingWindowModel.AutoPartKept(M.partGroups[index].name), warn: true);
+                        return;
+                    }
                     // 바로 지우지 않고 확인 카드로 — 그 부위 이름과 함께 사라지는 터치 반응을 말한다(스펙 2026-10-16 character-app-ui §9-2, 캐릭터 앱 C6)
                     ShowConfirm(OpenMascotAI.Settings.ConfirmText.GroupDelete(M.partGroups[index].name), OpenMascotAI.Settings.ConfirmText.GroupDeleteOk, true,
                         () => RemoveGroup(index));

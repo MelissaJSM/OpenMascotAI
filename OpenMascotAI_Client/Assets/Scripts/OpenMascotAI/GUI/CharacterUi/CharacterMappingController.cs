@@ -134,10 +134,11 @@ namespace OpenMascotAI.GUI.CharacterUi
         /// <summary>창이 켜질 때 — Bind가 끝났으면 최신 매니페스트로 다시 채운다.</summary>
         void OnEnable() { if (_host != null) Populate(); }
         /// <summary>창이 닫힐 때 — 고르기 대기를 풀고(터치 억제 해제) 미리보기 표정을 되돌린다.</summary>
-        void OnDisable() { SetPicking(-1); StopPreview(); }
+        void OnDisable() { SetPicking(-1); StopPreview(); DisposeVrmPreviewClip(); }   // 꺼 둔 3D 모션의 미리보기 클립도 버린다(K-15)
         /// <summary>CharacterClicked·CharacterChanged·'고급 설정 보기' 구독 해제.</summary>
         void OnDestroy()
         {
+            DisposeVrmPreviewClip();
             if (_drag != null) _drag.CharacterClicked -= OnCharacterClicked;
             if (_host != null) _host.CharacterChanged -= OnCharacterChanged;
             if (_viewHooked) OpenMascotAI.GUI.SettingsUi.SettingsViewFilter.ViewChanged -= ApplyView;
@@ -204,7 +205,7 @@ namespace OpenMascotAI.GUI.CharacterUi
         }
 
         /// <summary>캐릭터 교체 알림 — 미리보기를 먼저 정리하고, 창이 떠 있으면 새 캐릭터로 다시 채운다.</summary>
-        void OnCharacterChanged(LoadedCharacter _) { StopPreview(); if (isActiveAndEnabled) Populate(); }   // 미리보기 코루틴이 새 캐릭터의 표정을 지우지 않게 먼저 정리(2026-08-18 리뷰)
+        void OnCharacterChanged(LoadedCharacter _) { StopPreview(); DisposeVrmPreviewClip(); if (isActiveAndEnabled) Populate(); }   // 미리보기 코루틴이 새 캐릭터의 표정을 지우지 않게 먼저 정리(2026-08-18 리뷰)
 
         /// <summary>현재 로드된 캐릭터(없으면 null).</summary>
         LoadedCharacter C => _host != null ? _host.Current : null;

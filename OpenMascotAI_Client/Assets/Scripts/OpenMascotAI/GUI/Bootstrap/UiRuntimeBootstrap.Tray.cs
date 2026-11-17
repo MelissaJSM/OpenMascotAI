@@ -83,14 +83,27 @@ namespace OpenMascotAI.GUI.Bootstrap
             System.Func<bool> unlocked = () => lockPanelGo == null || !lockPanelGo.activeSelf;
             // 아래에서 만드는 트레이 — '캐릭터 보이기'가 숨기기 전에 트레이가 실제로 설치됐는지 본다(람다가 나중 대입을 잡는다).
             TrayIconService trayRef = null;
+            // 캐릭터를 숨긴 채(창이 통째로 숨는다) 창을 여는 항목(설정·대화 기록·탭 지름길)을 누르면 보이지 않는 창이 열리고, 열린 창 때문에 마이크·리얼톡까지
+            // 멈췄다(점검 2026-11-17 K-6). 창을 여는 항목은 캐릭터 창부터 다시 보인다 — 잠금 규칙은 그대로다(부르는 쪽이 unlocked()를 먼저 본다).
+            System.Action revealWindow = () => { if (app != null && !app.MascotVisible) app.SetMascotVisible(true); };
 
             var actions = new TrayMenuActions
             {
                 Locked = () => !unlocked(),
                 // 열려 있으면 앞으로 가져오기만(C3) — 토글이면 창을 찾으려고 다시 누른 사람의 편집이 사라졌다.
-                OpenSettings = () => { if (unlocked() && settingCtrl != null) settingCtrl.OpenOrFocus(); },
+                // 서버에 붙지 못한 동안 새로 여는 창은 서버 연결 탭부터 보인다 — 원인과 [관리 패널 열기]가 그 탭에 있다(CU-05, TrayMenuModel.SettingsOpensAtServerTab).
+                // 이미 열려 있으면 탭을 바꾸지 않는다(편집 중인 탭을 빼앗지 않게).
+                OpenSettings = () =>
+                {
+                    if (!unlocked() || settingCtrl == null) return;
+                    revealWindow();
+                    if (!settingCtrl.SettingsOpen && server != null && TrayMenuModel.SettingsOpensAtServerTab(server.Link))
+                        settingCtrl.OpenAtTab((int)UISettingEnums.TabsEnum.Server);
+                    else
+                        settingCtrl.OpenOrFocus();
+                },
                 // 대화 기록도 같은 꼴(C9 — C7·C8 검토 후속 M-3): 토글이면 다른 창 뒤에 열려 있던 창이 닫히기만 했다
-                OpenLogs = () => { if (unlocked() && logCtrl != null) logCtrl.OpenOrFocus(); },
+                OpenLogs = () => { if (unlocked() && logCtrl != null) { revealWindow(); logCtrl.OpenOrFocus(); } },
                 // '캐릭터 보이기' 토글(C10 — 옛 '마스코트 표시') — 숨김 ↔ 표시. 창이 숨으면 화면에 누를 것이 없어 트레이가 확실한 복구 경로다.
                 // 잠금 중에도 막지 않는다 — 창을 되살려 봐야 보이는 건 잠금 패널이라 우회가 아니고,
                 // 여기서 막으면 '숨긴 채 잠긴' 상태에서 빠져나올 길이 사라진다.
@@ -170,15 +183,31 @@ namespace OpenMascotAI.GUI.Bootstrap
                 ToggleRealTalk = () =>
                 {
                     if (!unlocked() || settingCtrl == null) return;
+                    // 서버가 끊긴 동안에는 켜지 않고 알린다(점검 2026-11-17 K-25) — 재접속 시도가 실패할 때마다 리얼톡·생각 모드를 끄므로(ServerClient.Transport)
+                    // 체크가 들어갔다가 말없이 풀렸다. 옛 화면 버튼은 끊긴 동안 눌리지 않았는데(SetMainUiInteractable) 그 버튼들이 트레이로 옮겨 오며 막는 곳이 없어졌다.
+                    if (!TrayMenuModel.CanToggleServerMode(RuntimeState.IsRealTalk, server != null && server.IsConnected))
+                    {
+                        gm.ActionManager?.AnnounceText(TrayMenuModel.NeedsServerNotice);
+                        return;
+                    }
                     settingCtrl.OnClickRealTalk();
                     if (server != null) server.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.RealTalk, RuntimeState.IsRealTalk);
+                    // 켜고 끈 뒤 그 모드가 무엇을 하는지 한 줄(CU-01 — '먼저 말 걸기 쉬기'와 같은 길)
+                    gm.ActionManager?.AnnounceText(TrayMenuModel.ModeNotice(TrayMode.RealTalk, RuntimeState.IsRealTalk));
                 },
                 RealTalkOn = () => RuntimeState.IsRealTalk,
                 ToggleThink = () =>
                 {
                     if (!unlocked() || toggleManager == null) return;
+                    // 리얼톡과 같은 규칙(K-25) — 끊긴 동안에는 켜지 않고 알린다
+                    if (!TrayMenuModel.CanToggleServerMode(RuntimeState.IsThink, server != null && server.IsConnected))
+                    {
+                        gm.ActionManager?.AnnounceText(TrayMenuModel.NeedsServerNotice);
+                        return;
+                    }
                     toggleManager.IsThink();
                     if (server != null) server.NoteUserToggle(OpenMascotAI.Server.Protocol.RestorableFeature.Think, RuntimeState.IsThink);
+                    gm.ActionManager?.AnnounceText(TrayMenuModel.ModeNotice(TrayMode.Think, RuntimeState.IsThink));
                 },
                 ThinkOn = () => RuntimeState.IsThink,
                 // 자비스 모드 마스터 — 설정 탭 토글과 같은 필드(jarvis.enabled). 설정창 밖 기록이라
@@ -197,6 +226,7 @@ namespace OpenMascotAI.GUI.Bootstrap
                     // 자비스 마스터 한 줄만 다시 읽는다 — LoadAll(gm)은 설정창 전체 위젯을 저장값으로 되돌려
                     // 사용자가 편집 중이던 다른 탭의 미확정 값을 날려 버린다(트레이 토글의 관할 밖).
                     gm.JarvisTab?.RefreshMaster();
+                    gm.ActionManager?.AnnounceText(TrayMenuModel.ModeNotice(TrayMode.Jarvis, j.enabled));   // 그 모드가 무엇을 하는지 한 줄(CU-01)
                 },
                 JarvisOn = () => S.Current != null && S.Current.jarvis.enabled,
                 ToggleDockLeft = () =>
@@ -217,11 +247,12 @@ namespace OpenMascotAI.GUI.Bootstrap
                 // 메뉴 구성은 그대로라 익숙함이 유지된다.
                 // 2026-10 탭 재구성(스펙 2026-10-16 character-app-ui §2-4): '잠금·비밀번호'는 합친 잠금 탭(맨 위 — 잠그기 카드 아래 '비밀번호 바꾸기' 카드),
                 // '설정 초기화…'는 일반 탭 맨 아래 빨간 카드 — 탭을 연 뒤 그 카드가 보이게 스크롤한다(이름·묶음은 캐릭터 앱 C7 — 스펙 §6).
-                OpenLock = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock),
-                OpenGuide = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Guide),
-                OpenAbout = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.About),
-                ResetSettings = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Etc, OpenMascotAI.Settings.SettingsLayoutSpec.ResetCardId),
-                OpenUpdate = () => OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Update),
+                // 탭 지름길도 창을 여는 항목이라 숨겨 둔 캐릭터 창부터 보인다(K-6 — 잠금 중이면 보이지 않고, OpenTab도 아무것도 하지 않는다)
+                OpenLock = () => { if (unlocked()) revealWindow(); OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Lock); },
+                OpenGuide = () => { if (unlocked()) revealWindow(); OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Guide); },
+                OpenAbout = () => { if (unlocked()) revealWindow(); OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.About); },
+                ResetSettings = () => { if (unlocked()) revealWindow(); OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Etc, OpenMascotAI.Settings.SettingsLayoutSpec.ResetCardId); },
+                OpenUpdate = () => { if (unlocked()) revealWindow(); OpenTab(settingCtrl, unlocked, UISettingEnums.TabsEnum.Update); },
                 Restart = () =>
                 {
                     if (s_restarting) return; // 이중 실행 가드 — 새 프로세스 2개 기동 방지

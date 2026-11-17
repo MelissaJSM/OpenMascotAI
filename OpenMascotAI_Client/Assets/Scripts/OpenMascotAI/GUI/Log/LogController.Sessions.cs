@@ -373,7 +373,9 @@ namespace OpenMascotAI.GUI.Log
         /// <summary>'이 대화 삭제' — 기존 확인 카드(AllDeleteAlert)를 세션 모드 문구로 띄운다. 답은 DeleteAllLogs(bool)이 받아 LastAnsweredSessionId로 DeleteSessionNow를 부른다.</summary>
         private void ConfirmDeleteSession(int sessionId)
         {
-            if (_paneBusy || !_deletePrompt.BeginSession(sessionId)) return;
+            if (_paneBusy) return;
+            if (!_sampleMode && RefuseIfServerBusy()) return;   // 캐릭터가 답하는 중이면 카드를 열기 전에 안내(점검 2026-11-17 K-1 — DeleteSessionNow의 가드는 그대로)
+            if (!_deletePrompt.BeginSession(sessionId)) return;
             _deleteTarget = null;
             ShowDeleteConfirm();
         }

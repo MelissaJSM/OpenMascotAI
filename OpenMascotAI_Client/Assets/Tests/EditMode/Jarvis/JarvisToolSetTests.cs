@@ -15,8 +15,10 @@ namespace OpenMascotAI.Jarvis.Tests
         /// <summary>
         /// 서버 카탈로그(Core/jarvis/catalog.py)에서 클라이언트가 실행하는 도구 개수 — 카탈로그 96개 중 서버 실행 4개(웹 2·기억 2)를 뺀 92개.
         /// K10(S9 클라 몫): 늘 미지원으로 답하던 3개(clipboard_history·ocr_active_window·set_night_light)를 빼고(94 → 91) view_file을 더했다(→ 92).
+        /// 점검 2026-11-17: 마이크 음소거(set_mic_mute)를 더했다(→ 93). 서버가 프롬프트에서 뺀 4개(get_battery·run_command·press_key·speed_test_open)는
+        /// 저장된 루틴이 쓸 수 있어 클라에 그대로 둔다. 서버 카탈로그는 98개(서버 실행 5개 — 웹 2·기억 2·계산 1).
         /// </summary>
-        const int ExpectedToolCount = 92;
+        const int ExpectedToolCount = 93;
 
         static List<IJarvisTool> All()
         {

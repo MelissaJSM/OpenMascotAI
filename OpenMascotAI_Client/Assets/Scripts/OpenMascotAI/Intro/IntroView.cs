@@ -136,8 +136,9 @@ namespace OpenMascotAI.Intro
             StartIndeterminate();
         }
 
-        /// <summary>확정 바로 전환하고 다운로드 라벨 표시.</summary>
-        public void ShowDownload(string label, string status)
+        /// <summary>확정 바로 전환하고 다운로드 라벨 표시. skipLabel이 있으면 버튼 행에 오른쪽 버튼 하나만 그 글로 보인다 — 받는 동안 그만두고
+        /// 넘어갈 길(시작 화면의 업데이트 받기, 점검 2026-11-17 K-17 — 씬의 기존 버튼을 쓴다). 없으면 전처럼 버튼 행을 숨긴다(말 감지 파일 받기).</summary>
+        public void ShowDownload(string label, string status, string skipLabel = null)
         {
             RestoreBaseLayout();
             StopIndeterminate();
@@ -147,7 +148,13 @@ namespace OpenMascotAI.Intro
             downloadLabel.text = label;
             downloadMeta.text = "";
             SetDownloadMetaVisible(true);
-            buttonRow.SetActive(false);
+            bool skippable = !string.IsNullOrEmpty(skipLabel);
+            if (skippable)
+            {
+                SetRetryVisible(false);   // 다른 화면(실패·질문·원인)이 다시 보인다
+                continueButtonLabel.text = skipLabel;
+            }
+            buttonRow.SetActive(skippable);
             SetNotesVisible(false);
             SetFill(0f);
         }

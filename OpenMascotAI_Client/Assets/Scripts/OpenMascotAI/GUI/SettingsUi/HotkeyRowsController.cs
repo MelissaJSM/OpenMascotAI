@@ -41,8 +41,16 @@ namespace OpenMascotAI.GUI.SettingsUi
         public const string HintName = "HotkeyHint";
         /// <summary>카드 머리(번역 키).</summary>
         public const string HeaderText = "단축키";   // loc-key
-        /// <summary>안내 줄 기본 문구(번역 키).</summary>
+        /// <summary>안내 줄 기본 문구(번역 키) — 씬에 구운 글이기도 하다(옛 QuietHotkeyUiBaker가 이 상수로 대조한다 — 바꾸지 않는다).</summary>
         public const string HintText = "줄의 버튼을 누른 다음 쓸 키를 누르세요. Esc는 취소, Backspace·Delete는 지우기예요. 바꾼 키는 확인을 누르면 적용돼요.";   // loc-key
+        /// <summary>
+        /// 안내 줄 둘째 줄(번역 키) — '화면 캡처'가 무엇을 하는지(점검 2026-11-17 CU-12: 파일로 저장하는 기능으로 읽혔고, 기본 키 Pause가 없는 키보드에서는 트레이·우클릭
+        /// 메뉴가 길이다). 런타임이 첫 줄 뒤에 붙여 쓴다(DefaultHint — 칸 높이는 글을 따라 커진다, GUI/Widgets/TextHeightFit).
+        /// </summary>
+        public const string CaptureHintText = "화면 캡처·영역 캡처는 다음 메시지에 붙일 그림을 찍어요. 화면 캡처는 트레이·우클릭 메뉴에서도 할 수 있어요.";   // loc-key
+
+        /// <summary>안내 줄에 평소 보이는 글(번역 적용) — 첫 줄(키 바꾸는 법) + 둘째 줄(캡처가 하는 일).</summary>
+        static string DefaultHint => Loc.T(HintText) + "\n" + Loc.T(CaptureHintText);
 
         /// <summary>키를 기다리는 최대 시간(초) — 지나면 바꾸지 않고 끝낸다.</summary>
         const float CaptureTimeoutSec = 15f;
@@ -115,7 +123,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             var c = card.gameObject.AddComponent<HotkeyRowsController>();
             c._hint = card.Find(HintName)?.GetComponent<TMP_Text>();
             for (int i = 0; i < HotkeyRules.Actions.Length; i++) c.AddRow(template, rows, HotkeyRules.Actions[i], i, bindings);
-            c.ShowHint(Loc.T(HintText), false);
+            c.ShowHint(DefaultHint, false);
             return c;
         }
 
@@ -170,7 +178,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             _captureStartedAt = Time.unscaledTime;
             HotkeyRules.PrimeScan(s_readKeyState, _held);   // 이미 누르고 있던 키·전에 눌렸던 키(최하위 비트)는 새 입력이 아니다
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
-            ShowHint(Loc.T(HintText), false);
+            ShowHint(DefaultHint, false);
             Paint(row);
         }
 
@@ -208,12 +216,12 @@ namespace OpenMascotAI.GUI.SettingsUi
             {
                 case HotkeyPressKind.Cancel:
                     EndCapture(true);
-                    ShowHint(Loc.T(HintText), false);
+                    ShowHint(DefaultHint, false);
                     return;
                 case HotkeyPressKind.Clear:
                     EndCapture(false);
                     row.Commit(default);
-                    ShowHint(Loc.T(HintText), false);
+                    ShowHint(DefaultHint, false);
                     return;
                 case HotkeyPressKind.Reject:
                     ShowHint(HotkeyRules.Format(press.Combo) + " — " + HotkeyRules.RejectText(press.Reason), true);
@@ -227,7 +235,7 @@ namespace OpenMascotAI.GUI.SettingsUi
                     }
                     EndCapture(false);
                     row.Commit(press.Combo);
-                    ShowHint(Loc.T(HintText), false);
+                    ShowHint(DefaultHint, false);
                     return;
             }
         }

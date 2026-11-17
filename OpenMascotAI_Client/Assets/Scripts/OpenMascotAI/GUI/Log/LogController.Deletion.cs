@@ -34,6 +34,8 @@ namespace OpenMascotAI.GUI.Log
             var target = RightClickVariable.logObject;
             RightClickVariable.Reset();   // 메뉴 선택 상태는 바로 놓는다 — 대상은 확인 카드 상태가 들고 있다
 
+            // 캐릭터가 답하는 중이면 카드를 열지 않고 안내만(점검 2026-11-17 K-1 — 세션 전환·이름 변경과 같은 가드). 예시 대화(-logsample)는 막지 않는다.
+            if (!_sampleMode && RefuseIfServerBusy()) return;
             if (logID <= 0 || target == null || !_deletePrompt.BeginOne(logID)) return;
             _deleteTarget = target;
             ShowDeleteConfirm();
@@ -75,6 +77,8 @@ namespace OpenMascotAI.GUI.Log
         {
             if (logID <= 0) return;
             if (SampleBlocks("delete_log")) return;   // 예시 대화의 행은 서버에 없다(-logsample)
+            // 카드를 열어 둔 사이 캐릭터가 답하기 시작했으면 보내지 않는다 — 서버는 그 턴 뒤에 지우는데 클라는 10초 뒤 실패로 알렸다(K-1).
+            if (RefuseIfServerBusy()) return;
             _logRpc.DeleteLogData(logID, ok =>
             {
                 if (ok)
@@ -115,6 +119,8 @@ namespace OpenMascotAI.GUI.Log
             }
             if (action != LogDeleteAction.DeleteAll) return;   // 앞에서 처리하지 않은 모드가 전체 삭제로 흘러들지 않게
             if (SampleBlocks("delete_all")) return;   // 예시 대화로 그리는 중에는 실제 기록을 지우지 않는다(-logsample)
+            // 카드를 열어 둔 사이 캐릭터가 답하기 시작했으면 보내지 않는다 — "지우지 못했어요" 뒤 턴이 끝나면 서버가 실제로 지웠다(K-1).
+            if (RefuseIfServerBusy()) return;
 
             OpenMascotAI.GUI.Widgets.ContextMenu.Close(); // 삭제될 행을 가리키던 컨텍스트 메뉴 정리 (스테일 대상 방지)
             // memoryState(요약 상태) 리셋은 서버가 원자적으로 처리 — 클라이언트 측 후처리 없음

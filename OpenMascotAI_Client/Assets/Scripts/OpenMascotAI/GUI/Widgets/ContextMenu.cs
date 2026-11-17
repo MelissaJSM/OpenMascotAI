@@ -221,9 +221,11 @@ namespace OpenMascotAI.GUI.Widgets
                 });
             }
 
-            // 켜진 토글 표시. 폰트 글리프(✓)는 폰트에 없으면 두부가 되므로 스프라이트로 그린다.
-            if (item.Checked == true)
+            // 토글 표시 — 켜짐은 강조색 점, 꺼짐은 흐린 빈 동그라미(점검 2026-11-17 CU-03: 꺼진 스위치에는 아무 표시가 없어 '새 대화 시작' 같은 실행 항목과
+            // 똑같이 보였다). 폰트 글리프(✓·○)는 폰트에 없으면 두부가 되므로 같은 원 스프라이트로 그린다.
+            if (item.Checked != null)
             {
+                bool on = item.Checked == true;
                 var dot = NewRect("Check", itemRt);
                 dot.anchorMin = new Vector2(0f, 0.5f);
                 dot.anchorMax = new Vector2(0f, 0.5f);
@@ -233,8 +235,22 @@ namespace OpenMascotAI.GUI.Widgets
                 dot.anchoredPosition = new Vector2(LabelIndentPlain + 4f, 0f);
                 var dotImg = dot.gameObject.AddComponent<Image>();
                 dotImg.sprite = UiSprites.Circle;
-                dotImg.color = UiTheme.Accent;
+                dotImg.color = on ? UiTheme.Accent : UiTheme.TrackOff;
                 dotImg.raycastTarget = false;
+                if (!on)
+                {
+                    // 빈 동그라미 — 가운데에 카드 바탕색 원을 한 겹 얹어 테두리(2px)만 남긴다(새 그림 없이)
+                    var hole = NewRect("Hole", dot);
+                    hole.anchorMin = new Vector2(0.5f, 0.5f);
+                    hole.anchorMax = new Vector2(0.5f, 0.5f);
+                    hole.pivot = new Vector2(0.5f, 0.5f);
+                    hole.sizeDelta = new Vector2(4f, 4f);
+                    hole.anchoredPosition = Vector2.zero;
+                    var holeImg = hole.gameObject.AddComponent<Image>();
+                    holeImg.sprite = UiSprites.Circle;
+                    holeImg.color = UiTheme.Surface;
+                    holeImg.raycastTarget = false;
+                }
             }
 
             var labelRt = NewRect("Label", itemRt);

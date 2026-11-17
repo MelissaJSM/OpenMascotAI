@@ -101,8 +101,8 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(names, Is.EquivalentTo(new[]
             {
                 "대기 모션 간격", "최대 프레임", "화면 품질 세부", "한 번 더 묻기 세부", "도구 허용", "실행 기록 남기기", "한도",
-                "파일 색인", "캐릭터 말투(LoRA)", "포트 번호", "리얼톡 세부", "알림 거르기", "감정 상태 함께 보내기",
-            }), "스펙 §4-6의 알림 이름 13개");
+                "파일 색인", "캐릭터 말투(LoRA)", "리얼톡 세부", "알림 거르기", "감정 상태 함께 보내기",
+            }), "스펙 §4-6의 알림 이름 13개에서 '포트 번호'를 뺀 12개 — 포트는 기본 보기로 올라가 숨긴 값이 아니다(점검 2026-11-17 K-12)");
         }
 
         [Test]
@@ -195,9 +195,10 @@ namespace OpenMascotAI.Settings.Tests
             Assert.That(SettingLevels.LevelOfPath("characters.states[].cameraYaw"), Is.EqualTo(SettingLevel.Basic));
             Assert.That(SettingLevels.Find("Monitoring/ConnectionCard/IP/MyIPViewButton").Level, Is.EqualTo(SettingLevel.Hidden));
             Assert.That(SettingLevels.LevelOfPath("graphics.custom.dynamicResolution"), Is.EqualTo(SettingLevel.Hidden));
-            // 서버 연결: 주소·접속 코드는 기본, 포트는 고급(스펙 §3-5). '고급 설정 보기' 값 자체는 내부 칸.
+            // 서버 연결: 주소·접속 코드·포트 모두 기본(포트는 스펙 §3-5에서 고급이었다 — 점검 2026-11-17 K-12: 시작 화면이 "포트 번호를 확인"하라는데 그 칸이
+            // 고급에 숨어 있었다). '고급 설정 보기' 값 자체는 내부 칸.
             Assert.That(SettingLevels.LevelOfPath("server.ip"), Is.EqualTo(SettingLevel.Basic));
-            Assert.That(SettingLevels.LevelOfPath("server.port"), Is.EqualTo(SettingLevel.Advanced));
+            Assert.That(SettingLevels.LevelOfPath("server.port"), Is.EqualTo(SettingLevel.Basic));
             Assert.That(SettingLevels.LevelOfPath("misc.showAdvanced"), Is.EqualTo(SettingLevel.Internal));
             Assert.That(SettingLevels.LevelOfPath("nope.nothing"), Is.Null);
         }
@@ -209,6 +210,7 @@ namespace OpenMascotAI.Settings.Tests
             foreach (var id in new[]
             {
                 "Monitoring/ConnectionCard/IP", "Monitoring/ConnectionCard/AccessToken", "Monitoring/ConnectionCard/AccessTokenHint", "Monitoring/StatusCard/Status",
+                "Monitoring/ConnectionCard/ServerPort",   // 점검 2026-11-17 K-12 — 포트는 기본 보기로
                 "Etc/LanguageCard/UiLanguage", "Etc/WindowScaleCard/WindowScale", "Etc/StartupCard/IsLaunchOnStartup", "Etc/StartupCard/IsRestoreLastState",
                 "Etc/StartupCard/IsDailyGreeting", "Etc/RealTalkCard/SpeakLevel", "Etc/NotificationFilterCard/AlertNotification", "Etc/DoNotDisturbCard/DndScheduleToggle",
                 "Etc/DoNotDisturbCard/DndHint", "Etc/HotkeyCard", "Etc/ResetCard/ResetRow", "Etc/ResetConfirmCard",
@@ -218,7 +220,7 @@ namespace OpenMascotAI.Settings.Tests
                 Assert.That(SettingLevels.Find(id)?.Level, Is.EqualTo(SettingLevel.Basic), id);
             foreach (var id in new[]
             {
-                "Monitoring/ConnectionCard/ServerPort", "Monitoring/GpuCard", "Monitoring/RebootCard", "Monitoring/RebootConfirmCard",
+                "Monitoring/GpuCard", "Monitoring/RebootCard", "Monitoring/RebootConfirmCard",
                 "Etc/RealTalkCard/RealtimePixel", "Etc/RealTalkCard/minSendInterval", "Etc/RealTalkCard/CaptureMonitor", "Etc/RealTalkCard/IsRealTalkLookup",
                 "Etc/RealTalkCard/IsCaptureVisible", "Etc/NotificationFilterCard/NotiAllowRow", "Etc/NotificationFilterCard/NotiHint", "Etc/EmotionAnalysisCard/Emotion",
             })
@@ -235,14 +237,15 @@ namespace OpenMascotAI.Settings.Tests
         public void ServerApplyButton_IsHidden_SoTheTabSavesWithOk()
         {
             // 저장 방식 단계(캐릭터 앱 C5 — 스펙 §9-1 ⑤): [서버 설정 적용]은 어느 보기에서도 숨긴다 — 서버 연결 탭도 [확인]으로 저장하고 다시 연결한다.
-            // 줄은 SettingsLayoutBaker의 카드 서명 행이라 표(SettingsLayoutSpec)에는 남는다. 숨기면 포트(고급)가 보이는 줄의 꼬리라 "고급" 소제목이 생긴다
+            // 줄은 SettingsLayoutBaker의 카드 서명 행이라 표(SettingsLayoutSpec)에는 남는다. 포트가 기본 보기로 올라간 뒤(점검 2026-11-17 K-12)로는 이 카드에
+            // 고급 줄이 없어 "고급" 소제목도 없다
             var apply = SettingLevels.Find("Monitoring/ConnectionCard/ServerApply");
             Assert.That(apply, Is.Not.Null);
             Assert.That(apply.Level, Is.EqualTo(SettingLevel.Hidden));
             Assert.That(SettingLevels.IsShown(apply.Level, advanced: false) || SettingLevels.IsShown(apply.Level, advanced: true), Is.False);
             var card = SettingsLayoutSpec.CardsOf("Monitoring").First(c => c.Id == "ConnectionCard");
             Assert.That(card.Rows, Does.Contain("ServerApply"), "카드 서명 행 — 지우지 않는다");
-            Assert.That(card.Rows[SettingLevels.AdvancedTailStart(SettingLevels.SpecRowLevels("Monitoring", card))], Is.EqualTo("ServerPort"));
+            Assert.That(SettingLevels.AdvancedTailStart(SettingLevels.SpecRowLevels("Monitoring", card)), Is.EqualTo(-1), "고급 줄이 없다 — 소제목을 끼우지 않는다");
         }
 
         [Test]
@@ -287,7 +290,8 @@ namespace OpenMascotAI.Settings.Tests
         public void SpecCards_KeepAdvancedRowsAtTheBottom()
         {
             // 기본 카드 안의 고급 줄은 카드 맨 아래에 모인다(스펙 §2-5 행 순서 — 런타임이 그 앞에 "고급" 소제목을 끼운다). 행 순서를 정한 카드마다 본다.
-            // 서버 연결 카드의 [서버 설정 적용](ServerApply)은 포트(고급) 뒤에 있지만 저장 방식 단계(C5)에서 숨김이 되어 꼬리를 막지 않는다(예외 없음).
+            // 서버 연결 카드는 포트 번호 칸을 기본 보기로 올린 뒤(점검 2026-11-17 K-12 — 시작 화면이 "포트 번호를 확인"하라는데 칸이 고급에 숨어 있었다)
+            // 고급 줄이 없어 꼬리도 없다.
             int withTail = 0;
             foreach (var page in SettingsLayoutSpec.PageIds)
                 foreach (var card in SettingsLayoutSpec.CardsOf(page).Where(c => c.Rows != null))
@@ -299,7 +303,7 @@ namespace OpenMascotAI.Settings.Tests
                         page + "/" + card.Id + " — 고급 줄이 맨 아래에 모여 있지 않다: " + string.Join(",", card.Rows));
                     withTail++;
                 }
-            Assert.That(withTail, Is.EqualTo(5), "고급 꼬리가 있는 기본 카드 — 캐릭터·반응·서버 연결·리얼톡·알림");
+            Assert.That(withTail, Is.EqualTo(4), "고급 꼬리가 있는 기본 카드 — 캐릭터·반응·리얼톡·알림");
         }
 
         [Test]
@@ -329,11 +333,13 @@ namespace OpenMascotAI.Settings.Tests
             // 줄이 모두 고급인 카드(프레임)
             Assert.That(SettingLevels.CardLevel("Graphic", "FrameRateCard", _ => true, out var frame), Is.True);
             Assert.That(frame, Is.EqualTo(SettingLevel.Advanced));
-            // 서버 연결 카드 — 고급(포트)·기본(주소·접속 코드·적용)이면 기본, 포트만 있으면 고급
+            // 서버 연결 카드 — 주소·접속 코드·포트가 기본(포트는 점검 2026-11-17 K-12에서 기본으로), 숨긴 [서버 설정 적용]만 있으면 숨김
             Assert.That(SettingLevels.CardLevel("Monitoring", "ConnectionCard", _ => true, out var conn), Is.True);
             Assert.That(conn, Is.EqualTo(SettingLevel.Basic));
             Assert.That(SettingLevels.CardLevel("Monitoring", "ConnectionCard", row => row == "ServerPort", out var portOnly), Is.True);
-            Assert.That(portOnly, Is.EqualTo(SettingLevel.Advanced));
+            Assert.That(portOnly, Is.EqualTo(SettingLevel.Basic));
+            Assert.That(SettingLevels.CardLevel("Monitoring", "ConnectionCard", row => row == "ServerApply", out var applyOnly), Is.True);
+            Assert.That(applyOnly, Is.EqualTo(SettingLevel.Hidden));
         }
 
         [Test]

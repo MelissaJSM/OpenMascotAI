@@ -92,6 +92,12 @@ namespace OpenMascotAI.Layout
         public static string StatusText(SettingsFooterStatus status)
             => status == SettingsFooterStatus.Unsaved ? Loc.T("저장하지 않은 변경이 있어요") : "";
 
+        /// <summary>[확인]이 설정 파일에 쓰지 못했을 때 하단 줄에 남기는 글(번역 적용 — 점검 2026-11-17 K-10). 창은 닫히지 않는다.</summary>
+        public static string SaveFailedText => Loc.T("설정을 저장하지 못했어요");
+
+        /// <summary>그때 말풍선으로 한 번 알리는 글(번역 적용) — 무슨 일 + 할 일.</summary>
+        public static string SaveFailedNotice => Loc.T("설정을 저장하지 못했어요. 잠시 뒤 [확인]을 다시 눌러 주세요.");
+
         /// <summary>
         /// [확인]이 화면 언어를 바꿔 앱을 다시 시작하는가 — 그때만 먼저 묻는다(스펙 §9-2, 확인 글은 Settings/ConfirmText.Language). committedLanguage = 지금 저장된
         /// 언어(Current), draftLanguage = [확인]이 저장할 언어(Draft). 둘 다 있고 다르면 true — SettingController가 커밋 뒤 다시 시작을 정하는 판정과 같다

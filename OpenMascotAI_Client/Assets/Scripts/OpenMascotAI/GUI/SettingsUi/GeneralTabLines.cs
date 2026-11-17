@@ -22,6 +22,12 @@ namespace OpenMascotAI.GUI.SettingsUi
         public const string RealTalkIntroName = SettingLevels.RuntimeRowPrefix + "RealTalkIntro";
         /// <summary>'내 감정' 카드 안내 줄 이름(카드 맨 아래).</summary>
         public const string EmotionHintName = SettingLevels.RuntimeRowPrefix + "EmotionHint";
+        /// <summary>'알림 읽어 주기' 카드 첫 설명 줄 이름(카드 머리 바로 아래 — 점검 2026-11-17 CU-16).</summary>
+        public const string NotificationIntroName = SettingLevels.RuntimeRowPrefix + "NotificationIntro";
+        /// <summary>캐릭터 탭 '반응' 카드의 스위치 아래 설명 줄 이름 셋(점검 2026-11-17 CU-06).</summary>
+        public const string IdleMotionHintName = SettingLevels.RuntimeRowPrefix + "IdleMotionHint",
+                            TouchMotionHintName = SettingLevels.RuntimeRowPrefix + "TouchMotionHint",
+                            EmotionCardHintName = SettingLevels.RuntimeRowPrefix + "EmotionCardHint";
 
         /// <summary>일반 페이지의 두 카드에 줄을 만든다(멱등). Content·자비스 RowTemplate이 없으면 경고 한 줄로 끝낸다.</summary>
         public static void Install(RectTransform settingRt)
@@ -38,7 +44,37 @@ namespace OpenMascotAI.GUI.SettingsUi
             if (AddLine(realTalk, template, RealTalkIntroName, GeneralTabModel.RealTalkIntro, 1)) made++;   // 카드 머리(0) 바로 아래
             var emotion = content.Find("EmotionAnalysisCard");
             if (AddLine(emotion, template, EmotionHintName, GeneralTabModel.EmotionHint, emotion != null ? emotion.childCount : 0)) made++;   // 맨 아래
-            Debug.Log("[SettingsView] 일반 탭 안내 줄 설치 — " + made + "/2 (리얼톡 첫 설명·'내 감정' 안내)");
+            // '알림 읽어 주기' 카드 첫 설명(점검 2026-11-17 CU-16 — 기본 보기에는 고르기 한 줄뿐이었다) — 리얼톡 첫 설명과 같은 자리(머리 바로 아래)
+            var notification = content.Find("NotificationFilterCard");
+            if (AddLine(notification, template, NotificationIntroName, GeneralTabModel.NotificationIntro, 1)) made++;
+            Debug.Log("[SettingsView] 일반 탭 안내 줄 설치 — " + made + "/3 (리얼톡 첫 설명·'내 감정' 안내·알림 읽어 주기 첫 설명)");
+            InstallReactionHints(settingRt, template);
+        }
+
+        /// <summary>
+        /// 캐릭터 탭 '반응' 카드의 스위치 셋(대기 모션·터치 모션·감정 카드) 바로 아래에 한 줄 설명을 단다(점검 2026-11-17 CU-06 — 스위치만 있었다, 멱등).
+        /// 일반 탭 줄과 같은 안내 줄(런타임 예약 이름 — 베이커 순서 검사·기동 자가 점검 밖, 카드의 기본 단계를 따른다). 카드나 그 스위치 줄이 없으면 그 줄만 건너뛴다.
+        /// </summary>
+        static void InstallReactionHints(RectTransform settingRt, RectTransform template)
+        {
+            var card = settingRt.Find("ContentArea/Menu/Viewport/Content/ReactionCard");   // 캐릭터(페이지 이름은 옛 Menu 그대로)
+            if (card == null)
+            {
+                Debug.LogWarning("[SettingsView] 캐릭터 탭 '반응' 카드 안내 줄 생략 — 카드 없음");
+                return;
+            }
+            int made = 0;
+            if (AddLineAfter(card, "IsIdleMotion", template, IdleMotionHintName, GeneralTabModel.IdleMotionHint)) made++;
+            if (AddLineAfter(card, "IsTouchMotion", template, TouchMotionHintName, GeneralTabModel.TouchMotionHint)) made++;
+            if (AddLineAfter(card, "IsThinkBalloon", template, EmotionCardHintName, GeneralTabModel.EmotionCardHint)) made++;
+            Debug.Log("[SettingsView] 캐릭터 탭 '반응' 카드 안내 줄 설치 — " + made + "/3 (대기 모션·터치 모션·감정 카드)");
+        }
+
+        /// <summary>card의 rowName 줄 바로 아래에 안내 줄 하나 — 그 줄이 없으면 false(만들지 않는다).</summary>
+        static bool AddLineAfter(Transform card, string rowName, RectTransform template, string name, string text)
+        {
+            var row = card.Find(rowName);
+            return row != null && AddLine(card, template, name, text, row.GetSiblingIndex() + 1);
         }
 
         /// <summary>card의 index 자리에 안내 줄 하나 — 이미 있으면 그대로 true, 카드나 템플릿 라벨이 없으면 false.</summary>

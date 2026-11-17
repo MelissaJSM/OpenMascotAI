@@ -140,6 +140,17 @@ namespace OpenMascotAI.Server.Protocol.Tests
         }
 
         [Test]
+        public void BearerHeader_NullWhenTokenCannotGoInAHeader()
+        {
+            // 점검 2026-11-17 K-7 — 한글이 섞인 접속 코드를 머리글에 넘기면 요청을 만들다 실패해 시작 화면이 멈출 수 있었다: 머리글을 붙이지 않는다
+            Assert.That(ServerUrls.BearerHeader("토큰토큰토큰토큰토큰토큰토큰토큰"), Is.Null);
+            Assert.That(ServerUrls.BearerHeader("Tok_abcdefghijklmnop한글"), Is.Null, "일부만 한글이어도");
+            Assert.That(ServerUrls.BearerHeader("abc\ndef"), Is.Null, "가운데 줄바꿈(머리글 주입)");
+            Assert.That(ServerUrls.BearerHeader("abc\tdef"), Is.Null);
+            Assert.That(ServerUrls.BearerHeader("abc+def/ghi"), Is.EqualTo("Bearer abc+def/ghi"), "형식이 틀려도 실을 수 있는 값은 그대로(서버가 거절한다)");
+        }
+
+        [Test]
         public void Build_KeepsUrlsTokenFree()
         {
             // 직렬화 필드(인스펙터)·로그에 남는 기본 URL 묶음에는 토큰을 넣지 않는다 — 접속 순간에만 WithToken으로 붙인다.

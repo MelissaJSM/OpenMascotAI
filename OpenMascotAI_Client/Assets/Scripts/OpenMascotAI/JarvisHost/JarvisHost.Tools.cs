@@ -261,7 +261,10 @@ namespace OpenMascotAI.JarvisHost
                     }
 
                     case "set_character":
-                        return SwitchCharacter(gm, value);
+                        // 전환은 비동기라 도구 결과는 "바꾸고 있어요"까지만 말한다 — 그 뒤 실패하면 로그에만 남아 사용자는 바뀐 줄 알았다(점검 2026-11-17 K-16).
+                        // 실패는 알림으로 따로 알린다(도구 결과는 이미 나갔다).
+                        return SwitchCharacter(gm, value, name => ShowToast(AppInfo.DisplayName,
+                            OpenMascotAI.Localization.Loc.F("'{0}' 캐릭터로 바꾸지 못했어요. 설정 창 캐릭터 탭에서 확인해 주세요.", name)));
 
                     case "move_to":
                     {
@@ -340,7 +343,8 @@ namespace OpenMascotAI.JarvisHost
         }
 
         /// <summary>id 또는 표시 이름으로 캐릭터를 찾아 전환(비동기 — 결과는 로그). 못 찾으면 후보를 알려준다.</summary>
-        static string SwitchCharacter(GameManager gm, string value)
+        /// <param name="onFailed">전환이 실패로 끝났을 때 부른다(인자 = 캐릭터 표시 이름) — 도구 결과가 나간 뒤라 호출자가 따로 알린다(K-16).</param>
+        static string SwitchCharacter(GameManager gm, string value, Action<string> onFailed = null)
         {
             var host = gm.CharacterHost;
             if (host == null || host.Library == null) return null;
@@ -358,7 +362,12 @@ namespace OpenMascotAI.JarvisHost
                 return $"'{key}' 캐릭터가 없어요 — 있는 캐릭터: {(names.Count > 0 ? string.Join(", ", names) : "(없음)")}";   // loc-ignore 도구 결과(LLM 전용)
             }
             var id = found.Id;
-            host.SwitchTo(id, (ok, err) => DebugLog.Verbose(ok ? $"[JARVIS] 캐릭터 전환: {id}" : $"[JARVIS] 캐릭터 전환 실패: {err}"));
+            var shown = found.DisplayName;
+            host.SwitchTo(id, (ok, err) =>
+            {
+                DebugLog.Verbose(ok ? $"[JARVIS] 캐릭터 전환: {id}" : $"[JARVIS] 캐릭터 전환 실패: {err}");
+                if (!ok) onFailed?.Invoke(shown);
+            });
             return $"'{found.DisplayName}'(으)로 바꾸고 있어요";   // loc-ignore 도구 결과(LLM 전용)
         }
     }

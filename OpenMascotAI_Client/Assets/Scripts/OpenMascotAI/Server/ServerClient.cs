@@ -355,6 +355,13 @@ namespace OpenMascotAI.Server
             ConnectedHost = (S.Current.server.ip ?? "").Trim();   // 이 URL 묶음이 가리키는 서버 주소 — 자비스 원격 동의 판정 기준(검토 3)
             // 접속 토큰(보안 S2 2단계) — URL 묶음에는 넣지 않고(인스펙터·로그에 남는다) 요청마다 머리글·쿼리로 싣는다(Access 조각).
             _accessToken = AccessTokenRules.Normalize(S.Current.server.accessToken);
+            // 머리글에 실을 수 없는 글자(한글 등)가 든 접속 코드 — 머리글에는 싣지 않고(ServerUrls.BearerHeader가 걸러 요청이 예외로 죽지 않는다)
+            // 한 번 알린다(점검 2026-11-17 K-7). 같은 문구는 실행 동안 한 번만 뜬다(NoticeQueue).
+            if (!AccessTokenRules.IsHeaderSafe(_accessToken))
+            {
+                DebugLog.Verbose("[WS] 접속 코드에 머리글에 실을 수 없는 글자가 있음 — Authorization 머리글 없이 보낸다");
+                PendingNoticeRunner.Queue.Enqueue(AccessTokenRules.UnusableNotice);
+            }
             // 관리 패널 모니터링 탭 "접속:" 줄에 보일 기기 종류·이름(스펙 2026-10-13 §4-2). 컴퓨터 이름은 비밀값이 아니라
             // 접속 토큰과 달리 URL 묶음에 실어도 된다. 빈 값·unsupportedIdentifier면 생략(서버가 접속 주소로 메운다).
             var deviceName = SystemInfo.deviceName;
@@ -462,10 +469,11 @@ namespace OpenMascotAI.Server
             if (_downloadAudioCo != null) { StopCoroutine(_downloadAudioCo); _downloadAudioCo = null; }
             if (_activeAudioReq != null) { _activeAudioReq.Abort(); _activeAudioReq = null; }
 
+            StopBubbleLinger();   // 목소리 없는 턴이 남겨 둔 말풍선 타이머(K-3) — 아래 ResponseTextEnd가 말풍선을 바로 닫는다
             _actionManager.ActionCoroutineCheck();
             _panelManager.ResponseTextEnd(true);
             SetLive2DIdle();
-            
+
             // 강제 중단 시 관찰/알림 타임아웃 코루틴 정리 + 관찰 잠금 해제
             ReleaseObserveBusy();
 
@@ -521,10 +529,12 @@ namespace OpenMascotAI.Server
         #region Private Helpers (내부 헬퍼)
 
         /// <summary>캡처 첨부 채팅 — 스냅샷을 JPG로 /upload/image에 차례로 올려 image_id를 모은 뒤 chat 패킷을 보낸다.
-        /// 업로드 실패한 장은 조용히 빠진다. StopChatUpload가 중간에 끊을 수 있다(그때 chat은 나가지 않는다).</summary>
+        /// 업로드 실패한 장은 빼고 보내되 몇 장이 빠졌는지 말풍선으로 알린다(점검 2026-11-17 K-19 — 전에는 조용히 빠져 캐릭터가 그림을 못 본 채
+        /// 답했다). StopChatUpload가 중간에 끊을 수 있다(그때 chat은 나가지 않는다).</summary>
         private IEnumerator UploadImagesAndSendChat(string message, List<Texture2D> images, bool useThink)
         {
             var uploadedIds = new List<string>();
+            int failed = 0;
             foreach (var img in images)
             {
                 if (img == null) continue;
@@ -538,14 +548,27 @@ namespace OpenMascotAI.Server
                 _activeUploadReq = www;
                 yield return www.SendWebRequest();
                 _activeUploadReq = null;
+                bool uploaded = false;
                 if (www.result == UnityWebRequest.Result.Success)
                 {
-                    var res = JsonUtility.FromJson<UploadImageResponse>(www.downloadHandler.text);
-                    if (res is { ok: true }) uploadedIds.Add(res.image_id);
+                    UploadImageResponse res = null;
+                    try { res = JsonUtility.FromJson<UploadImageResponse>(www.downloadHandler.text); }
+                    catch (Exception e) { DebugLog.Verbose("[Upload] 응답 해석 실패: " + e.Message); }
+                    if (res is { ok: true }) { uploadedIds.Add(res.image_id); uploaded = true; }
+                }
+                if (!uploaded)
+                {
+                    failed++;
+                    DebugLog.Verbose($"[Upload] 캡처 첨부 업로드 실패 ({www.responseCode}): {www.error}");
                 }
             }
             _uploadChatCo = null;
             DestroyUploadTextures();            // 갤러리는 전송 시점에 이미 비웠다 — 텍스처 수명은 여기서 끝난다
+
+            // 빠진 그림이 있으면 알린다 — 답하는 동안에는 말풍선이 바빠 답이 끝난 뒤에 뜬다(PendingNoticeRunner가 다시 시도한다).
+            if (failed > 0)
+                PendingNoticeRunner.Queue.EnqueueRepeatable(
+                    Loc.F("캡처한 그림 {0}장을 서버에 올리지 못해 빼고 보냈어요. 서버 연결을 확인한 뒤 다시 보내 주세요.", failed));
 
             SendChatPacket(message, uploadedIds, useThink);
         }

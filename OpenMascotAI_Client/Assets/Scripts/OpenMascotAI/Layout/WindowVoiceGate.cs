@@ -31,6 +31,11 @@ namespace OpenMascotAI.Layout
     /// </summary>
     public sealed class WindowVoiceGate
     {
+        /// <summary>
+        /// 창을 열어 마이크·리얼톡이 쉬게 됐을 때 실행 동안 한 번 띄우는 안내(번역 키 — 점검 2026-11-17 K-11). 쓰는 곳에서 Loc.T로 번역한다. 사람 이름은 넣지 않는다.
+        /// </summary>
+        public const string PausedNotice = "설정·대화 기록 창이 열려 있는 동안 마이크와 리얼톡은 쉬어요. 창을 닫으면 다시 이어져요.";   // loc-key
+
         // 창 때문에 녹음을 멈춰 뒀는가 — 창 개수는 세지 않는다
         bool _paused;
         // 마지막 창이 닫힐 때 마이크를 다시 켤지(재개 기억) — 창을 열 때 녹음 중이었거나, 재접속 복원이 닫힐 때로 맡겨 뒀다

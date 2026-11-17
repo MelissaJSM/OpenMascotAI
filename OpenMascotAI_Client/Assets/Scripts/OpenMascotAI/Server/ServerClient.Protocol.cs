@@ -195,6 +195,14 @@ namespace OpenMascotAI.Server
             SpeakBackgroundResult(res, source);
         }
 
+        /// <summary>
+        /// 지금 도착한 관찰 발화를 버릴 것인가 — 리얼톡을 껐거나(2026-09-13) 방해 금지('먼저 말 걸기 쉬기'·방해 금지 시간·프로그램)가 시작됐다(K-18).
+        /// 끄거나 쉬기를 켜는 순간 이미 서버로 올라간 틱의 한마디라 받는 쪽에서 시작을 막는다. 방해 금지 판정(앞 창 조회가 낄 수 있다)은 관찰 발화일 때만 한다.
+        /// </summary>
+        private static bool DropObserveSpeechNow(string source)
+            => source == ChatTurnLedger.ObserveSource
+               && ChatTurnLedger.DropObserveSpeech(source, OpenMascotAI.Settings.RuntimeState.IsRealTalk, DndBlocksBackground);
+
         /// <summary>단발 선톡 한 건을 말한다 — 채팅 대기·발화 중이면 버리고(미룬 것을 다시 흘릴 때는 한가하다), 리얼톡을 끈 뒤 도착한 관찰 발화도 버린다.
         /// 표정·말풍선·오디오(HandleResponseCompletion)를 시작한다. 메인 스레드.</summary>
         private void SpeakBackgroundResult(ObserveResult res, string source)
@@ -205,10 +213,11 @@ namespace OpenMascotAI.Server
                 DebugLog.Verbose("[관찰/알림 무시] 현재 유저 채팅 처리 중이거나 대화 중입니다.");
                 return;
             }
-            // 리얼톡을 끈 뒤 도착한 관찰 발화 — 끄기 직전 올라간 틱의 늦은 결과라 말하지 않는다(2026-09-13)
-            if (ChatTurnLedger.DropObserveSpeech(source, OpenMascotAI.Settings.RuntimeState.IsRealTalk))
+            // 리얼톡을 끈 뒤 도착한 관찰 발화 — 끄기 직전 올라간 틱의 늦은 결과라 말하지 않는다(2026-09-13).
+            // '먼저 말 걸기 쉬기'(방해 금지)를 켠 뒤 도착한 것도 같다(점검 2026-11-17 K-18).
+            if (DropObserveSpeechNow(source))
             {
-                DebugLog.Verbose($"[관찰 무시] 리얼톡이 꺼진 뒤 도착한 발화입니다. ({res.llm_response})");
+                DebugLog.Verbose($"[관찰 무시] 리얼톡이 꺼졌거나 방해 금지가 시작된 뒤 도착한 발화입니다. ({res.llm_response})");
                 return;
             }
 

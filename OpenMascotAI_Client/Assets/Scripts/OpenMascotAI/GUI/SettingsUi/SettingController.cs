@@ -403,8 +403,6 @@ namespace OpenMascotAI.GUI.SettingsUi
         /// </summary>
         void CommitAndClose()
         {
-            settingsOpen = false;
-            CloseSettingPanel();
             // 설정 재구축(Stage 3): 위젯 값은 바인딩이 이미 Draft에 써 두었다 —
             // 확인은 "Draft를 Current로 승격 + 저장 + 미러 동기화 + 부수효과"뿐이다.
             var cur = OpenMascotAI.Settings.SettingsService.Current;
@@ -422,10 +420,20 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 한 곳(+회귀 테스트)에서 관리한다 (Task 11 리뷰 I1, Task 13, Task 14, 최종 리뷰 I3).
             OpenMascotAI.Settings.SettingsService.CarryOverExternalFields(cur, draft);
 
-            // CommitDraft는 Draft가 있을 때만 저장까지 수행한다 — 백스톱 저장 여부 판정용.
-            bool committed = draft != null;
-            OpenMascotAI.Settings.SettingsService.CommitDraft();
-            if (!committed) _saveController.SaveSettings();   // Draft 부재(비정상 진입) 백스톱
+            // 저장부터 한다 — 파일에 쓰지 못하면(다른 프로그램이 잡고 있음·쓰기 금지·디스크 가득) 창을 닫지 않고 알린다(점검 2026-11-17 K-10 — 전에는
+            // 창을 먼저 닫고 저장 결과를 버려, 못 썼는데도 "설정을 저장했어요"가 나갔다). 실패하면 Current·Draft가 그대로라 고친 값이 창에 남는다 — 다시 [확인]하거나 [취소].
+            if (draft != null)
+            {
+                if (!OpenMascotAI.Settings.SettingsService.TryCommitDraft())
+                {
+                    if (_saveStatus != null) _saveStatus.ShowSaveFailed();
+                    _actionManager.ErrorText(OpenMascotAI.Layout.SettingsFooterModel.SaveFailedNotice, 6f);
+                    return;
+                }
+            }
+            else _saveController.SaveSettings();   // Draft 부재(비정상 진입) 백스톱
+            settingsOpen = false;
+            CloseSettingPanel();
             RunCommitSideEffects(prevIp, prevPort, prevToken, prevMonitor);
 
             // UI 언어가 바뀌었으면 소프트 리부트 — 텍스트는 씬 로드 때 한 번만 채운다(스펙 2026-09-15 ui-i18n §4-4).

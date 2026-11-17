@@ -213,5 +213,28 @@ namespace OpenMascotAI.Characters.Tests
             CollectionAssert.AreEqual(new[] { "m1.motion3.json" }, head.motions);
             Assert.AreEqual(4, m.partGroups.Length);   // Body/Chest/LowerBody는 새로 추가
         }
+
+        [Test]
+        public void IsAutoGroup_NamesTheGroupsThatComeBackOnLoad()
+        {
+            // 점검 2026-11-17 K-21 — 자동 부위는 지워서 저장해도 다음 로드에 되살아난다: 설정 창이 [삭제]를 받지 않게 알려 주는 판정
+            var l2d = new CharacterManifest { type = "Live2D", model3 = "a.model3.json" };
+            foreach (var name in new[] { "Head", "Body", "Chest", "LowerBody" }) Assert.IsTrue(l2d.IsAutoGroup(name), name);
+            foreach (var name in new[] { "부위 1", "LeftArm", "head", "", null }) Assert.IsFalse(l2d.IsAutoGroup(name), name ?? "null");
+
+            var vrm = new CharacterManifest { type = "Vrm", vrm = "a.vrm" };
+            Assert.IsTrue(vrm.IsAutoGroup(Vrm.VrmBoneGroups.Chest));
+            Assert.IsTrue(vrm.IsAutoGroup(Vrm.VrmBoneGroups.LowerBody));
+            Assert.IsFalse(vrm.IsAutoGroup(Vrm.VrmBoneGroups.Head), "3D의 머리·몸·팔·다리는 자동 매핑이 한 번 만들 뿐이라 지우면 지워진다");
+
+            // 판정과 실제가 같다 — 지운 채 저장한 파일을 다시 읽으면 자동 부위만 돌아온다
+            l2d.EnsureAutoGroups();
+            l2d.partGroups = l2d.partGroups.Where(g => g.name != "Chest").Concat(new[] { new PartGroup { name = "부위 1" } }).ToArray();
+            var reloaded = CharacterManifest.FromJson(l2d.ToJson());
+            Assert.IsTrue(reloaded.partGroups.Any(g => g.name == "Chest"), "가슴은 되살아난다");
+            l2d.partGroups = l2d.partGroups.Where(g => g.name != "부위 1").ToArray();
+            reloaded = CharacterManifest.FromJson(l2d.ToJson());
+            Assert.IsFalse(reloaded.partGroups.Any(g => g.name == "부위 1"), "직접 만든 부위는 지우면 지워진다");
+        }
     }
 }

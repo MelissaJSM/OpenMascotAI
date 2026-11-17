@@ -233,6 +233,37 @@ namespace OpenMascotAI.Characters.Tests
             Assert.AreEqual(copy, CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, copy));
         }
 
+        [Test]
+        public void ImportFailure_BroadOrOversizedFolder_IsTheBody()
+        {
+            // 점검 2026-11-17 K-5 — 폴더를 통째로 복사하면 안 되는 자리·지나치게 큰 폴더: 이유가 곧 할 일이라 본문으로 쓰고 자세히에는 또 쓰지 않는다
+            foreach (var reason in new[] { CharacterLibrary.BroadFolderMessage, CharacterLibrary.FolderTooLargeMessage })
+            {
+                Assert.AreEqual(reason, CharacterUiModel.FailureBody(CharacterUiModel.CardFailure.Import, reason));
+                Assert.AreEqual("", CharacterUiModel.FailureDetail(CharacterUiModel.CardFailure.Import, reason));
+                StringAssert.Contains("통째로 복사", reason, "왜 안 되는지");
+                StringAssert.Contains("폴더를 따로 만들어", reason, "할 일");
+                Assert.That(reason, Does.EndWith("요."), "해요체");
+            }
+            Assert.AreNotEqual(CharacterLibrary.BroadFolderMessage, CharacterLibrary.FolderTooLargeMessage);
+        }
+
+        [Test]
+        public void LoadFailedCharacter_CanBeOfferedForDeletion_UnlessDefaultOrCurrent()
+        {
+            // 점검 2026-11-17 K-4 — 불러오지 못한 캐릭터는 지금 캐릭터가 되지 못해 [삭제]로 지울 수 없었다: 실패 알림 뒤 확인 줄로 묻는다
+            Assert.IsTrue(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Broken", "Lucia"));
+            Assert.IsTrue(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Broken", ""), "지금 캐릭터가 없어도");
+            Assert.IsTrue(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Broken", null));
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(CharacterPaths.DefaultId, "Hiyori"), "기본 캐릭터는 지우지 않는다");
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(CharacterPaths.DefaultId.ToLowerInvariant(), "Hiyori"));
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Hiyori", "hiyori"), "지금 떠 있는 캐릭터는 [삭제]가 맡는다");
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure("", "Lucia"));
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(null, "Lucia"));
+            Assert.AreEqual("'히요리' 캐릭터를 불러오지 못했어요. 이 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.",
+                CharacterUiModel.LoadFailedDeleteConfirmText("히요리"));
+        }
+
         // [삭제] 자리: 캐릭터가 없거나 기본 캐릭터면 [처음 상태로 되돌리기] — 부팅 알림이 그 버튼을 누르라고 한다(C4a 검토 후속 — 전에는 캐릭터가 없으면 빨간 [삭제]가 보이고 아무 일도 없었다)
         [TestCase(false, false, true)]
         [TestCase(false, true, true)]

@@ -182,7 +182,14 @@ namespace OpenMascotAI.GUI.CharacterUi
                 CharacterLoader.RebuildExpressions(C);
                 CharacterLoader.RebuildMotions(C, clearDiagnostics: false);
             }
-            // (VRM은 표정이 키 매핑이라 즉시 반영 — 다음 감정 요청부터 새 키를 쓴다. 모션 재빌드는 2B.)
+            else
+            {
+                // VRM은 표정이 키 매핑이라 즉시 반영된다(다음 감정 요청부터 새 키). 모션은 다시 맞춰야 한다 — 다시 배정으로 켜진 폴더 모션 목록이 통째로 바뀌는데
+                // 모션 세트(VrmMotions)는 예전 목록의 클립을 그대로 들고 있어, 새로 켜진 모션은 재생·미리보기가 안 되고 꺼진 모션의 클립은 남았다(점검 2026-11-17 K-15).
+                // 체크를 바꿀 때(SaveAndRebuildMotions)와 같은 길 — 폴더 클립만 증감한다.
+                DisposeVrmPreviewClip();
+                CharacterLoader.RebuildMotions(C);
+            }
             Populate();
             // 되돌림은 눈에 보이는 변화가 적어(드롭다운이 조용히 바뀔 뿐) 성공 표시가 필요하다 — 상태 줄(기본 보기에서도 보인다, 캐릭터 앱 C8 — 옛 진단 칸 맨 앞).
             // 다시 채우기가 실패했으면 그 줄('목록을 채우지 못했어요…')을 남긴다(캐릭터 앱 C9 — C7·C8 검토 후속 M-9)
