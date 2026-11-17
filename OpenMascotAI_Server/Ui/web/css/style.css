@@ -93,10 +93,12 @@ a { color: var(--accent); }
   overflow-y: auto;
 }
 
+/* 로고는 탭 목록(#nav-list) 맨 위에서 같이 스크롤된다 — 96px에서 72px로 줄여 묶음 사이 여백(.nav-cap)이 늘린 높이를 거의 되찾는다
+   (2026-11-18 사용자 요청: 묶음마다 빈 공간). 기본 창(1280×860) 125% 배율에서 목록 넘침 115px → 109px */
 #logo {
-  width: 96px;
+  width: 72px;
   height: auto;
-  margin: 6px auto 14px;
+  margin: 4px auto 12px;
   display: block;
 }
 
@@ -110,7 +112,7 @@ a { color: var(--accent); }
   min-height: 120px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;                          /* 묶음 안의 탭은 붙이고 묶음 사이를 띄운다(.nav-cap 위 여백) — 같은 묶음끼리 모여 보이게 */
   margin: 0 -10px;
   padding: 0 10px;
   overflow-y: auto;
@@ -118,9 +120,11 @@ a { color: var(--accent); }
 #nav-list > * { flex-shrink: 0; }
 
 /* 사이드바 묶음 이름(스펙 2026-10-13 control-panel-ui §2 — 캐릭터·대화·관리·고급) — 누를 수 없는 작은 머리글.
-   '고급' 묶음은 data-level="advanced"라 '고급 설정 보기'를 켰을 때만 보인다 */
+   '고급' 묶음은 data-level="advanced"라 '고급 설정 보기'를 켰을 때만 보인다.
+   위는 넓게(18px), 아래는 좁게(4px) — 머리글이 앞 묶음의 마지막 탭과 다음 탭 사이 한가운데 떠 있으면 어느 묶음의 이름인지 헷갈렸다
+   (2026-11-18 사용자 요청: "분류마다 빈 공간이 있어야"). 늘어난 높이는 로고를 줄여(#logo) 되찾는다 */
 .nav-cap {
-  margin: 6px 12px 0;
+  margin: 18px 12px 4px;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
