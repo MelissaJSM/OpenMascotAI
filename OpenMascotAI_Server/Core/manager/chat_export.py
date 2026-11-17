@@ -6,7 +6,8 @@
 # ([도구] name(args) ok; …)은 "도구 실행: name(args) 성공; …", 중단 표식([중단됨] …)은 "(응답 중단)". 표식을 걷어내는 규칙은
 # 프롬프트 뷰(Core/memory/facts.strip_tool_summary)와 같다 — 끝에서부터 그 머리말로 시작하는 줄만 본다(인용한 글은 그대로).
 # 범위는 날짜(YYYY-MM-DD, 양끝 포함) 또는 로그 번호(양끝 포함), 둘 다 없으면 전체. session_id가 주어지면 그 세션만, 없으면
-# 전체(여러 대화가 시간순으로 섞인다). DB는 PAGE_SIZE씩 id 순으로 읽어 흘려보낸다 —
+# 전체(여러 대화가 시간순으로 섞인다 — md·txt는 날짜 묶음 안에서 대화가 바뀔 때마다 "대화 #번호 — 제목" 머리를 넣어 가른다,
+# 점검 2026-11-17 S-21). DB는 PAGE_SIZE씩 id 순으로 읽어 흘려보낸다 —
 # 큰 기록도 메모리에 다 올리지 않는다. 파일 문구(제목·이름표 등)는 한국어·영어 표를 이 모듈이 직접 가진다(파일 내용이라 웹
 # 번역 표를 거치지 않는다) — 언어는 요청의 lang, 없으면 관리 패널 언어.
 # 부르는 곳: Core/manager/routes/export.py(GET /api/logs/export). DB 쪽은 DatabaseManager.fetch_logs_for_export.
@@ -57,6 +58,7 @@ _LABELS = {
         "empty": "내보낼 대화가 없습니다",        # loc-ignore — 내보내기 파일 문구
         "count": "모두 {0}건",                   # loc-ignore — 내보내기 파일 문구
         "unknown_date": "날짜 모름",             # loc-ignore — 내보내기 파일 문구
+        "session": "대화",                       # loc-ignore — 내보내기 파일 문구(대화 구분 머리 — "대화 #3 — 제목")
         "weekdays": ("월", "화", "수", "목", "금", "토", "일"),   # loc-ignore — 내보내기 파일 문구
         "error": "기록을 읽다가 오류가 나서 여기까지만 내보냈습니다",   # loc-ignore — 내보내기 파일 문구
     },
@@ -66,6 +68,7 @@ _LABELS = {
         "background": "Spoke first after seeing the screen or a notification",
         "tools": "Tools run", "ok": "done", "fail": "failed", "interrupted": "reply interrupted",
         "empty": "No conversation to export", "count": "{0} entries", "unknown_date": "Unknown date",
+        "session": "Conversation",
         "weekdays": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
         "error": "Stopped here because reading the log failed",
     },
@@ -80,6 +83,7 @@ _LOG_ID = re.compile(r"\d{1,15}")
 _MD_LINE_START = re.compile(r"^(\s*)([#>+\-*|=`~])")
 _MD_ORDERED = re.compile(r"^(\s*\d+)([.)])(?=\s|$)")
 _MD_TAG = re.compile(r"<(?=[A-Za-z/!?])")
+_NO_SESSION = object()                   # md·txt 렌더러의 '아직 대화 머리를 넣지 않음' 표시(세션 id None과 구분)
 
 
 class RangeError(ValueError):
@@ -229,12 +233,14 @@ class _Entries:
         self.lang = lang
         self.count = 0
         self.failed = False
+        self.session_titles = {}    # 세션 id → 제목(행의 session_title) — md·txt의 대화 구분 머리가 읽는다(항목·JSON에는 싣지 않는다)
 
     def __iter__(self):
         """항목을 하나씩 낸다 — 예외는 밖으로 내지 않는다(이미 보낸 응답 머리를 바꿀 수 없다)."""
         try:
             for row in self.rows:
                 entry = make_entry(row, self.lang)
+                self.session_titles[entry["session_id"]] = row.get("session_title")
                 self.count += 1
                 yield entry
         except Exception:
@@ -282,6 +288,17 @@ def _date_heading(date: str, labels: dict) -> str:
     return f"{date} ({weekday})"
 
 
+def _session_heading(entry: dict, entries, labels: dict) -> str:
+    """대화 구분 머리 글 — "대화 #3 — 제목"(제목이 비었으면 "대화 #3", 세션을 모르는 행이면 "대화"). 전체를 내보내면 여러 대화가
+    기록된 순서로 섞이므로 날짜 묶음 안에서 대화가 바뀔 때마다 이 머리를 넣는다(점검 2026-11-17 S-21). 제목은 한 줄로 접는다."""
+    session_id = entry.get("session_id")
+    if session_id is None:
+        return labels["session"]
+    title = " ".join(str(entries.session_titles.get(session_id) or "").split())
+    head = f"{labels['session']} #{session_id}"
+    return f"{head} — {title}" if title else head
+
+
 def _clock(value) -> str:
     """시각 칸('YYYY-MM-DD HH:MM:SS')의 HH:MM:SS — 형식이 다르면 ""."""
     return value[11:19] if isinstance(value, str) and len(value) >= 19 else ""
@@ -317,17 +334,20 @@ def _title(labels: dict) -> str:
 
 
 def render_md(entries: _Entries, meta: dict, labels: dict):
-    """Markdown 조각을 차례로 낸다 — 머리(제목·내보낸 시각·범위·프로그램) → 날짜별 묶음 → 건수."""
+    """Markdown 조각을 차례로 낸다 — 머리(제목·내보낸 시각·범위·프로그램) → 날짜별 묶음(그 안에서 대화가 바뀔 때마다 대화 머리) → 건수."""
     user, character = _names(labels)
     yield (f"# {_md_inline(_title(labels))}\n\n- {labels['exported_at']}: {meta['exported_at']}\n"
            f"- {labels['range']}: {meta['range_text']}\n- {labels['program']}: OpenMascotAI {meta['app_version']}\n\n")
-    current = None
+    current, session = None, _NO_SESSION
     for e in entries:
         date = _date_of(e)
         out = []
         if date != current:
             out.append(f"## {_date_heading(date, labels)}\n\n")
-            current = date
+            current, session = date, _NO_SESSION      # 날짜가 바뀌면 대화 머리도 다시 넣는다
+        if e["session_id"] != session:
+            session = e["session_id"]
+            out.append(f"### {_md_inline(_session_heading(e, entries, labels))}\n\n")
         if e["kind"] == "background":
             out.append(f"*{e['note']}*\n\n")
         else:
@@ -357,18 +377,21 @@ def _txt_said(clock: str, name: str, text: str) -> str:
 
 
 def render_txt(entries: _Entries, meta: dict, labels: dict):
-    """텍스트 조각을 차례로 낸다 — 머리 → 날짜 구분선별 발화 → 건수."""
+    """텍스트 조각을 차례로 낸다 — 머리 → 날짜 구분선별 발화(그 안에서 대화가 바뀔 때마다 대화 구분선) → 건수."""
     user, character = _names(labels)
     yield (f"{_title(labels)}\n{labels['exported_at']}: {meta['exported_at']}\n"
            f"{labels['range']}: {meta['range_text']}\n{labels['program']}: OpenMascotAI {meta['app_version']}\n\n")
-    current = None
+    current, session = None, _NO_SESSION
     for e in entries:
         date = _date_of(e)
         out = []
         if date != current:
             out.append(f"===== {_date_heading(date, labels)} =====\n\n")
-            current = date
-        lines = [f"({e['note']})"] if e["kind"] == "background" else [_txt_said(_clock(e["user_time"]), user, e["user"])]
+            current, session = date, _NO_SESSION      # 날짜가 바뀌면 대화 구분선도 다시 넣는다
+        if e["session_id"] != session:
+            session = e["session_id"]
+            out.append(f"--- {_session_heading(e, entries, labels)} ---\n\n")
+        lines =[f"({e['note']})"] if e["kind"] == "background" else [_txt_said(_clock(e["user_time"]), user, e["user"])]
         lines.append(_txt_said(_clock(e["assistant_time"]), character, e["assistant"]))
         if e["tools"]:
             lines.append(f"    ({labels['tools']}: {'; '.join(e['tools'])})")

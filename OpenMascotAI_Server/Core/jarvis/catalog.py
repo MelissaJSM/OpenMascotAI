@@ -59,6 +59,10 @@ class ToolSpec:
     risk_group: Optional[str] = None                            # 고정 confirm 그룹
     dynamic_risk: Optional[Callable[[dict], Optional[str]]] = None  # 인자에 따른 그룹
     server_side: bool = False                                   # True면 서버가 직접 실행(클라 왕복 없음)
+    # False면 모델에게 보이지 않는다(schema.build_tools가 뺀다) — 다른 도구로 같은 일을 할 수 있어 프롬프트에서 뺀 도구다
+    # (도구 토큰 상한, 점검 2026-11-17). 정의는 남긴다: 저장된 루틴의 단계·지난 기록이 이 이름을 쓰고(routine_schedule은
+    # 카탈로그에 없는 단계를 '확인할 수 없음'으로 막는다), 구 클라·안경도 같은 이름으로 실행한다.
+    offered: bool = True
 
 
 def _s(desc: str = "", enum: Optional[List[str]] = None) -> dict:
@@ -95,7 +99,10 @@ def _arr_s(desc: str = "") -> dict:
 # 여러 도구가 공유하는 인자 스키마 조각 — 같은 dict 객체를 나눠 쓰므로 schema._to_openai가 깊은 복사로 끊는다.
 # enum·minimum/maximum이 이미 말하는 값은 description에 다시 적지 않는다(도구 토큰 상한, S9 — 예전 "0-100"·"none|daily|…").
 LEVEL = _i("", 0, 100)
-REPEAT = _s(enum=["none", "daily", "weekdays", "weekly"])
+# 반복 주기 — 요일을 골라 받으려고 enum을 풀었다(점검 2026-11-17 T3: enum이 넷뿐이라 "월수금"이 평일 전부로, "주말마다"가 토요일만
+# 예약됐다). 값 검사는 클라 TimerStore.NormalizeRepeat가 한다(모르는 값은 bad_arg로 되돌아와 모델이 고쳐 부른다).
+# 설명에는 요일 철자 일곱 개를 다 적는다 — "days like mon,wed,fri"처럼 예시 하나만 적었더니 "화요일이랑 목요일"에도 그 예시를 그대로 넣었다(실측 3/3).
+REPEAT = _s("daily|weekdays|weekends|weekly, or the chosen days from mon,tue,wed,thu,fri,sat,sun")
 PATH = _s("file or folder path; ~, %ENV%, desktop-relative allowed")
 TITLE = _s("window title substring")
 # set_alarm·add_reminder의 선택 인자 — 그 시각에 돌릴 저장 루틴 이름(보고서 F20). 서버가 루틴 정의(jarvis.routine_defs)로
@@ -140,20 +147,25 @@ CATALOG: List[ToolSpec] = [
     # ── 4.3 system ────────────────────────────────────────────────────────────
     ToolSpec("set_volume", "system", "Set master volume", {"level": LEVEL}, ("level",)),
     ToolSpec("get_volume", "system", "Get master volume and mute state"),
-    ToolSpec("set_mute", "system", "Mute or unmute master volume", {"on": _b()}, ("on",)),
+    # 스피커와 마이크를 설명에서 가른다(점검 2026-11-17 T2) — 마이크 도구가 없을 때 "마이크 음소거"가 set_mute(스피커)로 가고
+    # 캐릭터는 "마이크를 음소거했어요"라고 말했다(실측 10/10).
+    ToolSpec("set_mute", "system", "Mute or unmute speaker output", {"on": _b()}, ("on",)),
+    ToolSpec("set_mic_mute", "system", "Mute or unmute the microphone", {"on": _b()}, ("on",)),
     ToolSpec("set_app_volume", "system", "Set volume of one app in the mixer",
              {"app": _s("process name"), "level": LEVEL}, ("app", "level")),
     ToolSpec("set_audio_output", "system", "Switch the default speaker/headset output by (partial) device name; empty device lists outputs",
              {"device": _s("partial name, e.g. 헤드셋, Realtek")}),
     ToolSpec("power", "system", "Lock/sleep/hibernate/shutdown/restart/sign out",
              {"action": _s(enum=["lock", "sleep", "hibernate", "shutdown", "restart", "sign_out"]),
-              "delay_sec": _i("delay before shutdown/restart", 0, 3600)},
+              # 상한은 하루(점검 2026-11-17 T1) — 3600일 때 모델이 "2시간 뒤"를 거절하지 않고 한 자리를 줄여 720초(12분)로
+              # 넣었다(실측 15/15, 캐릭터는 "2시간 뒤"라고 말함). 확인 창과 결과 글도 사람 단위 시간을 보인다(클라 SystemTools).
+              "delay_sec": _i("seconds before shutdown/restart", 0, 86400)},
              # 잠금 포함 전 동작 power 확인 — 구현 초기의 lock 무확인 예외는 설정 탭 문구·체크리스트와
              # 어긋났고 실측 제보(2026-08-28: 묻지 않고 잠김)로 제거(클라 SystemTools와 파리티).
              ("action",), risk_group="power"),
     ToolSpec("cancel_shutdown", "system", "Cancel a pending shutdown/restart"),
     ToolSpec("get_system_info", "system", "CPU/RAM/GPU/VRAM/disk/battery/uptime summary"),
-    ToolSpec("get_battery", "system", "Battery percent, charging state, estimate"),
+    ToolSpec("get_battery", "system", "Battery percent, charging state, estimate", offered=False),   # get_system_info에 배터리가 있다
     ToolSpec("empty_recycle_bin", "system", "Empty the recycle bin", risk_group="recycle"),
     ToolSpec("open_settings_page", "system", "Open a Windows Settings page",
              {"page": _s("alias e.g. display, sound, bluetooth, network, update, apps, privacy, night_light, or ms-settings: uri")},
@@ -204,7 +216,8 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("view_file", "file", "View an image or read a PDF/DOCX text",
              {"path": _s(), "start": _i("", 0)}, ("path",)),
     # ── 4.6 web ───────────────────────────────────────────────────────────────
-    ToolSpec("open_url", "web", "Open a URL in the default browser", {"url": _s()}, ("url",)),
+    # 속도 측정 힌트 — speed_test_open을 프롬프트에서 뺀 뒤 "인터넷 속도 측정해줘"가 ping으로 갔다(실측 1/2)
+    ToolSpec("open_url", "web", "Open a URL in the default browser (speed test: fast.com)", {"url": _s()}, ("url",)),
     ToolSpec("web_search_open", "web", "Open a search results page in the browser",
              {"query": _s(), "engine": _s(enum=["google", "naver", "youtube", "bing", "duckduckgo"])}, ("query",)),
     ToolSpec("open_site", "web", "Open a well-known site by alias",
@@ -229,7 +242,7 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("run_powershell", "shell", "Run a PowerShell script (always confirmed; output max 2000 chars)",
              {"script": _s(), "timeout": _i("seconds, default 30", 1, 300)}, ("script",), risk_group="powershell"),
     ToolSpec("run_command", "shell", "Run one cmd.exe command line (always confirmed)",
-             {"cmd": _s()}, ("cmd",), risk_group="powershell"),
+             {"cmd": _s()}, ("cmd",), risk_group="powershell", offered=False),   # run_powershell로 같은 일을 한다
     # ── 4.8 media ─────────────────────────────────────────────────────────────
     ToolSpec("media_control", "media", "Send a media key",
              {"action": _s(enum=["play_pause", "next", "prev", "stop"])}, ("action",)),
@@ -241,13 +254,14 @@ CATALOG: List[ToolSpec] = [
     # ── 4.9 input ─────────────────────────────────────────────────────────────
     ToolSpec("type_text", "input", "Type text into the active (or named) window",
              {"text": _s(), "window": TITLE}, ("text",), risk_group="input"),
-    ToolSpec("send_hotkey", "input", "Press a key combo like ctrl+s, alt+f4, win+d",
+    ToolSpec("send_hotkey", "input", "Press a key or combo like enter, f5, ctrl+s, alt+f4",
              {"keys": _s(), "window": TITLE}, ("keys",), risk_group="input"),
     ToolSpec("press_key", "input", "Press a single key like enter, esc, f5",
-             {"key": _s()}, ("key",), risk_group="input"),
+             {"key": _s()}, ("key",), risk_group="input", offered=False),   # send_hotkey가 키 하나도 누른다
     # ── 4.10 timer ────────────────────────────────────────────────────────────
+    # repeat(점검 2026-11-17 T3) — "30분마다"가 한 번짜리로 예약됐다. 참이면 같은 길이로 되풀이한다(cancel_timer로 멈춘다).
     ToolSpec("set_timer", "timer", "Start a countdown; the character announces when it ends",
-             {"seconds": _i("", 1, 86400), "label": _s()}, ("seconds",)),
+             {"seconds": _i("", 1, 86400), "label": _s(), "repeat": _b("every N seconds until cancelled")}, ("seconds",)),
     ToolSpec("set_alarm", "timer", "Set an alarm at HH:MM today/tomorrow; repeat for recurring; routine runs a saved one then",
              {"time": _s("HH:MM"), "label": _s(), "repeat": REPEAT, "routine": ROUTINE}, ("time",)),
     ToolSpec("add_reminder", "timer",
@@ -261,6 +275,12 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("cancel_timer", "timer", "Cancel a timer/alarm/reminder by id or label", {"id_or_label": _s()}, ("id_or_label",)),
     ToolSpec("notify", "timer", "Show a Windows toast notification", {"title": _s(), "text": _s()}, ("text",)),
     ToolSpec("get_datetime", "timer", "Current date, time, weekday"),
+    # 계산(점검 2026-11-17 T5) — 서버가 직접 계산한다(Core/jarvis/calc). 모델이 머리로 한 계산은 실측 14/24였다(D-day 0/6, 큰 곱셈에서
+    # 숫자가 끝없이 이어진 출력 1건). 클라 왕복이 없어 안경·홀로그램도 같이 쓴다. 데이터셋에 없는 도구라 글자 계약이 없다.
+    ToolSpec("calculate", "timer",
+             "Exact math and date arithmetic; use it instead of mental math. e.g. 1234*5678, 378000*15%, "
+             "date('2026-12-25')-today(), today()+100",
+             {"expression": _s()}, ("expression",), server_side=True),
     # ── 4.11 clipboard ────────────────────────────────────────────────────────
     ToolSpec("get_clipboard_text", "clipboard", "Read clipboard text"),
     ToolSpec("set_clipboard_text", "clipboard", "Put text on the clipboard", {"text": _s()}, ("text",)),
@@ -305,7 +325,7 @@ CATALOG: List[ToolSpec] = [
     ToolSpec("toggle_wifi", "network", "Turn Wi-Fi on/off", {"on": _b()}, ("on",), risk_group="power"),
     ToolSpec("toggle_bluetooth", "network", "Open Bluetooth settings to turn it on/off (no direct toggle)", {"on": _b()}, ("on",)),
     ToolSpec("ping", "network", "Ping a host 4 times", {"host": _s()}, ("host",)),
-    ToolSpec("speed_test_open", "network", "Open fast.com speed test"),
+    ToolSpec("speed_test_open", "network", "Open fast.com speed test", offered=False),   # open_url로 연다
     # ── 4.16 memory (보고서 F19 — 서버 실행, 기억 서비스 Core/memory/fact_tools) ─────────────
     # 모델이 쓴 사실은 extracted 출처로 저장한다(추출기가 고칠 수 있게). forget_fact는 후보가 여럿이면 지우지 않고 되돌려
     # 모델이 되묻게 하고, 사용자가 직접 적은 기억은 지우지 않는다(관리 패널 안내). 데이터셋에 없는 도구라 글자 계약이 없다.
@@ -319,9 +339,9 @@ CATALOG: List[ToolSpec] = [
 # 이름 → ToolSpec 색인. get_tool과 schema.build_web_tools가 쓴다(카탈로그 안에 같은 이름은 없다고 전제).
 _BY_NAME: Dict[str, ToolSpec] = {s.name: s for s in CATALOG}
 
-# 서버가 직접 실행하는 도구 — 웹 2개(web_search·read_webpage)와 기억 2개(remember_fact·forget_fact). 나머지(92개)는
-# 클라이언트가 구현·실행한다. 카탈로그는 96개, 클라이언트 디스패처가 아는 이름은 92개다(view_file은 K10 클라부터 —
-# 구 클라는 not_implemented로 답하고 서버가 "첨부를 지원하지 않는 클라" 안내로 바꾼다).
+# 서버가 직접 실행하는 도구 — 웹 2개(web_search·read_webpage), 기억 2개(remember_fact·forget_fact), 계산 1개(calculate).
+# 나머지(93개)는 클라이언트가 구현·실행한다. 카탈로그는 98개, 그중 모델에게 보이는 것은 94개다(offered=False 4개는 정의만
+# 남긴다). view_file은 K10 클라부터, set_mic_mute는 2026-11-17 클라부터다 — 구 클라는 not_implemented로 답한다.
 SERVER_TOOLS = {s.name for s in CATALOG if s.server_side}
 
 # 일반 채팅(자비스 OFF) 턴에 싣는 도구 — 서버 실행 도구 2개, 이 순서 고정(스펙 2026-09-02 §2-1).

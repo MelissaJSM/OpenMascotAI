@@ -979,6 +979,8 @@ class ArchiveJob(BaseJob):
         (zipfile.extract는 절대경로/..(상위 이동) 성분을 자체 정규화한다.)
         교체(rmtree·rename)와 받은 zip 삭제는 백신이 방금 푼 파일·zip을 잠깐 잡아도 되게 fs_retry로 재시도한다
         (보고서 D3 — zip 삭제가 잠겨 설치는 끝났는데 실패로 표시되던 경우 포함).
+        푸는 동안에도 파일마다 취소를 본다(점검 2026-11-17 S-17 — 수천 개 파일을 푸는 몇 분 동안 [취소]가 무시됐다) —
+        취소면 반쯤 푼 tmp를 치우고 InterruptedError로 빠진다. 교체(rmtree·rename) 단계에 들어선 뒤에는 보지 않는다.
         """
         tmp_dir = self.extract_dir + ".tmp"
         with zipfile.ZipFile(self.archive_path) as zf:
@@ -988,9 +990,17 @@ class ArchiveJob(BaseJob):
                 fs_retry.rmtree(tmp_dir)
             os.makedirs(tmp_dir, exist_ok=True)
             for i, member in enumerate(members):
+                if self.cancelled():
+                    break
                 zf.extract(member, tmp_dir)
                 if i % 20 == 0:
                     self.report(**ui_fields("status_text", "상태: 압축 푸는 중... ({0}/{1})", i + 1, len(members)))
+
+        if self.cancelled():
+            # zip을 닫은 뒤 치운다 — 사용자 취소·패널 종료 모두 반쯤 푼 폴더는 쓸 데가 없다(다음 실행이 처음부터 푼다)
+            if os.path.isdir(tmp_dir):
+                fs_retry.rmtree(tmp_dir)
+            raise InterruptedError(_CANCELLED)
 
         if os.path.isdir(self.extract_dir):
             fs_retry.rmtree(self.extract_dir)

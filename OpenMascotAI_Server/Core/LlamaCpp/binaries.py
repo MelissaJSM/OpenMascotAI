@@ -272,6 +272,16 @@ def _remove_quietly(path: str, action: str = "구버전 정리") -> None:   # lo
         logger.warning(f"[llama.cpp] {action} 실패: {path} ({e})")
 
 
+class CorruptArchiveError(RuntimeError):
+    """풀다가 손상이 드러난 아카이브(점검 2026-11-17 S-4) — install_from_archive가 그 파일을 지운 뒤 던진다.
+    메시지는 예전과 같은 ui_text 안내, path는 손상된 파일(본체 또는 cudart)."""
+
+    def __init__(self, message, path: str):
+        """message는 화면·로그에 보일 안내(ui_text), path는 손상된 아카이브 경로."""
+        super().__init__(message)
+        self.path = path
+
+
 @dataclass
 class ServerBinary:
     """기동에 필요한 llama-server 위치와 환경 — resolve_server_binary/install_from_archive의 결과.
@@ -288,8 +298,11 @@ def install_from_archive(base_dir: str, archive_path: str,
     """아카이브를 해제·검증하고, 성공 시 원본 아카이브 삭제 + 구버전 정리한다.
 
     다운로드 완료 직후(즉시 설치)와 기동 시 해제 폴백(resolve_server_binary)이
-    공유하는 단일 설치 경로. 실패(손상·llama-server 없음·런타임 DLL 없음) 시
-    아카이브는 남긴다 — "유효한 신버전 확보 후에만 삭제" 불변식.
+    공유하는 단일 설치 경로. 실패(llama-server 없음·런타임 DLL 없음·잠김) 시
+    아카이브는 남긴다 — "유효한 신버전 확보 후에만 삭제" 불변식. 단, 풀다가 손상이 드러난
+    아카이브(본체든 cudart든 그 파일 하나)는 지우고 CorruptArchiveError를 던진다 — 남겨 두면 크기가 같고
+    목록은 열려서 다시 받기가 그 파일을 그대로 다시 쓰고, 기동도 매번 같은 손상에서 멈춘다(점검 2026-11-17 S-4).
+    옛 설치본은 이때도 건드리지 않는다.
     archive_path가 최고 빌드가 아니면 설치만 하고 구버전 정리는 생략한다.
     companion_path는 CUDA 런타임 아카이브(cudart zip)로, 본체와 같은 폴더에 합쳐
     해제하며 다음 빌드에도 재사용하므로 삭제하지 않는다. 이미 완전한 해제본이 있으면
@@ -342,18 +355,20 @@ def install_from_archive(base_dir: str, archive_path: str,
                 _atomic_extract(bin_dir, _extract_and_chmod)
         except (zipfile.BadZipFile, tarfile.TarError, EOFError,
                 gzip.BadGzipFile, zlib.error) as e:
-            # 손상 아카이브 — 재다운로드를 안내한다. 두 아카이브 모두 남긴다.
+            # 손상 아카이브 — 손상된 그 파일만 지우고 재다운로드를 안내한다(멀쩡한 쪽과 옛 설치본은 남긴다).
+            # 남겨 두면 다시 받기가 크기만 보고 같은 파일을 다시 써서 같은 실패가 되풀이된다(점검 S-4).
             # (경로탈출 RuntimeError는 이 튜플에 없으므로 그대로 전파된다.)
+            _remove_quietly(failing["path"], action="손상 아카이브 정리")   # loc-ignore — 로그 문구
             if failing["path"] == companion_path:
-                raise RuntimeError(ui_text(
+                raise CorruptArchiveError(ui_text(
                     "{0} 런타임 아카이브(cudart)가 손상된 것 같습니다: {1}\n"
                     "이 파일을 지우고 다운로드 탭에서 llama.cpp ({0})를 다시 받으세요. ({2})",
-                    backend.label, companion_path, e)
+                    backend.label, companion_path, e), companion_path
                 ) from e
-            raise RuntimeError(ui_text(
+            raise CorruptArchiveError(ui_text(
                 "llama.cpp 아카이브({0}, {1})가 손상된 것 같습니다: {2}\n"
                 "다운로드 탭 → 필수 파일에서 다시 받으세요. ({3})",
-                build, backend.label, archive_path, e)
+                build, backend.label, archive_path, e), archive_path
             ) from e
 
         if not os.path.isfile(exe):

@@ -38,15 +38,17 @@ def log_essential_check(gpus=None) -> None:
     gpu_info는 단일 스레드 계약이라 이 워커 스레드에서 다시 열거하지 않는다.
     None이면 빈 목록으로 보고 CUDA 항목은 "NVIDIA GPU 없음"으로 내려간다.
     API 모드면 그 모드에 필요한 항목(readiness.required_essentials)만 요약·경고에 넣고, 나머지는 정보 줄로 알린다.
+    로컬 모드도 꺼 둔 기능(목소리·음성 인식)만 쓰는 파일(readiness.unused_essentials)은 요약·경고에서 빼고 정보 줄로 알린다.
     """
     try:
         results = check_essential_files(build_essential_registry(gpus=gpus or []))
         mode = server_config.normalize_provider_mode(server_config.LLM.PROVIDER_MODE)
         needed = readiness.required_essentials(mode)          # 로컬은 None — 필수 파일 전부
+        unused = readiness.unused_essentials(mode)            # 로컬에서 꺼 둔 기능(목소리·음성 인식)만 쓰는 파일(점검 S-7)
 
         def in_use(r) -> bool:
-            """지금 모드에 필요한 항목인가 — 로컬은 전부, API는 required_essentials에 든 것만."""
-            return needed is None or r.key in needed
+            """지금 설정에 필요한 항목인가 — 로컬은 꺼 둔 기능만 쓰는 것을 뺀 전부, API는 required_essentials에 든 것만."""
+            return (needed is None or r.key in needed) and r.key not in unused
 
         checked = [r for r in results if r.status != "skipped" and in_use(r)]
         ok_count = sum(1 for r in checked if r.status == "ok")
@@ -70,11 +72,12 @@ def log_essential_check(gpus=None) -> None:
                         f"[필수 파일] {r.label}: 손상 의심 ({r.detail}) — "
                         f"다운로드 탭 → 필수 파일에서 다시 받으면 복구됩니다.")
 
-        # API 모드에서 쓰지 않는 항목이 빠졌거나 상했으면 — 막는 것이 아니므로 정보 줄로만(그 기능을 켤 때 받으면 된다)
+        # 지금 쓰지 않는 항목(API 모드 밖·꺼 둔 기능의 파일)이 빠졌거나 상했으면 — 막는 것이 아니므로 정보 줄로만(그 기능을 켤 때 받으면 된다)
+        why = "API 모드에서 지금은 쓰지 않습니다" if needed is not None else "꺼 둔 기능의 파일이라 지금은 쓰지 않습니다"   # loc-ignore — 로그 문구
         for r in results:
             if not in_use(r) and r.status in ("missing", "damaged"):
                 state = "누락" if r.status == "missing" else f"손상 의심 ({r.detail})"   # loc-ignore — 로그 문구
-                logger.info(f"[필수 파일] {r.label}: {state} — API 모드에서 지금은 쓰지 않습니다"
+                logger.info(f"[필수 파일] {r.label}: {state} — {why}"
                             f"(그 기능을 켤 때 다운로드 탭 → 필수 파일에서 받으세요)")
 
         # 부가 안내: 비활성 항목의 경고(리눅스 ffmpeg 부재), 정상 항목의 잔재 알림.

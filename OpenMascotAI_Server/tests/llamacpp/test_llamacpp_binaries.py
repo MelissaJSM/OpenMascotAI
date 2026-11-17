@@ -496,20 +496,43 @@ def test_install_from_archive_linux_sets_env_and_deletes_archive(tmp_path):
     assert not os.path.exists(archive)
 
 
-def test_install_from_archive_corrupt_keeps_archive_and_old(tmp_path):
-    """손상 아카이브: 재다운로드 안내 예외, 아카이브·구버전 보존 (불변식)."""
+def test_install_from_archive_corrupt_removes_archive_and_keeps_old(tmp_path):
+    """손상 아카이브: 재다운로드 안내 예외(CorruptArchiveError), 손상본은 지우고 구버전은 보존한다.
+    남겨 두면 다시 받기가 크기만 보고 같은 파일을 다시 쓴다(점검 2026-11-17 S-4)."""
     base = str(tmp_path)
     old = _make_win_zip_for(base, "b10186")
     corrupt = os.path.join(base, "llama-b10245-bin-win-vulkan-x64.zip")
     with open(corrupt, "wb") as f:
         f.write(b"not a zip")
 
-    with pytest.raises(RuntimeError) as excinfo:
+    with pytest.raises(binaries.CorruptArchiveError) as excinfo:
         binaries.install_from_archive(base, corrupt, system="Windows", backend=VULKAN)
 
     assert "다시 받으세요" in str(excinfo.value)
-    assert os.path.exists(corrupt)
+    assert excinfo.value.path == corrupt
+    assert not os.path.exists(corrupt)
     assert os.path.exists(old)
+
+
+def test_install_from_archive_bad_crc_removes_archive(tmp_path):
+    """목록(central directory)은 열리지만 내용이 깨진 zip — archive_readable은 통과해도 풀 때 드러난다. 그 파일을 지워
+    다시 받기가 새로 받게 한다(점검 2026-11-17 S-4)."""
+    base = str(tmp_path)
+    old = _make_win_zip_for(base, "b10186")
+    corrupt = os.path.join(base, "llama-b10245-bin-win-vulkan-x64.zip")
+    with zipfile.ZipFile(corrupt, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("llama-server.exe", "server-binary-bytes")
+    blob = open(corrupt, "rb").read()
+    with open(corrupt, "wb") as f:
+        f.write(blob.replace(b"server-binary-bytes", b"server-BROKEN-bytes", 1))   # 내용만 바뀜 — CRC 불일치
+    assert binaries.archive_readable(corrupt)
+
+    with pytest.raises(binaries.CorruptArchiveError):
+        binaries.install_from_archive(base, corrupt, system="Windows", backend=VULKAN)
+
+    assert not os.path.exists(corrupt)
+    assert os.path.exists(old)
+    assert not os.path.isdir(os.path.join(base, "bin", "win-vulkan-b10245"))
 
 
 def test_install_from_archive_without_server_keeps_archive_and_old(tmp_path):
@@ -751,8 +774,8 @@ def _make_complete_cuda_install(base_dir, build, version="13.3"):
     return d
 
 
-def test_cuda_corrupt_cudart_names_cudart_and_keeps_both_archives(tmp_path):
-    """cudart zip이 손상이면 본체가 아니라 cudart를 지목하고, 두 아카이브·구버전을 보존한다."""
+def test_cuda_corrupt_cudart_names_cudart_and_removes_only_cudart(tmp_path):
+    """cudart zip이 손상이면 본체가 아니라 cudart를 지목하고, 손상된 cudart만 지운다 — 본체·구버전은 보존한다(점검 S-4)."""
     base = str(tmp_path)
     old_install = _make_complete_cuda_install(base, "b10100")
     body = _make_fake_cuda_zip(base)
@@ -767,7 +790,7 @@ def test_cuda_corrupt_cudart_names_cudart_and_keeps_both_archives(tmp_path):
     msg = str(excinfo.value)
     assert CUDART_ARCHIVE in msg
     assert os.path.basename(body) not in msg          # 본체를 잘못 지목하지 않는다
-    assert os.path.isfile(body) and os.path.isfile(rt)
+    assert os.path.isfile(body) and not os.path.exists(rt)                 # 손상된 쪽만 지운다
     assert os.path.isfile(os.path.join(old_install, "llama-server.exe"))   # 구버전 보존
 
 
@@ -893,7 +916,7 @@ def test_update_from_13_3_to_13_4_replaces_install_and_old_cudart(tmp_path):
 
 
 def test_failed_13_4_install_keeps_13_3(tmp_path):
-    """13.4 본체가 손상이면 아무것도 지우지 않는다 — 유효한 새 버전을 확보한 뒤에만 옛 버전을 지운다."""
+    """13.4 본체가 손상이면 그 손상된 본체만 지운다 — 유효한 새 버전을 확보한 뒤에만 옛 버전을 지운다."""
     base = str(tmp_path)
     old = _make_complete_cuda_install(base, "b10903", version="13.3")
     old_rt = _make_cudart_zip_for(base, "13.3")
@@ -907,7 +930,7 @@ def test_failed_13_4_install_keeps_13_3(tmp_path):
                                       backend=LINE13, companion_path=new_rt)
 
     assert os.path.isfile(os.path.join(old, "llama-server.exe")) and os.path.isfile(old_rt)
-    assert os.path.isfile(body) and os.path.isfile(new_rt)
+    assert not os.path.exists(body) and os.path.isfile(new_rt)
 
 
 def test_resolve_keeps_13_3_while_13_4_cudart_is_pending(tmp_path):

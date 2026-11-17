@@ -361,5 +361,7 @@ def test_entry_script_moves_to_the_server_folder_before_running(monkeypatch):
     finally:
         os.chdir(before)
     src = open(openmascotai.__file__, encoding="utf-8").read()
-    main = src[src.index('if __name__ == "__main__":'):]
+    # 진입점은 main() 하나 — 그 안에서 작업 폴더를 먼저 옮기고 run()을 돌린다(기동 실패 기록을 감싸느라 함수로 뺐다, 점검 2026-11-17 S-13)
+    assert src.rstrip().endswith('if __name__ == "__main__":\n    main()')
+    main = src[src.index("def main()"):]
     assert main.index("use_server_folder()") < main.index("run()")

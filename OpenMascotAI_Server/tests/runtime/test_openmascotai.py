@@ -674,3 +674,98 @@ def test_close_reasons_name_unsaved_input():
     assert "저장하지 않은 입력이 있습니다" in ko and ko.endswith("종료할까요?")
     en = openmascotai.close_confirm_text(["unsaved"], "en")
     assert "not saved" in en and not any("가" <= ch <= "힣" for ch in en)
+
+
+# ── 창 닫기 확인: 합친 모델 만들기·컨셉 만들기 (점검 2026-11-17 S-14) ─────────────────
+def test_close_reasons_name_a_running_merge_and_concept(monkeypatch):
+    """합친 모델을 만드는 중(캐릭터 말투(LoRA) 합치기)이거나 컨셉을 만드는 중이면 창을 닫기 전에 묻는다 — 종료하면 그 작업이
+    그 자리에서 버려진다. 예전에는 서버·다운로드·입력만 봐서 몇 분짜리 합치기가 물음 없이 사라졌다."""
+    state = _panel_state()
+    state.lora_merge = types.SimpleNamespace(running=True)
+    assert openmascotai.close_reasons(state) == ["merge"]
+    state.lora_merge.running = False
+    assert openmascotai.close_reasons(state) == []
+
+    monkeypatch.setattr(openmascotai, "concept_generating", lambda: True)
+    assert openmascotai.close_reasons(state) == ["concept"]
+    state.lora_merge.running = True
+    busy = _panel_state(overall="running(ready)", running=True, dirty=True)
+    busy.lora_merge = state.lora_merge
+    assert openmascotai.close_reasons(busy) == ["server", "merge", "concept", "dirty"]
+
+
+def test_close_confirm_text_has_merge_and_concept_lines_in_both_languages():
+    ko = openmascotai.close_confirm_text(["merge", "concept"], "ko")
+    assert "합친 모델을 만드는 중입니다" in ko and "컨셉을 만드는 중입니다" in ko and ko.endswith("종료할까요?")
+    en = openmascotai.close_confirm_text(["merge", "concept"], "en")
+    assert "merged model" in en and "concept" in en.lower() and not any("가" <= ch <= "힣" for ch in en)
+    assert set(openmascotai.CLOSE_TEXTS["ko"]) == set(openmascotai.CLOSE_TEXTS["en"])
+
+
+def test_concept_generating_follows_the_concept_job_and_survives_a_missing_module(monkeypatch):
+    from Core.manager import concept_gen
+    monkeypatch.setattr(concept_gen, "is_running", lambda: True)
+    assert openmascotai.concept_generating() is True
+    monkeypatch.setattr(concept_gen, "is_running", lambda: False)
+    assert openmascotai.concept_generating() is False
+    _hide_module(monkeypatch, "Core.manager", "concept_gen")
+    assert openmascotai.concept_generating() is False
+
+
+# ── 기동 실패 기록 (점검 2026-11-17 S-13) ─────────────────────────────────────────
+# 콘솔 없이 뜨면(pythonw — 로그인 시 실행) print·트레이스백이 os.devnull로 가 실패가 흔적 없이 끝났다 — 파일에도 남긴다.
+
+def test_launch_failure_is_written_to_the_launch_log(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(openmascotai, "BASE_DIR", str(tmp_path))
+    try:
+        raise RuntimeError("포트 없음")
+    except RuntimeError as e:
+        openmascotai.note_launch_failure("관리 패널이 오류로 끝났습니다", e)
+    openmascotai.note_launch_failure("두 번째 줄")
+    path = tmp_path / "data" / "logs" / "panel-launch.log"
+    text = path.read_text(encoding="utf-8")
+    assert openmascotai.launch_log_path() == str(path)
+    assert "관리 패널이 오류로 끝났습니다" in text and "RuntimeError: 포트 없음" in text and "Traceback" in text
+    assert text.rstrip().endswith("두 번째 줄") and text.count("[20") == 2          # 시각이 붙은 두 건, 덧붙여 쓴다
+    assert "관리 패널이 오류로 끝났습니다" in capsys.readouterr().out               # 콘솔이 있으면 거기에도
+
+
+def test_launch_log_starts_over_when_it_grows_too_big_and_never_raises(monkeypatch, tmp_path):
+    monkeypatch.setattr(openmascotai, "BASE_DIR", str(tmp_path))
+    path = tmp_path / "data" / "logs" / "panel-launch.log"
+    path.parent.mkdir(parents=True)
+    path.write_text("x" * (openmascotai.LAUNCH_LOG_MAX_BYTES + 1), encoding="utf-8")
+    openmascotai.note_launch_failure("새로 시작")
+    assert path.stat().st_size < 200 and "새로 시작" in path.read_text(encoding="utf-8")
+
+    blocker = tmp_path / "blocked"
+    blocker.write_text("폴더가 아니라 파일", encoding="utf-8")
+    monkeypatch.setattr(openmascotai, "BASE_DIR", str(blocker))                    # 폴더를 만들 수 없는 자리
+    openmascotai.note_launch_failure("기록 실패는 삼킨다")                          # 예외 없이 지나간다
+
+
+def test_run_records_a_manager_start_failure_before_exiting(monkeypatch, tmp_path):
+    """관리 서버가 시간 안에 뜨지 않으면 기동 실패 기록에 남기고 exit(1) — 예전에는 print 한 줄뿐이라 콘솔이 없으면 사라졌다."""
+    _stub_run(monkeypatch, tmp_path)
+    monkeypatch.setattr(openmascotai, "wait_ready", lambda server, port: False)
+    with pytest.raises(SystemExit) as stop:
+        openmascotai.run()
+    assert stop.value.code == 1
+    text = (tmp_path / "data" / "logs" / "panel-launch.log").read_text(encoding="utf-8")
+    assert "관리 서버 기동 실패" in text and "http://127.0.0.1:3999" in text
+
+
+def test_main_records_an_uncaught_start_error_and_reraises(monkeypatch, tmp_path):
+    """run()에서 새어 나온 예외(포트를 하나도 못 잡음 등)는 기동 실패 기록에 트레이스백과 함께 남기고 그대로 올린다."""
+    monkeypatch.setattr(openmascotai, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(openmascotai, "use_server_folder", lambda: None)
+
+    def no_port():
+        raise RuntimeError("관리 서버 포트를 확보할 수 없습니다 (3990~4009 모두 점유)")
+    monkeypatch.setattr(openmascotai, "run", no_port)
+    with pytest.raises(RuntimeError):
+        openmascotai.main()
+    text = (tmp_path / "data" / "logs" / "panel-launch.log").read_text(encoding="utf-8")
+    assert "관리 패널이 오류로 끝났습니다" in text and "3990~4009 모두 점유" in text and "Traceback" in text
+    src = open(openmascotai.__file__, encoding="utf-8").read()
+    assert src.rstrip().endswith('if __name__ == "__main__":\n    main()')

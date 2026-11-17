@@ -4,7 +4,8 @@
 # 부르는 곳: routes/system.py(GET /api/setup-check — 홈 '처음 설정'·[시작] 확인 창, 보고서 U8)와
 # autostart.py(관리 패널을 켤 때 서버 자동 시작 — 준비가 덜 됐으면 시작하지 않는다, 보고서 F11). 둘이 같은 판정을 쓰도록
 # 라우트 모듈에서 이리로 옮겼다. 전부 동기 함수(디스크를 본다) — 부르는 쪽이 스레드에서 부른다.
-# 필수 파일 판정은 모드를 가린다(묶음 S10, 조사 A8 #20 API 모드 최소 설치): 로컬은 필수 파일 전부, API는 감정분석 모델과
+# 필수 파일 판정은 모드를 가린다(묶음 S10, 조사 A8 #20 API 모드 최소 설치): 로컬은 필수 파일 전부에서 꺼 둔 기능(목소리·
+# 음성 인식)만 쓰는 파일을 뺀 것(unused_essentials, 점검 2026-11-17 S-7), API는 감정분석 모델과
 # 켠 기능의 엔진 파일만(TTS → GptSoVits, 음성인식 → llama.cpp·음성인식 모델 — required_essentials).
 # EN: Readiness check shared by GET /api/setup-check (first-run card, [Start] confirm) and the panel's auto-start —
 #     essential files, chat model and character, from the saved settings without re-enumerating GPUs. Local mode needs
@@ -23,6 +24,11 @@ from Core.runtime.ui_text import ui_str, ui_value
 API_ALWAYS = ("Emotion",)
 API_WITH_TTS = ("GptSoVits",)
 API_WITH_ASR = ("LlamaCpp", "Asr")
+# 로컬 모드('이 컴퓨터로 대화')에서 그 기능을 꺼 두면 준비 판정에서 빼는 필수 파일(점검 2026-11-17 S-7) — 꺼진 기능의 엔진은
+# 서버가 띄우지 않는데도 받아야 '준비됨'이 됐고, 안 받으면 [시작]마다 확인 창이 떴다. 목소리(TTS)만 쓰는 것: 목소리 엔진·
+# 소리 변환 도구(말 속도). 음성 인식만 쓰는 것: 음성 인식 모델·화자 인식(내 목소리만 듣기). 켜면 예전처럼 모두 센다.
+LOCAL_TTS_ONLY = ("GptSoVits", "Ffmpeg")
+LOCAL_ASR_ONLY = ("Asr", "Speaker")
 
 
 def model_readiness() -> dict:
@@ -67,16 +73,31 @@ def required_essentials(mode: str) -> set[str] | None:
     return keys
 
 
+def unused_essentials(mode: str) -> set[str]:
+    """로컬 모드에서 꺼 둔 기능(목소리·음성 인식)만 쓰는 필수 파일 키 — 준비 판정에서 뺀다(점검 2026-11-17 S-7).
+    저장된 설정(TTS_MODE·ASR_ENABLED) 기준이다. API 모드는 required_essentials가 켠 기능만 고르므로 빈 집합."""
+    if mode == "api":
+        return set()
+    keys: set[str] = set()
+    if int(getattr(server_config.TTS, "TTS_MODE", 0) or 0) == 0:
+        keys.update(LOCAL_TTS_ONLY)
+    if not bool(getattr(server_config.ASR, "ASR_ENABLED", False)):
+        keys.update(LOCAL_ASR_ONLY)
+    return keys
+
+
 def setup_check(downloads) -> dict:
     """첫 실행 카드·[시작] 확인창의 준비 점검(웹 U8) — {"essentials", "model", "character", "ready"}. 디스크만 본다.
 
     필수 파일은 기동 때 한 번 열거한 GPU로 만든 downloads.essential_items를 그대로 점검한다 — GPU를 다시 열거하지 않는다
     (CUDA 같은 선택 항목은 기동 점검처럼 건너뛴 것으로 세지 않는다). API 모드는 required_essentials의 항목만 점검·센다.
+    로컬 모드는 꺼 둔 기능만 쓰는 파일(unused_essentials)을 빼고 센다.
     ready = 필수 파일과 대화 모델이 갖춰짐(캐릭터는 권장).
     """
     model = model_readiness()
     needed = required_essentials(model["mode"])
-    items = [i for i in downloads.essential_items if needed is None or i.key in needed]
+    unused = unused_essentials(model["mode"])
+    items = [i for i in downloads.essential_items if (needed is None or i.key in needed) and i.key not in unused]
     results = check_essential_files(items)
     checked = [r for r in results if r.status != "skipped"]
     missing = [r.key for r in checked if r.status != "ok"]

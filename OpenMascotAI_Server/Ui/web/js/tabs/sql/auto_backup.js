@@ -2,7 +2,7 @@
 // Ui/web/js/tabs/sql/auto_backup.js
 // 데이터 탭 '자동 백업' 카드(스펙 2026-10-13 control-panel-ui §4-7 — 보고서 D19/F4, 결정 G9: 기본 켜짐·7개) — 설명서 server/maintenance.md
 // "자동 백업" 절의 화면. 관리 패널을 켤 때 하루 한 번(그리고 '초기화' 카드로 지우기 직전에) data/backups에 데이터를 복사해 두고 최근 것부터
-// 보관 개수만큼 남긴다.
+// 보관 개수만큼 남긴다(지우기 직전 백업은 따로 — 30일·30개까지, Core/db/auto_backup.py, 점검 2026-11-17 S-2).
 //   · 켜기·보관 개수는 [설정 적용]을 거치지 않고 바로 저장한다('바로 저장' 표시 — GET/PUT /api/backup/settings, data/ui_prefs.json, 재시작
 //     없음). 보관 개수는 숫자 칸 규칙(num_field — 1~keep_max 정수)으로 보고, 바꾼 값이 범위 밖이면 칸 옆에 사유만 보이고 저장하지 않는다.
 //     저장이 실패하면 칸을 마지막 저장값으로 되돌린다. 저장하는 동안 칸을 끄지 않는다(Enter로 저장한 키보드 사용자의 포커스가 body로
@@ -59,7 +59,7 @@ export function cardHtml() {
       </div>
       <div class="row"><span id="sql-backup-info" class="muted"></span><button id="sql-backup-open">${t("폴더 열기")}</button></div>
       ${lineHtml(LINE)}
-      <div class="card-note">${t("관리 패널을 켤 때 하루 한 번, 그리고 아래 '초기화' 카드로 지우기 직전에 데이터를 서버 폴더의 data/backups에 복사해 두고 최근 것부터 보관 개수만큼 남깁니다. 백업 파일에도 대화가 그대로 들어 있습니다.")}</div>
+      <div class="card-note">${t("관리 패널을 켤 때 하루 한 번, 그리고 아래 '초기화' 카드로 지우기 직전에 데이터를 서버 폴더의 data/backups에 복사해 둡니다. 하루 한 번 백업은 최근 것부터 보관 개수만큼, 지우기 직전 백업은 30일 동안(30개까지) 남깁니다. 백업 파일에도 대화가 그대로 들어 있습니다.")}</div>
     </div>`;
 }
 

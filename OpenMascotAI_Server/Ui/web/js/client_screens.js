@@ -11,7 +11,7 @@
 // (t는 부르는 쪽이 넘긴다 — 이 모듈은 아무것도 불러오지 않는다).
 // 대화 기록 창(옛 이름 '로그')은 덩어리 2 C7(스펙 2026-10-16 character-app-ui §6·§13 — 트레이 '대화 기록')에서 캐릭터 앱이 이 이름을 쓰게 되어 예고 표
 // (관리 패널이 새 이름을 먼저 쓰던 자리)에서 이 표로 옮겼다 — 이제 영어도 캐릭터 앱 번역 표와 맞추는 검사를 받는다.
-// 부르는 곳: tabs/monitoring/panel_prefs.js(홈 '켜는 방법' 카드)·tabs/asr.js(목소리·듣기 탭 '듣기' 카드)·tabs/devices/remote.js(기기 연결 탭
+// 부르는 곳: tabs/monitoring/panel_prefs.js(홈 '자동 시작' 카드)·tabs/asr.js(목소리·듣기 탭 '듣기' 카드)·tabs/devices/remote.js(기기 연결 탭
 // '캐릭터 앱에 넣을 주소'·접속 코드 — 설정 창 '서버 연결' 탭의 '서버 주소' 칸)·tabs/memory.js(기억 탭 '대화 목록' 안내 — '대화 기록' 창).
 // EN: Character-app screen names the control panel's text refers to — one place to update when the app renames them. The one-word
 //     name (tray "Microphone") is translated with a context by wordScreens(t) so it never mixes with the same word elsewhere; the

@@ -8,7 +8,8 @@
 // 쉬운 문장이 됐다) 한 줄씩. 카드 용량을 모르면(0 이하) "예상 18.9GB"만, 서버가 모르는 수준을 주면 낱말 없이 — 거짓으로 '여유 있음'이라 하지
 // 않는다(estimateHead·estimateLevel — 고급 카드 줄도 같이 쓴다). 계산 실패 원문(tech)과 요청 실패 사유는 '▸ 자세히'(js/details.js)에만.
 // 줄 자리(#llm-est-lines)는 role="status" — 화면 읽기 프로그램이 바뀔 때만 읽어 주도록 보이는 글이 같으면 다시 그리지 않는다(서명). 부품 합계·
-// 비고·'▸ 자세히'는 그 밖에 둔다. 내장 그래픽만 있을 때의 외부 서비스 권유 줄(#llm-gpu-igpu-note — llm/gpu.js가 채운다)도 이 묶음에 둔다.
+// 비고·'▸ 자세히'는 그 밖에 둔다. 어느 카드든 모자라면(부족할 수 있음·켜지지 않을 가능성이 높음) 가장 싼 조치 한 줄(#llm-est-tip — 그래픽카드
+// 메모리를 쓰고 있는 목소리를 CPU로·음성 인식 끄기, 그다음에 더 작은 대화 모델 — 2026-11-17 점검 PU-03). 내장 그래픽만 있을 때의 외부 서비스 권유 줄(#llm-gpu-igpu-note — llm/gpu.js가 채운다)도 이 묶음에 둔다.
 // 고급 '그래픽카드 세부' 카드의 카드별 예상 줄(llm/gpu.js renderEstimate)은 같은 이름표(PART_NAMES·LEVEL_WORDS)를 쓴다. 조회·디바운스는 llm.js가 한다.
 // 카드 번호(cardNumbers·numberTag)는 공용 gpu_util.js에 있다 — 목소리·듣기 탭의 그래픽카드 줄도 같은 번호를 쓴다.
 // 부르는 곳: tabs/llm.js(html을 '대화 모델' 카드에 넣고 응답마다 render(data, GPU 목록), 요청 실패면 renderError),
@@ -67,6 +68,7 @@ export function html() {
           <div class="est-lines grow" id="llm-est-lines" role="status"></div></div>
         <div class="est-sub muted" id="llm-est-parts"></div>
         <div class="est-sub muted" id="llm-est-notes"></div>
+        <div class="est-sub num-reason warn" id="llm-est-tip"></div>
         <div id="llm-gpu-igpu-note" class="num-reason warn" hidden></div>
         ${moreHtml("llm-est-more")}
       </div>`;
@@ -124,6 +126,28 @@ function setNotes(texts) {
   }
 }
 
+/** 메모리가 모자랄 때의 가장 싼 조치 한 줄(#llm-est-tip — 점검 PU-03) — 어느 카드든 '부족할 수 있음'·'켜지지 않을 가능성이 높음'이면
+ *  그래픽카드 메모리를 쓰고 있는 목소리·음성 인식을 먼저 줄이라고 말한다(대화 모델을 바꾸는 것보다 싸다 — 사용설명서 tuning/low-spec.md의
+ *  '직접 줄이기'와 '무엇을 포기하게 되나'와 같은 말). used는 부품별로 지금 쓰는 메모리(MB — tts·asr·llm, 안 쓰면 없음). 대화 모델이
+ *  이 컴퓨터에서 돌 때만(llm > 0) 끝에 더 작은 모델을 권한다(외부 서비스로 대화하면 고를 모델이 없다). short(모자란 카드가 있는가)가 아니면
+ *  비운다. 같은 글이면 건드리지 않는다. */
+function setTip(short, used) {
+  const tts = used.tts || 0;
+  const asr = used.asr || 0;
+  let text = "";
+  if (short && tts > 0 && asr > 0) {
+    text = t("모자라면 먼저 목소리·듣기 탭에서 목소리의 처리 장치를 CPU로 바꾸거나(약 {0}GB — 말소리가 몇 초씩 늦게 나옵니다) 음성 인식을 꺼 보세요(약 {1}GB — 목소리로 말을 걸 수 없고 글로만 대화합니다).", gb(tts), gb(asr));
+  } else if (short && tts > 0) {
+    text = t("모자라면 먼저 목소리·듣기 탭에서 목소리의 처리 장치를 CPU로 바꿔 보세요(약 {0}GB — 말소리가 몇 초씩 늦게 나옵니다).", gb(tts));
+  } else if (short && asr > 0) {
+    text = t("모자라면 먼저 목소리·듣기 탭에서 음성 인식을 꺼 보세요(약 {0}GB — 목소리로 말을 걸 수 없고 글로만 대화합니다).", gb(asr));
+  }
+  if (short && (used.llm || 0) > 0) {
+    text = text ? `${text} ${t("그래도 모자라면 더 작은 대화 모델을 고르세요.")}` : t("모자라면 더 작은 대화 모델을 고르세요.");
+  }
+  setText(document.getElementById("llm-est-tip"), text);
+}
+
 /** '▸ 자세히'에 사유 원문을 넣는다 — 같은 사유가 이미 보이고 있으면 건드리지 않는다. */
 function setDetail(detail) {
   const more = document.getElementById("llm-est-more");
@@ -161,6 +185,7 @@ function renderFailure(detail) {
   setLines(lines, [{ text: t("예상을 계산하지 못했습니다") }]);
   setText(document.getElementById("llm-est-parts"), "");
   setNotes([]);
+  setTip(false, {});
   setDetail(detail);
 }
 
@@ -203,6 +228,8 @@ export function render(data, cards = []) {
   const notes = (data && data.notes) || [];
   const metas = (data && data.notes_i18n) || [];
   setNotes(notes.map((n, i) => (metas[i] ? tMeta(metas[i]) : t(n))));
+  // 모자란 카드가 있으면 가장 싼 조치부터 — 그래픽카드 메모리를 쓰고 있는 목소리·음성 인식(부품 합계에서)
+  setTip(rows.some((r) => ["warn", "over"].includes(estimateLevel(r))), Object.fromEntries(sums));
   clearDetail();
 }
 

@@ -18,6 +18,10 @@
 // 선택·펼침·화면 낭독기 위치가 풀리지 않게 — status_card.js의 shownReasonDetail·renderInfo와 같은 방식).
 // 그리기·배선만 한다 — 준비 점검(GET /api/setup-check)·서버 상태·연결 기기·저장된 설정은 tabs/monitoring.js가 render(view)로 준다.
 // 서버 문구(대화 모델 문제·판정 원문)는 tMsg, 사용자 데이터(모델 이름)는 data-user-text 칸에 textContent로만.
+// 2026-11-17 점검(PU-01·08·14·20): ②는 받은 대화 모델이 하나도 없으면 다운로드 탭의 '대화 모델' 하위 탭으로 바로 보낸다([대화 모델 받으러 가기]
+// — window 이벤트 oma:library-subtab, tabs/library.js가 받는다. 예전에는 대화 모델 탭의 빈 목록을 보고 되돌아와야 했다), ①은 세는 기준('선택'
+// 항목과 꺼 둔 기능의 파일은 빼고)을 말하고, ⑥의 버튼은 다른 기기에서 쓸 때만 필요하다는 이름([다른 기기 연결 설정])이다. 다 마쳐 카드가 접힌 뒤에는
+// 그 자리(홈 맨 아래, "처음 설정 다시 보기" 위)에 꺼져 있는 목소리·음성 인식을 켜는 길 한 줄(#mon-setup-next — 이 페이지에서 막 마쳤을 때만).
 // EN: Home "First-time setup" card — six steps in an <ol>, each with a text status chip (done / up next / waiting / optional) and a jump
 //     button; shows itself while steps 1–3 were seen incomplete (remembered for the window session), folds away when everything is
 //     done, [Close] hides it for this browser session and the "Show first-time setup again" link at the bottom reopens it. Focus moves to
@@ -47,6 +51,7 @@ const SEEN_KEY = "oma.setupSeen";              // ①~③ 중 빠진 것을 본 
 const OLD_CLOSED_KEY = "oma.setupCardClosed";  // 예전 영구 숨김(localStorage) — 읽지 않고 지운다(스펙 §3-2)
 const here = { [CLOSED_KEY]: false, [SEEN_KEY]: false };   // sessionStorage가 막힌 환경에서도 이 페이지 동안은 기억하게
 let reopened = false;         // "처음 설정 다시 보기"로 열었다 — 다 마쳐도 [닫기] 전까지 보인다
+let finishedHere = false;     // 이 페이지에서 빠진 것을 보다가 다 마쳤다 — 접힌 뒤 '다음 할 일' 한 줄(#mon-setup-next)을 보인다(새로 읽으면 사라진다)
 let onStart = () => {};       // ⑤ [시작] — tabs/monitoring.js가 준다(준비 점검 확인 창을 거치는 시작)
 let focusStatus = () => {};   // 카드가 닫히면 포커스를 둘 곳 — tabs/monitoring.js가 준다(상태 카드 틀)
 let last = null;              // 마지막 render(view) — [닫기]·다시 보기 뒤 다시 그린다
@@ -85,9 +90,14 @@ export function cardHtml() {
     </div>`;
 }
 
-/** 홈 맨 아래 "처음 설정 다시 보기" 자리 — 카드가 접히거나 닫혀 있을 때만 보인다. 고정 문구뿐. */
+/** 홈 맨 아래 "처음 설정 다시 보기" 자리 — 카드가 접히거나 닫혀 있을 때만 보인다. 그 위에 다 마친 뒤의 '다음 할 일' 한 줄(#mon-setup-next —
+ *  꺼져 있는 목소리·음성 인식을 켜는 길과 바로 가기, paintNext가 글을 넣는다. 음성 인식은 여섯 단계에 없다 — 점검 PU-08). 고정 문구뿐. */
 export function reopenHtml() {
   return `
+    <div class="row setup-next" id="mon-setup-next" hidden>
+      <span class="muted grow" id="mon-setup-next-text"></span>
+      <button type="button" id="mon-setup-next-go">${goLabel("ttsfilter")}</button>
+    </div>
     <div class="setup-reopen" id="mon-setup-reopen" hidden>
       <button type="button" class="link-btn" id="mon-setup-reopen-btn">${t("처음 설정 다시 보기")}</button>
     </div>`;
@@ -102,8 +112,14 @@ export function init(opts = {}) {
   const card = document.getElementById("mon-setup");
   card.addEventListener("click", (e) => {
     const go = e.target && e.target.closest && e.target.closest("button[data-go]");
+    // ②가 다운로드 탭으로 보낼 때는 '대화 모델' 하위 탭을 먼저 연다(paintStep이 단 data-sub — tabs/library.js가 받는다). 탭을 열기 전에
+    // 쏜다 — goTab이 그 탭의 보이는 첫 제목에 초점을 주므로 그때는 이미 그 하위 탭이 보여야 한다
+    if (go && go.dataset.sub) window.dispatchEvent(new CustomEvent("oma:library-subtab", { detail: { name: go.dataset.sub } }));
     if (go) goTab(go.dataset.go, go.dataset.key || "");   // ③은 비어 있는 칸으로(paintStep이 단 data-key)
   });
+  // 다 마친 뒤의 '다음 할 일' 줄 — 목소리·듣기 탭으로(누른 버튼은 그대로 남는다 — 포커스는 goTab이 그 탭 제목으로 옮긴다)
+  const next = document.getElementById("mon-setup-next-go");
+  if (next) next.addEventListener("click", () => goTab("ttsfilter"));
   document.getElementById("mon-setup-start").addEventListener("click", () => onStart());
   // 누른 [닫기]가 카드와 함께 숨는다 — 포커스는 paint가 상태 카드 틀로 옮긴다([닫기]는 카드 안이라 숨기기 전에 포커스를 든 것으로 본다)
   document.getElementById("mon-setup-close").addEventListener("click", () => {
@@ -147,7 +163,8 @@ function isClosed() {
 /**
  * 카드를 다시 그린다. view = {setup: GET /api/setup-check 응답(없으면 null — 아무것도 보이지 않는다), voiceOn: 저장된 목소리 사용(모르면
  * undefined), started: 이번 세션에 서버가 준비까지 갔다(또는 처음부터 켜져 있었다), running: 메인 서버가 살아 있다, appsSeen: 이번
- * 세션에 캐릭터 앱이 하나라도 연결됐다, modelsAvailable: 다운로드 탭에 받을 수 있는 대화 모델이 있다(모르면 null)}.
+ * 세션에 캐릭터 앱이 하나라도 연결됐다, modelsAvailable: 다운로드 탭에 받을 수 있는 대화 모델이 있다(모르면 null), modelsInstalled:
+ * 다운로드 탭의 대화 모델 가운데 받아 둔 것이 있다(모르면 null), asrOn: 저장된 음성 인식 사용(모르면 undefined)}.
  */
 export function render(view) {
   last = view;
@@ -163,6 +180,7 @@ function paint() {
   if (!v || !v.setup) {
     card.hidden = true;
     reopen.hidden = true;
+    paintNext(null, false);
     return;
   }
   const steps = computeSteps(v);
@@ -175,10 +193,12 @@ function paint() {
   } else if (allDone && seen) {               // 다 마쳤다 — 접히고, 이 창 세션에서는 더 이어 보이지 않는다
     seen = false;
     setFlag(SEEN_KEY, false);
+    finishedHere = true;                      // 막 마쳤다 — 접힌 자리에 '다음 할 일' 한 줄(paintNext)
   }
   const hadFocus = card.contains(document.activeElement);   // 숨기기 전에 본다 — 숨으면 포커스가 body로 떨어진다
   card.hidden = isClosed() || !(reopened || (seen && !allDone));
   reopen.hidden = !card.hidden;
+  paintNext(v, card.hidden && allDone);
   if (card.hidden) {
     if (hadFocus) focusStatus();              // 포커스를 든 채 숨었다([닫기]·저절로 접힘) — 상태 카드 틀로
     return;
@@ -216,13 +236,25 @@ function computeSteps(v) {
     filesText = missing.length
       ? t("{0}/{1}개 받음 — 빠진 것: {2}. 다운로드 탭의 [전부 받기]로 받으세요", ess.ok, ess.total, essentialNames(missing))
       : t("{0}/{1}개 받음", ess.ok, ess.total);
+    // 세는 기준 — 다운로드 탭 필수 파일은 7줄인데 여기는 더 적게 센다: 이름에 '선택'이 붙은 NVIDIA 전용 대화 엔진은 없어도 서버가 켜져 세지
+    // 않고(서버 readiness — 건너뛴 항목), 꺼 둔 목소리·음성 인식만 쓰는 파일도 뺀다(readiness.unused_essentials — 점검 S-7). 그 기준을
+    // 덧붙인다(점검 PU-20). 외부 서비스 모드는 위 문장이 이미 기준을 말한다
+    filesText += " " + t("(지금 설정에 꼭 필요한 것만 셉니다 — '선택' 항목과 꺼 둔 기능의 파일은 빼고)");
   }
   // 이 컴퓨터 모드에서 아무것도 안 골랐고(name 없음) 받을 수 있는 모델이 있으면(또는 아직 모르면) 다운로드 탭에서 받는 것부터 안내한다 —
-  // 받을 수 있는 모델이 없으면 그 말 대신 아래 '직접 구한 모델…' 안내(paintModelExtra)가 길을 말한다
+  // 받을 수 있는 모델이 없으면 그 말 대신 아래 '직접 구한 모델…' 안내(paintModelExtra)가 길을 말한다. 받아 둔 대화 모델이 하나도 없는 것을
+  // 알면(modelsInstalled === false) 바로 가기도 다운로드 탭의 '대화 모델' 하위 탭으로 바꾼다(modelGo — 예전에는 대화 모델 탭의 빈 목록을 보고
+  // 다운로드 탭으로 되돌아와야 했다, 점검 PU-01). 받아 둔 것이 있으면 고르기만 남았다고 말하고 지금처럼 대화 모델 탭으로 보낸다
   let modelText;
+  let modelGo = null;
   if (model.ok) modelText = api ? t("준비됨 (외부 서비스)") : t("준비됨");
   else if (api) modelText = t("{0} — 대화 모델 탭에서 서비스·API 키·모델을 정하고 [설정 적용]을 누르세요", tMsg(model, "problem"));
-  else if (!model.name && v.modelsAvailable !== false) modelText = t("다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요");
+  else if (!model.name && v.modelsAvailable !== false && v.modelsInstalled === false) {
+    modelText = t("받은 대화 모델이 없습니다 — 다운로드 탭 '대화 모델'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요. 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누릅니다 (직접 구한 모델을 넣었다면 대화 모델 탭에서 바로 고르세요)");
+    modelGo = { go: "library", sub: "qat", label: t("대화 모델 받으러 가기") };
+  } else if (!model.name && v.modelsAvailable !== false && v.modelsInstalled === true) {
+    modelText = t("받은 대화 모델이 있습니다 — 대화 모델 탭에서 고르고 [설정 적용]을 누르세요");
+  } else if (!model.name && v.modelsAvailable !== false) modelText = t("다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요");
   else modelText = t("{0} — 대화 모델 탭에서 고른 뒤 [설정 적용]을 누르세요", tMsg(model, "problem"));
   let startText;
   if (v.started) startText = t("이번에 서버를 켰습니다");
@@ -238,15 +270,40 @@ function computeSteps(v) {
   else characterText = t("캐릭터 탭에서 캐릭터 이름과 캐릭터 컨셉을 정하고 [설정 적용]을 누르세요 (서버를 켜기 전에 해 두면 좋습니다)");
   return {
     files: { done: !missing.length, text: filesText },
-    model: { done: Boolean(model.ok), text: modelText, name: model.ok ? (model.name || "") : "" },
+    model: { done: Boolean(model.ok), text: modelText, name: model.ok ? (model.name || "") : "", ...(modelGo || {}) },
     character: { done: Boolean(ch.ok), text: characterText,
                  key: ch.ok ? "" : ch.name === true ? "CHARACTER_CONCEPT" : "CHARACTER_NAME" },
     voice: { done: v.voiceOn === true, text: v.voiceOn === true ? t("켜져 있습니다")
       : t("켜면 캐릭터가 소리 내어 말합니다 — 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요") },
     start: { done: Boolean(v.started), text: startText },
-    apps: { done: Boolean(v.appsSeen), text: v.appsSeen ? t("캐릭터 앱이 연결됐습니다")
+    // ⑥의 바로 가기(기기 연결 탭)는 다른 컴퓨터·기기에서 쓸 때만 필요하다 — 이 컴퓨터에서 쓰면 캐릭터 앱을 실행하기만 하면 된다. 버튼
+    // 이름이 그 말을 하게 한다(예전 [기기 연결로 가기]는 이 컴퓨터 사용자도 눌러야 하는 것처럼 읽혔다, 점검 PU-14)
+    apps: { done: Boolean(v.appsSeen), label: t("다른 기기 연결 설정"), text: v.appsSeen ? t("캐릭터 앱이 연결됐습니다")
       : t("이 컴퓨터: OpenMascotAI를 실행하세요 · 다른 컴퓨터: 기기 연결 탭에서 접속을 허용하세요") },
   };
+}
+
+/** 다 마쳐 카드가 접힌 뒤의 '다음 할 일' 한 줄(#mon-setup-next) — 여섯 단계를 마쳐도 목소리(④는 선택)와 음성 인식(단계에 없다)은 꺼져
+ *  있을 수 있다(점검 PU-08). show(카드가 접혔고 다 마쳤다)이고 이 페이지에서 막 마쳤으며(finishedHere — 늘 떠 있는 잔소리가 되지 않게) 저장된
+ *  설정에서 둘 중 하나라도 꺼져 있을 때만 보인다. 글이 같으면 다시 쓰지 않는다. 포커스를 든 채 숨으면 상태 카드 틀로. */
+function paintNext(v, show) {
+  const row = document.getElementById("mon-setup-next");
+  const text = document.getElementById("mon-setup-next-text");
+  if (!row || !text) return;
+  const voiceOff = Boolean(v) && v.voiceOn === false;
+  const asrOff = Boolean(v) && v.asrOn === false;
+  let line = "";
+  if (show && finishedHere && voiceOff && asrOff) {
+    line = t("처음 설정을 마쳤습니다. 목소리와 음성 인식은 아직 꺼져 있습니다 — 캐릭터가 소리 내어 말하고 내 말을 알아듣게 하려면 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요");
+  } else if (show && finishedHere && voiceOff) {
+    line = t("처음 설정을 마쳤습니다. 목소리는 아직 꺼져 있습니다 — 캐릭터가 소리 내어 말하게 하려면 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요");
+  } else if (show && finishedHere && asrOff) {
+    line = t("처음 설정을 마쳤습니다. 음성 인식은 아직 꺼져 있습니다 — 말로 대화하려면 목소리·듣기 탭의 '듣기'에서 켜고 [설정 적용]을 누르세요");
+  }
+  const hadFocus = row.contains(document.activeElement);
+  if (text.textContent !== line) text.textContent = line;
+  row.hidden = !line;
+  if (row.hidden && hadFocus) focusStatus();
 }
 
 /** 단계 한 칸 — 상태 칩·안내 글(모델 이름은 data-user-text 칸에). 지금 그려진 것과 서명(끝냄·할 차례·칩·모델 이름·글)이 같으면 건드리지
@@ -257,12 +314,21 @@ function paintStep(s, step, state, current) {
   const text = document.getElementById(`mon-step-${s.id}-text`);
   const chip = document.getElementById(`mon-step-${s.id}-state`);
   if (!row || !text || !chip) return;
-  const sig = JSON.stringify([step.done, current, state, step.name || "", step.text, step.key || ""]);
+  const sig = JSON.stringify([step.done, current, state, step.name || "", step.go || "", step.sub || "", step.label || "",
+                              step.text, step.key || ""]);
   if (stepSigs.get(s.id) === sig) return;
   stepSigs.set(s.id, sig);
   // 바로 가기가 갈 칸 — ③은 비어 있는 칸(캐릭터 이름이나 컨셉, goto.js revealSetting)으로 간다(예전에는 탭 맨 위로만 — 관리 패널 5c 후속, 계획 8)
   const go = row.querySelector("button[data-go]");
   if (go) go.dataset.key = step.key || "";
+  // 바로 가기가 갈 탭·하위 탭·버튼 이름 — 단계가 따로 정하면(② 받은 대화 모델 없음 → 다운로드 탭 '대화 모델', ⑥ 버튼 이름) 그것, 아니면
+  // STEPS의 탭과 그 이름(goLabel). 누른 버튼 그대로 글만 바꾼다(포커스가 남는다)
+  if (go) {
+    go.dataset.go = step.go || s.go;
+    go.dataset.sub = step.sub || "";
+    const label = step.label || goLabel(go.dataset.go);
+    if (go.textContent !== label) go.textContent = label;
+  }
   row.classList.toggle("done", step.done);
   row.classList.toggle("current", current);
   chip.textContent = state;

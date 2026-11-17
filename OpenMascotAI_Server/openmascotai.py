@@ -25,9 +25,12 @@
 #      창을 만들기 전에 WebView2 런타임을 확인한다(webview2_available) — 없으면 pywebview가 IE(mshtml)로 떨어져
 #      ES 모듈 웹 UI가 빈 패널이 되므로 처음부터 기본 브라우저로 연다(조사 A8 #15).
 #      창 X는 서버 실행 중·다운로드 중·미적용 변경·저장하지 않은 입력이 있으면 먼저 묻는다(make_close_guard, closing 이벤트).
+#      합친 모델을 만드는 중·컨셉을 만드는 중이어도 묻는다(점검 2026-11-17 S-14).
 #      창을 못 띄우면 webbrowser.open()으로 폴백하고 종료 버튼(/api/shutdown)을 기다린다.
 #   7. finish() — POST /api/shutdown으로 자식 프로세스까지 정리하고 uvicorn을 내린다.
 #      (atexit에도 등록해 예외 경로에서도 한 번은 시도; finished 이벤트로 멱등)
+# 기동 실패(포트를 못 잡음·관리 서버가 안 뜸·run()에서 새어 나온 예외)는 data/logs/panel-launch.log에도 남긴다(note_launch_failure —
+# 콘솔 없이 뜬 로그인 시 실행은 print·트레이스백이 os.devnull로 간다, 점검 2026-11-17 S-13).
 # 업데이트 복원 전에 불러오는 서버 모듈은 잎 모듈 process_utils뿐이다 — 이 진입 파일도 업데이트 대상이라(복원이 옛 파일로
 # 되돌려 놓을 수도 있다) 그 밖의 Core 모듈(panel_window·webview2·관리 앱)은 쓰는 자리에서 늦게, 실패를 감싸서 불러온다.
 # 서드파티도 같다 — uvicorn은 run()이 쓰기 직전에 불러온다(pip 단계에서 끊겨 깨졌어도 복원 안내까지는 간다). httpx·webview는
@@ -92,6 +95,9 @@ _STAGE_PACKAGE = "_openmascotai_stage_update"   # stage의 journal·manifest를 
 _MISSING = object()
 # 복원 뒤 다시 띄운 프로세스 표시 — 그 프로세스가 또 재기동하지 않게 한 번 더 막는다(결과 표식 restored가 이미 막는다).
 RESTART_ENV = "OPENMASCOTAI_RESTARTED_AFTER_RESTORE"
+# 기동 실패 기록(data/logs/panel-launch.log) — 콘솔 없이 뜬 실행(로그인 시 실행)의 실패 흔적(note_launch_failure, 점검 S-13)
+LAUNCH_LOG_NAME = "panel-launch.log"
+LAUNCH_LOG_MAX_BYTES = 256 * 1024
 
 
 def window_title() -> str:
@@ -119,6 +125,8 @@ CLOSE_TEXTS = {
         "head": "창을 닫으면 프로그램이 종료됩니다.",
         "server": "· 서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다.",
         "downloads": "· 다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다.",
+        "merge": "· 합친 모델을 만드는 중입니다 — 종료하면 여기서 멈추고, 다음에 처음부터 다시 만들어야 합니다.",
+        "concept": "· 컨셉을 만드는 중입니다 — 종료하면 만들던 컨셉이 사라집니다.",
         "dirty": "· 적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다.",
         "unsaved": "· 저장하지 않은 입력이 있습니다 — 종료하면 사라집니다.",
         "tail": "종료할까요?",
@@ -127,6 +135,8 @@ CLOSE_TEXTS = {
         "head": "Closing this window quits the program.",
         "server": "· The server is running - quitting stops it and cuts off conversations and speech in progress.",
         "downloads": "· A download is in progress - it stops here, but its part is kept and resumes the next time you download it.",
+        "merge": "· A merged model is being built - quitting stops it, and it has to be built again from the start.",
+        "concept": "· A concept is being made - quitting discards it.",
         "dirty": "· You have settings changes that are not applied - they will be lost.",
         "unsaved": "· You have input that is not saved - it will be lost when you quit.",
         "tail": "Quit now?",
@@ -136,11 +146,24 @@ CLOSE_TEXTS = {
 _SERVER_IDLE_STATES = ("stopped", "오류 발생")
 
 
-def close_reasons(state) -> list[str]:
-    """창을 닫기 전에 물어볼 사유 목록 — "server"(실행·기동·재시작 중)·"downloads"(진행 중)·"dirty"(미적용 변경)·"unsaved"(저장하지 않은 입력).
+def concept_generating() -> bool:
+    """컨셉 만들기가 도는 중인가(Core/manager/concept_gen.is_running) — 창 닫기 확인용. 관리 앱 쪽 모듈이라 부를 때 늦게,
+    감싸서 불러온다(이 진입 파일은 업데이트 복원 전에 관리 앱을 불러오지 않는다) — 못 불러오면 False."""
+    try:
+        from Core.manager import concept_gen
+        return bool(concept_gen.is_running())
+    except Exception:
+        return False
 
-    state는 관리 앱의 app.state(supervisor·downloads·panel_dirty·panel_unsaved). 미적용 변경과 저장하지 않은 입력은 파이썬이 알 수
-    없으므로 웹 패널이 POST /api/ui/dirty로 알려 둔 값을 본다. 창의 UI 스레드에서 불리므로 읽기만 한다.
+
+def close_reasons(state) -> list[str]:
+    """창을 닫기 전에 물어볼 사유 목록 — "server"(실행·기동·재시작 중)·"downloads"(진행 중)·"merge"(합친 모델 만드는 중)·
+    "concept"(컨셉 만드는 중)·"dirty"(미적용 변경)·"unsaved"(저장하지 않은 입력).
+
+    state는 관리 앱의 app.state(supervisor·downloads·lora_merge·panel_dirty·panel_unsaved). 미적용 변경과 저장하지 않은 입력은
+    파이썬이 알 수 없으므로 웹 패널이 POST /api/ui/dirty로 알려 둔 값을 본다. 창의 UI 스레드에서 불리므로 읽기만 한다.
+    합친 모델 만들기(캐릭터 말투(LoRA) 합치기)·컨셉 만들기는 종료하면 그 자리에서 버려진다 — 몇 분짜리 작업이 물음 없이
+    사라지지 않게 함께 묻는다(점검 2026-11-17 S-14).
     """
     reasons = []
     snap = state.supervisor.snapshot()
@@ -148,6 +171,10 @@ def close_reasons(state) -> list[str]:
         reasons.append("server")
     if any(getattr(job, "running", False) for job in state.downloads.jobs.values()):
         reasons.append("downloads")
+    if getattr(getattr(state, "lora_merge", None), "running", False):
+        reasons.append("merge")
+    if concept_generating():
+        reasons.append("concept")
     if state.panel_dirty.is_set():
         reasons.append("dirty")
     if state.panel_unsaved.is_set():
@@ -231,6 +258,33 @@ def set_taskbar_identity():
     try:
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_USER_MODEL_ID)
+    except Exception:
+        pass
+
+
+def launch_log_path() -> str:
+    """기동 실패 기록 파일 — <서버 폴더>/data/logs/panel-launch.log(진단 로그 server.log와 같은 폴더). 관리 앱을 불러오기 전에도
+    써야 해서 경로를 여기서 직접 만든다(BASE_DIR 기준 — 테스트가 BASE_DIR을 바꾸면 따라간다)."""
+    return os.path.join(BASE_DIR, "data", "logs", LAUNCH_LOG_NAME)
+
+
+def note_launch_failure(message: str, exc: BaseException | None = None) -> None:
+    """기동 실패를 콘솔과 기동 실패 기록 파일(launch_log_path)에 남긴다(점검 2026-11-17 S-13).
+
+    콘솔 없이 뜨면(pythonw — Windows 로그인 시 실행) print와 트레이스백이 os.devnull로 가(ensure_std_streams) 실패가 흔적 없이
+    끝났다 — 포트를 못 잡았는지, 관리 서버가 안 떴는지 알 길이 없었다. 시각·한 줄 사유·(있으면) 트레이스백을 덧붙여 쓴다.
+    파일이 LAUNCH_LOG_MAX_BYTES를 넘으면 새로 시작한다(실패가 되풀이돼도 끝없이 자라지 않게). 기록 자체의 실패는 삼킨다.
+    """
+    print(message)
+    try:
+        path = launch_log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        fresh = not os.path.isfile(path) or os.path.getsize(path) > LAUNCH_LOG_MAX_BYTES
+        with open(path, "w" if fresh else "a", encoding="utf-8") as f:
+            f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
+            if exc is not None:
+                import traceback
+                traceback.print_exception(type(exc), exc, exc.__traceback__, file=f)
     except Exception:
         pass
 
@@ -607,7 +661,9 @@ def run():
 
     url = f"http://{MANAGER_HOST}:{port}"
     if not wait_ready(server, port) or not verify_manager(url):
-        print("관리 서버 기동 실패 — 로그를 확인하세요")
+        # 콘솔이 없으면(로그인 시 실행) print가 버려진다 — 기동 실패 기록 파일에도 남긴다(점검 2026-11-17 S-13)
+        note_launch_failure(f"관리 서버 기동 실패 — 관리 패널의 서버({url})가 시간 안에 뜨지 않았습니다. "
+                            f"다른 프로그램이 그 포트를 쓰는지, 백신이 막는지 확인하세요")
         server.should_exit = True
         sys.exit(1)
 
@@ -664,6 +720,17 @@ def use_server_folder() -> None:
     os.chdir(BASE_DIR)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """진입점 — use_server_folder()로 작업 폴더를 서버 폴더로 옮긴 뒤 run()을 돌린다. 거기서 새어 나온 예외(포트를 하나도 못 잡음·
+    관리 앱을 못 불러옴 등)는 기동 실패 기록 파일에 남긴 뒤 그대로 올린다 — 콘솔 없이 뜨면(로그인 시 실행) 트레이스백이 os.devnull로 가
+    흔적 없이 끝났다(점검 2026-11-17 S-13). 콘솔이 있으면 예전처럼 트레이스백이 그대로 보인다."""
     use_server_folder()
-    run()
+    try:
+        run()
+    except Exception as e:
+        note_launch_failure(f"관리 패널이 오류로 끝났습니다 — {type(e).__name__}: {e}", e)
+        raise
+
+
+if __name__ == "__main__":
+    main()

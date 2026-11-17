@@ -98,6 +98,34 @@ def test_lookup_transient_failure_is_not_cached():
     assert calls == ["ONIMUSHA", "ONIMUSHA"] and cache.get("ONIMUSHA") is None    # 캐시 안 됨 — 다시 검색
 
 
+def test_lookup_offline_search_is_retried_once_the_network_is_back(monkeypatch):
+    """인터넷이 끊긴 동안의 검색 실패를 '찾아봤는데 없음'으로 기억하지 않는다(점검 2026-11-17 S-6) — 실제 web_tools.search를
+    거쳐서 확인한다. 예전엔 ddgs 실패가 no_results로 바뀌어 서버가 꺼질 때까지 그 검색어를 다시 찾지 않았다."""
+    from ddgs.exceptions import DDGSException
+    from Core.llm import rag_search, web_tools
+
+    state = {"online": False, "calls": 0}
+
+    class FlakyDDGS:
+        def __init__(self, **kwargs): pass
+
+        def text(self, query, **kwargs):
+            state["calls"] += 1
+            if not state["online"]:
+                raise DDGSException(DDGSException("ConnectError: no route to host"))
+            return [{"title": "ONIMUSHA", "href": "https://example.com/o", "body": "캡콤의 액션 게임"}]
+
+    monkeypatch.setattr(rag_search, "DDGS", FlakyDDGS)
+    cache = LookupCache()
+    summarize = lambda q, t: json.dumps({"note": "캡콤의 액션 게임"})   # noqa: E731
+
+    assert lookup("ONIMUSHA", cache=cache, search_fn=web_tools.search, summarize_fn=summarize) == ""
+    assert cache.get("ONIMUSHA") is None                       # 실패는 캐시에 없다
+    state["online"] = True
+    assert lookup("ONIMUSHA", cache=cache, search_fn=web_tools.search, summarize_fn=summarize) == "캡콤의 액션 게임"
+    assert state["calls"] == 2
+
+
 def test_note_is_capped_at_120_and_whitespace_folded():
     note = lookup("Q", cache=LookupCache(), search_fn=_search_ok,
                   summarize_fn=lambda q, t: json.dumps({"note": "가\n나  " + "다" * 300}))

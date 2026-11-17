@@ -286,3 +286,100 @@ def test_api_mode_deferral_rearms_for_the_rest_of_the_quiet_window(fast, monkeyp
         time.sleep(0.01)
     assert seen == [mw.API_BATCH_MIN_PAIRS]
     assert 29.0 < mw._timer.interval <= 30.0       # 남은 조용한 시간만큼 — 새 턴이 오면 schedule()이 다시 잰다
+
+
+# ── 자기 전송 어댑터(Anthropic·OpenAI Responses)의 일시 장애(점검 2026-11-17 S-9) ────────────
+def _fake_anthropic(monkeypatch):
+    """SDK 없이 예외 계층만 흉내 낸 anthropic 모듈을 sys.modules에 올린다(어댑터가 __cause__로 다는 예외들)."""
+    import sys
+    import types
+
+    class APIError(Exception):
+        pass
+
+    class APIConnectionError(APIError):
+        pass
+
+    class APIStatusError(APIError):
+        def __init__(self, status_code):
+            super().__init__(f"status {status_code}")
+            self.status_code = status_code
+
+    mod = types.SimpleNamespace(APIError=APIError, APIConnectionError=APIConnectionError, APIStatusError=APIStatusError)
+    monkeypatch.setitem(sys.modules, "anthropic", mod)
+    return mod
+
+
+def _wrapped(message, cause):
+    """어댑터처럼 `raise RuntimeError(...) from cause`로 감싼 예외."""
+    try:
+        raise RuntimeError(message) from cause
+    except RuntimeError as e:
+        return e
+
+
+def _raising(monkeypatch, exc):
+    def boom(messages, cancel=None):
+        raise exc
+
+    monkeypatch.setattr(mw.llm_handler, "run_memory_request", boom)
+
+
+@pytest.mark.parametrize("status", [429, 500, 503, 529, 408, 200])
+def test_llm_call_maps_anthropic_transient_status_errors_to_none(monkeypatch, status):
+    """Anthropic 어댑터는 429·5xx·529(과부하)·스트림 도중 오류 이벤트(상태 200)를 RuntimeError로 감싸 올린다 — 모델 결함이 아니라
+    일시 장애다. None으로 바꿔 실패로 세지 않는다(예전에는 세 번 겹치면 그 구간의 기억 추출이 건너뛰어졌다)."""
+    sdk = _fake_anthropic(monkeypatch)
+    _raising(monkeypatch, _wrapped(f"Anthropic 오류(HTTP {status}): overloaded", sdk.APIStatusError(status)))   # loc-ignore
+    assert mw._llm_call([{"role": "user", "content": "u"}]) is None
+
+
+def test_llm_call_maps_anthropic_connection_and_timeout_failures_to_none(monkeypatch):
+    sdk = _fake_anthropic(monkeypatch)
+    _raising(monkeypatch, _wrapped("Anthropic 연결 실패: reset", sdk.APIConnectionError("reset")))   # loc-ignore
+    assert mw._llm_call([]) is None
+    _raising(monkeypatch, TimeoutError("Anthropic 요청 시간 초과"))   # loc-ignore — 어댑터가 APITimeoutError를 내장 TimeoutError로 올린다
+    assert mw._llm_call([]) is None
+
+
+@pytest.mark.parametrize("status", [400, 404, 413, 422])
+def test_llm_call_still_counts_anthropic_request_defects(monkeypatch, status):
+    """요청을 고쳐도 소용없는 4xx는 같은 배치를 다시 보내도 같다 — 지금처럼 실패로 센다(세 번 뒤 건너뛴다. 아니면 그 배치에서
+    추출이 영영 멈춘다)."""
+    sdk = _fake_anthropic(monkeypatch)
+    _raising(monkeypatch, _wrapped(f"Anthropic 요청 거부({status})", sdk.APIStatusError(status)))   # loc-ignore
+    with pytest.raises(RuntimeError):
+        mw._llm_call([])
+
+
+def test_llm_call_maps_a_cut_responses_stream_to_none(monkeypatch):
+    """OpenAI Responses의 HTTP 단계 실패(429·5xx·연결)는 requests 예외라 이미 걸러진다 — 스트림이 중간에 끊긴 경우만 RuntimeError라
+    문구로 알아본다. 그 문구는 어댑터 소스와 글자까지 같아야 한다."""
+    import inspect
+
+    import Core.llm.providers.openai_responses as responses
+    source = inspect.getsource(responses)
+    for message in mw._STREAM_CUT_MESSAGES:
+        assert f'ui_text("{message}")' in source
+        _raising(monkeypatch, RuntimeError(message))
+        assert mw._llm_call([]) is None
+
+
+def test_transient_provider_failures_keep_the_watermark_and_no_batch_failure(tmp_path, monkeypatch):
+    """실SQLite 왕복 — 일시 장애가 네 번 이어져도 워터마크가 그대로라 그 구간은 다음 기회에 다시 추출된다."""
+    import Core.memory.extract as extract
+    from Core.db.sql import DatabaseManager
+
+    sdk = _fake_anthropic(monkeypatch)
+    monkeypatch.setattr(server_config, "DB_PATH", str(tmp_path / "lucia.db"))
+    monkeypatch.setattr(server_config.LLM, "MEMORY_ENABLE", True)
+    monkeypatch.setattr(server_config.LLM, "MEMORY_BATCH_MAX_FAILURES", 3)
+    extract._batch_failures.clear()
+    db = DatabaseManager()
+    db.insert_log("u", "a", "neutral")
+    _raising(monkeypatch, _wrapped("Anthropic 오류(HTTP 529): overloaded", sdk.APIStatusError(529)))   # loc-ignore
+    for _ in range(4):
+        assert extract.run_pending_extraction(db, mw._llm_call) is False
+    assert db.fetch_memory_state()["last_fact_log_id"] == 0
+    assert extract._batch_failures == {}
+    db.close()

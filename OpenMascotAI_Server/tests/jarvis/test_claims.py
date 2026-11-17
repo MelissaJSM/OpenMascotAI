@@ -695,3 +695,17 @@ def test_vague_promise_forms(text, expected):
 def test_speech_repeat_forms(text, expected):
     """말 되풀이 요청(G50) — 앞서 한 말을 다시 듣거나 한 일을 되묻는 말. 대상 묶음이 있는 요청(리마인더 등)은 아니다."""
     assert claims.speech_repeat(text) is expected
+
+
+# ── 점검 2026-11-17 T2 — 마이크 음소거는 스피커 음소거(set_mute)와 다른 대상이다 ─────────────────
+
+@pytest.mark.parametrize("text", ["마이크 꺼줘", "마이크 좀 켜줘", "마이크를 꺼 줘"])
+def test_mic_requests_target_the_mic_tool_only(text):
+    assert claims.target_tools(text) == {"set_mic_mute"}
+    assert claims.target_label(text) == "마이크 음소거는"
+
+
+def test_mute_requests_accept_either_mute_tool():
+    assert "set_mic_mute" in claims.target_tools("마이크 음소거 해줘")
+    assert {"set_mute", "set_mic_mute"} <= claims.target_tools("음소거 해줘")
+    assert claims.tool_triggered("set_mic_mute", "마이크 꺼줘")

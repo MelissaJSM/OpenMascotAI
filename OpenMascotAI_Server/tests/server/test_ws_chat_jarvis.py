@@ -608,7 +608,9 @@ def test_turn_failure_after_tool_round_reports_error_and_cleans_up(env, monkeypa
     _run(ws, {"text": "x", "image_ids": ["in.jpg"], "jarvis": _jarvis()}, resolver=resolver)
     assert calls[0] == [str(img)]
     err = [m for m in ws.sent if m["op"] == "error"]
-    assert err and "llm 죽음" in err[-1]["message"]
+    # 말풍선에 가는 사유는 예외 원문이 아니라 쉬운 말이다(점검 2026-11-17 S-1 — 원문은 서버 기록에만)
+    assert err and "llm 죽음" not in err[-1]["message"]
+    assert err[-1]["message"] == chat.common.chat_failure_text(RuntimeError("llm 죽음"))
     assert not any(m["op"] == "chat_result" for m in ws.sent)
     assert tool_waiter.pending_count("c1") == 0
     assert not img.exists(), "실패해도 입력 임시 이미지는 정리된다"

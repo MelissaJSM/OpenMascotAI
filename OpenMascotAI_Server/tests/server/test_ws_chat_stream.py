@@ -465,3 +465,87 @@ def test_quiet_mode_on_the_legacy_single_frame_path(env, monkeypatch):
     assert res["llm_response"] == "legacy reply" and res["emotion"] == "happy"
     assert res["audio_filename"] is None and res["audio_url"] is None
     assert env.tts == []
+
+
+# ── 대화 실패 사유는 쉬운 말로(점검 2026-11-17 S-1) ─────────────────────────────────────────
+def _http_error(status):
+    """requests가 raise_for_status로 올리는 것과 같은 HTTPError(본문에 요청 주소가 든다)."""
+    import requests
+    resp = requests.Response()
+    resp.status_code = status
+    return requests.HTTPError(f"{status} Client Error: Too Many Requests for url: https://api.example/v1/chat/completions",
+                              response=resp)
+
+
+def _wrapped(message, cause):
+    """Anthropic 어댑터처럼 `raise RuntimeError(...) from cause`로 감싼 예외."""
+    try:
+        raise RuntimeError(message) from cause
+    except RuntimeError as e:
+        return e
+
+
+class _SdkStatusError(Exception):
+    """SDK 상태 오류 흉내 — status_code만 든다."""
+    def __init__(self, status_code):
+        super().__init__(f"status {status_code}")
+        self.status_code = status_code
+
+
+def _plain_cases():
+    import requests
+    from Core.llm.providers.base import KEY_REJECTED_TEXT, LLMUnauthorized
+    api, local = True, False
+    return [
+        (api, _http_error(429), "외부 서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 해 보고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
+        (api, _http_error(402), "외부 서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 해 보고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
+        (api, _wrapped("Anthropic 오류(HTTP 429): rate_limit_error", _SdkStatusError(429)),   # loc-ignore — 어댑터 원문 흉내
+         "외부 서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 해 보고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
+        (api, _http_error(404), "외부 서비스가 고른 모델을 찾지 못했습니다 — 관리 패널의 대화 모델 탭에서 모델을 다시 고르고 [설정 적용]을 누르세요"),
+        (api, requests.ConnectionError("HTTPSConnectionPool(host='api.example', port=443): Max retries exceeded"),
+         "외부 서비스에 연결하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 해 보세요"),
+        (api, requests.ReadTimeout("HTTPSConnectionPool(host='api.example', port=443): Read timed out."),
+         "외부 서비스가 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요"),
+        (api, TimeoutError("Anthropic 요청 시간 초과"), "외부 서비스가 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요"),   # loc-ignore
+        (api, _http_error(500), "외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요"),
+        (api, LLMUnauthorized(KEY_REJECTED_TEXT), str(KEY_REJECTED_TEXT)),        # 이미 쉬운 문장 — 그대로
+        (api, KeyError("choices"), "서버에서 문제가 생겼습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요"),
+        (local, requests.ConnectionError("HTTPConnectionPool(host='127.0.0.1', port=8080): Max retries exceeded"),
+         "대화 엔진에 연결하지 못했습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요"),
+        (local, requests.ReadTimeout("HTTPConnectionPool(host='127.0.0.1', port=8080): Read timed out."),
+         "대화 모델이 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요"),
+        (local, _http_error(500), "대화 엔진이 요청을 처리하지 못했습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요"),
+        (local, _http_error(404), "대화 엔진이 요청을 처리하지 못했습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요"),
+        (local, RuntimeError("db down"), "서버에서 문제가 생겼습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요"),
+    ]
+
+
+@pytest.mark.parametrize("api_mode, exc, plain", _plain_cases())
+def test_chat_failure_reaches_the_bubble_in_plain_words(env, monkeypatch, caplog, api_mode, exc, plain):
+    """error 프레임의 message는 캐릭터 앱 말풍선에 그대로 나온다 — 예외 원문("429 Client Error … for url", "HTTPConnectionPool…")
+    대신 무슨 일인지와 할 일을 싣는다(컨셉 만들기와 같은 갈래: 사용 한도·모델·연결·시간 초과, 키 거부는 원래 문장 그대로).
+    원문은 서버 기록에 남는다. 프레임의 꼴(op·code·message·req_id)은 그대로다."""
+    monkeypatch.setattr(server_config.LLM, "PROVIDER_MODE", "api" if api_mode else "local")
+    env.pieces.append(exc)
+    ws = FakeWebSocket()
+    with caplog.at_level("WARNING", logger="server.handlers"):
+        _run(ws, {"text": "hi", "req_id": "r-9"})
+    assert ws.frames("error") == [{"op": "error", "code": 500, "message": plain, "req_id": "r-9"}]
+    assert len(plain) <= 120                                    # 말풍선이 자르는 길이(ChatTurnNotices.MaxReasonChars) 안
+    raw = str(exc)
+    if raw and raw != plain:
+        assert raw not in ws.frames("error")[0]["message"]
+        assert any(raw in r.getMessage() for r in caplog.records)   # 원문은 서버 기록에
+
+
+def test_context_fetch_failure_is_also_plain(env, monkeypatch):
+    """LLM 밖의 실패(대화 기록을 읽지 못함)도 같은 길을 탄다 — 원문("db down") 대신 '그 밖' 문구."""
+    def boom(db, tok, ctx, **kw):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(chat.memory, "fetch_chat_context", boom)
+    ws = FakeWebSocket()
+    _run(ws, {"text": "hi", "req_id": "r-10"})
+    frame = ws.frames("error")[0]
+    assert frame["req_id"] == "r-10" and "db down" not in frame["message"]
+    assert frame["message"].startswith("서버에서 문제가 생겼습니다 — ")

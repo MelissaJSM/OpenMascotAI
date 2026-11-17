@@ -1,7 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/library/rows.js
 // 다운로드 탭 줄 하나(스펙 2026-10-13 control-panel-ui §4-3) — 쉬운 이름·하는 일 한 줄·상태 칸("받지 않음 · 약 89MB" · "받는 중 42% ·
-// 12MB/s · 1분 남음" · "설치됨" · "새 버전 있음" · "실패" · "준비 중" · "받을 수 없음")·버튼 짝([받기]/[다시 받기]/[업데이트]/[다시 시도] ↔
+// 12MB/s · 1분 남음" · "설치됨" · "새 버전 있음" · "실패" · "아직 올라오지 않음" · "받을 수 없음")·버튼 짝([받기]/[다시 받기]/[업데이트]/[다시 시도] ↔
 // 받는 동안만 [취소])·진행 막대(받는 동안만 — 전체 크기를 모르면 값 없는 막대, 모양은 style.css가 흐르는 띠로)·상태 줄(서버 상태 글에서 머리
 // "상태: "를 뗀 단계·실패 사유·결과)·안내 줄(다시 받기·업데이트가 실패해도 받아 둔 것은 그대로 쓸 수 있다는 것, 부르는 쪽 안내 — 대화 엔진을 새
 // 빌드로 바꾼 뒤의 다시 시작)·'▸ 자세히'(원래 이름·빌드 번호·실패 원문 tech — 기본 화면 글 검사 밖). 두 버튼은 줄 이름을 설명으로 가리킨다
@@ -137,16 +137,19 @@ export function paintRow(key, payload, opts = {}) {
   if (kind === "running") state = runningText(p);
   else if (kind === "failed") state = t("실패");
   else if (kind === "off") state = t("받을 수 없음");
-  else if (kind === "pending") state = t("준비 중", { ctx: "업로드 전" });   // 문맥 키 — 같은 원문이 표시등 낱말(기동 중)로도 쓰인다
+  // 올라오기 전 줄 — 예전 '준비 중'(영어 "Coming soon")은 기다리면 받아지는 것처럼 읽혔다(점검 PU-12). 지금은 받을 수 없다는 뜻이 보이게
+  else if (kind === "pending") state = t("아직 올라오지 않음");
   else if (kind === "update") state = t("새 버전 있음");
   else if (kind === "installed") state = size ? t("설치됨 · {0}", size) : t("설치됨");
   else state = size ? t("받지 않음 · 약 {0}", size) : t("받지 않음");
   setText(document.getElementById(`lib-state-${key}`), state);
 
-  // 상태 줄 — 받을 수 없는 줄은 안내, 쉬는 줄의 첫 상태·받는 동안의 일반 글·올라오기 전 줄은 비우고, 그 밖은 서버 글(단계·실패 사유·결과)
+  // 상태 줄 — 받을 수 없는 줄은 안내, 올라오기 전 줄은 지금은 받을 수 없다는 한 줄, 쉬는 줄의 첫 상태·받는 동안의 일반 글은 비우고,
+  // 그 밖은 서버 글(단계·실패 사유·결과)
   const status = document.getElementById(`lib-status-${key}`);
   let line = "";
   if (kind === "off") line = opts.offHint || t("이 컴퓨터에서는 받지 않습니다");
+  else if (kind === "pending") line = t("받을 파일이 아직 올라오지 않아 지금은 받을 수 없습니다");
   else if (kind === "failed") {
     line = statusWords(p) || (DOWNLOAD_ERROR_TEXT[p.error_code] ? statusWords({ status_text: DOWNLOAD_ERROR_TEXT[p.error_code] }) : "");
   } else if (kind !== "pending" && !QUIET_STATUS.has(p.status_text)) line = statusWords(p);

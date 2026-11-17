@@ -86,7 +86,12 @@ class SegmentEmitter:
             return False
         audio_filename, audio_url = "", ""
         if wav_bytes is not None:
-            audio_filename, audio_url = store_wav(wav_bytes, self._websocket.url.hostname)
+            # 음성 파일을 쓰지 못해도(저장 공간·권한) 턴을 깨지 않는다 — 이 문장만 소리 없이 보낸다(말할 글자가 없을 때와 같은
+            # 프레임). 예외를 올리면 채팅·자비스 턴은 앞 문장을 이미 내보낸 채 chat_end 없이 끝난다(점검 2026-11-17 S-15).
+            try:
+                audio_filename, audio_url = store_wav(wav_bytes, self._websocket.url.hostname)
+            except Exception as e:
+                logger.warning(f"⚠️ [STREAM] 음성 파일 저장 실패 — 이 문장은 소리 없이 보냅니다: {type(e).__name__}: {e}")
         try:
             await self._websocket.send_json({
                 "op": "chat_segment", "turn_id": self.turn_id, "req_id": self.req_id,

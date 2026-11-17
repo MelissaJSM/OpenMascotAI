@@ -10,6 +10,8 @@
 # 되돌리기가 가장 필요한 때다. 손상된 DB의 내보내기는 저장 공간 안내 대신 예전 백업으로 되돌리기를 안내한다 — 열리지 않는 DB
 # (연결 실패)도, 열리는데 스냅샷 도중 망가진 페이지를 만난 DB(Core/db/sql.last_snapshot_error)도 같다.
 # 패널이 꺼지며 남긴 내보내기·가져오기 임시 파일은 기동 때 cleanup_stale_temp_files가 지운다(조사 A2 #16).
+# 복원 전 백업을 만든 뒤 교체에 실패하면 그 사본은 그 자리에서 지운다(지금 데이터가 그대로라 쓸 데가 없고 화면에도 안 보인다,
+# 점검 2026-11-17 S-18) — 되돌리기에 성공한 복원 전 백업은 저절로 지우지 않는다(결과 줄과 설명서가 파일 이름을 알린다).
 # EN: DB backup/restore for the management app — export_snapshot() writes a WAL-consistent copy to a
 #     temp file for download; import_db() validates an upload, takes a pre-restore backup (a raw file copy when a
 #     damaged DB can't be snapshotted), swaps the file atomically, repairs WAL leftovers/schema and reloads
@@ -211,6 +213,17 @@ def _pre_restore_backup(db_path: str, data_dir: str) -> tuple[str | None, str | 
     return None, backup_name, "pre-restore snapshot failed; raw copy kept" + (f" ({reason})" if reason else "")
 
 
+def _drop_unused_pre_restore(data_dir: str, backup_name: str | None):
+    """되돌리기 전 사본을 만들었는데 교체를 하지 못했다 — 지금 데이터가 그대로라 그 사본은 쓸 데가 없고, 실패 응답은 사본 이름을
+    화면에 보이지 않으니 대화가 든 사본이 모르게 남는다(점검 2026-11-17 S-18). 방금 만든 그 파일(과 파일 그대로 복사한 -wal·-shm)만
+    지운다 — 되돌리기에 성공한 사본은 예전처럼 저절로 지우지 않는다."""
+    if not backup_name:
+        return
+    dest = os.path.join(data_dir, backup_name)
+    for path in (dest, dest + "-wal", dest + "-shm"):
+        _remove_quiet(path)
+
+
 def _replace_db(tmp_path: str, db_path: str):
     """임시 파일을 os.replace로 원자 교체한다. 실패는 예외로 전파
     (PermissionError = 다른 프로세스가 DB를 열고 있음 — 호출부가 안내로 변환)."""
@@ -300,6 +313,7 @@ def import_db(upload_bytes: bytes) -> dict:
     os.makedirs(data_dir, exist_ok=True)
     # 임시 파일도 data/ 안 — os.replace가 같은 볼륨 안에서 원자적이도록
     tmp_path = os.path.join(data_dir, f"lucia-import-{uuid.uuid4().hex}.tmp")
+    backup_name = None          # 되돌리기 전 사본 — 교체에 실패하면 지운다(_drop_unused_pre_restore)
     try:
         # ── 2단계: 검증 — 임시 파일로 쓰고 필수 테이블 확인 ─────
         rejected = _validate_upload(upload_bytes, tmp_path)
@@ -315,10 +329,12 @@ def import_db(upload_bytes: bytes) -> dict:
         try:
             _replace_db(tmp_path, db_path)
         except PermissionError as e:
+            _drop_unused_pre_restore(data_dir, backup_name)     # 교체하지 못했다 — 지금 데이터가 그대로라 사본은 남기지 않는다
             return _import_fail(ui_text("데이터 파일을 다른 프로그램이 쓰고 있습니다 — 서버와 데이터 파일을 연 프로그램을 "
-                                        "닫고 다시 시도하세요"), backup=backup_name, tech=exc_tech(e))
+                                        "닫고 다시 시도하세요"), tech=exc_tech(e))
     except Exception as e:
         logger.exception("DB 가져오기 중 오류 (교체 전 — 원본 무손상)")
+        _drop_unused_pre_restore(data_dir, backup_name)         # 사본을 만든 뒤의 실패였으면(교체 단계) 그 사본도 지운다
         # 교체 전 실패는 대개 data/에 임시 파일을 쓰지 못한 것(저장 공간·쓰기 권한 — snapshot_to는 예외 대신 False)
         return _import_fail(ui_str("되돌리지 못했지만 지금 데이터는 그대로입니다 — 저장 공간과 서버 폴더의 쓰기 권한을 "
                                    "확인한 뒤 다시 시도하세요"), tech=exc_tech(e))

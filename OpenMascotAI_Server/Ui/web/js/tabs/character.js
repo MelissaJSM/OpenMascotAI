@@ -9,7 +9,8 @@
 //     켜는 중·다시 시작 중·메인 없이 남은 보조 서버 — 메인 생존(running)만 보지 않는다). 로컬 모드에서 서버가 켜져 있으면 "서버가 켜져
 //     있으면 만들 수 없습니다" + [서버 잠시 멈추기](홈 [중지]와 같은 POST /api/server/stop). 램프로 알 수 없는 틈(오류 정리 중에 남은
 //     프로세스)은 서버가 409 code "server_running"으로 거절한다 — 그 거절은 깨끗이 멈춘 상태 프레임(service_state.cleanStop)이나
-//     [서버 잠시 멈추기]가 끝날 때까지 막아 둔다(켜는 중·메인만 내려간 다음 프레임이 곧바로 풀지 않는다). 서버를 켠 채 만들기는 2단계 — 스펙 §10
+//     [서버 잠시 멈추기]가 끝날 때까지 막아 둔다(켜는 중·메인만 내려간 다음 프레임이 곧바로 풀지 않는다). 서버를 켠 채 만들기는 2단계 — 스펙 §10.
+//     막혀 있는 동안은 까닭과 순서 한 줄(#ch-generate-how), 이 화면에서 멈춘 뒤에는 다시 켜러 가는 [홈으로 가기](#ch-go-home — 2026-11-17 점검 PU-13)
 //   · 진행 줄은 한 줄 — 단계 이름만(서버 이벤트의 같은 뜻 문구를 겹쳐 붙이지 않는다, 3b 후속). 결과는 요청 응답으로: 완료, 또는 서버의 쉬운
 //     사유 + '▸ 자세히'(err.tech — 서버 원문). 진행·결과 줄은 role="status"
 //   · 바쁜 버튼은 js/busy.js setBusy(포커스를 지킨다). 포커스를 든 버튼이 꺼지거나 숨으면 짝 버튼·글 상자로 옮긴다 — body로 떨어지지 않게
@@ -31,6 +32,7 @@ import { api } from "../api.js";
 import { isBusy, setBusy } from "../busy.js";
 import { fillMore, moreHtml } from "../details.js";
 import * as dirty from "../dirty.js";
+import { goLabel, goTab } from "../goto.js";
 import { settingAttrs } from "../levels.js";
 import { cleanStop, serverBusy } from "../service_state.js";
 import { on } from "../ws.js";
@@ -53,13 +55,14 @@ const USER_MORE = ["USER_GENDER", "USER_BIRTH"];
 const PROFILE_FIELDS = [
   { key: "gender", label: "성별", type: "select", options: ["", "남성", "여성"] }, // loc-key
   { key: "birth", label: "생년월일", type: "date" }, // loc-key
-  { key: "traits", label: "성격", type: "textarea" }, // loc-key
-  { key: "speech", label: "말투", type: "text" }, // loc-key
-  { key: "relation", label: "나와의 관계·호칭", type: "text" }, // loc-key
-  { key: "job", label: "직업·배경", type: "text" }, // loc-key
-  { key: "likes", label: "좋아하는 것", type: "text" }, // loc-key
-  { key: "dislikes", label: "싫어하는 것", type: "text" }, // loc-key
-  { key: "taboo", label: "하지 말 것", type: "text" }, // loc-key
+  // 빈 칸마다 예시(placeholder) — 무엇을 얼마나 적는지 칸 이름만으로는 알기 어려웠다(점검 PU-07). 특정 캐릭터가 아닌 흔한 예로 쓴다
+  { key: "traits", label: "성격", type: "textarea", placeholder: "예: 밝고 장난기가 많다. 걱정이 많아 자주 챙겨 준다." }, // loc-key
+  { key: "speech", label: "말투", type: "text", placeholder: "예: 반말, 짧고 다정하게" }, // loc-key
+  { key: "relation", label: "나와의 관계·호칭", type: "text", placeholder: "예: 오랜 친구 — 나를 이름으로 부른다" }, // loc-key
+  { key: "job", label: "직업·배경", type: "text", placeholder: "예: 대학생, 카페에서 일한다" }, // loc-key
+  { key: "likes", label: "좋아하는 것", type: "text", placeholder: "예: 단 것, 산책, 고양이" }, // loc-key
+  { key: "dislikes", label: "싫어하는 것", type: "text", placeholder: "예: 벌레, 매운 음식" }, // loc-key
+  { key: "taboo", label: "하지 말 것", type: "text", placeholder: "예: 욕설, 너무 긴 설명" }, // loc-key
   { key: "first_person", label: "자기를 부르는 말", type: "text", placeholder: "예: 나, 저" }, // loc-key
 ];
 const MATERIAL_BASIC = ["traits", "speech", "relation", "taboo"];
@@ -92,7 +95,8 @@ function inputHtml(f, idPrefix) {
     return `<select id="${id}">` +
       f.options.map((o) => `<option value="${o}">${o ? t(o) : t("선택 안 함")}</option>`).join("") +
       `</select>`;
-  if (f.type === "textarea") return `<textarea id="${id}" class="grow" rows="4"></textarea>`;
+  if (f.type === "textarea")
+    return `<textarea id="${id}" class="grow" rows="4"${f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""}></textarea>`;
   return `<input type="${f.type}" id="${id}" class="grow"${f.autocomplete ? ` autocomplete="${f.autocomplete}"` : ""}` +
     `${f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""}>`;
 }
@@ -158,20 +162,28 @@ export function init(state) {
         <button id="ch-generate" class="accent">${t("컨셉 만들기")}</button>
         <span id="ch-generate-status" class="muted" role="status"></span>
         <button id="ch-stop-server" hidden>${t("서버 잠시 멈추기")}</button>
+        <button id="ch-go-home" hidden>${goLabel("monitoring")}</button>
       </div>
+      <div class="card-note" id="ch-generate-how" hidden>${t("이 컴퓨터로 대화할 때는 컨셉을 만드는 동안 대화 모델을 따로 불러와서 서버를 잠시 멈춰야 합니다. 순서: [서버 잠시 멈추기] → [컨셉 만들기] → 왼쪽 아래 [설정 적용] → 홈에서 [시작]. 서버를 켜기 전에 만들어 두면 멈추지 않아도 됩니다.")}</div>
       ${moreHtml("ch-generate-more")}
     </div>
     <div class="card" id="ch-concept-card">
       <div class="row card-head"><h3>${t("캐릭터 컨셉")}<span class="muted"> — ${t("대화에 실제로 쓰이는 설명 글")}</span></h3>
         <span class="spacer"></span>
         <button id="ch-concept-undo" hidden>${t("이전 글로 되돌리기")}</button></div>
-      <div class="row" ${settingAttrs("CHARACTER_CONCEPT")}><textarea id="ch-concept" class="grow" rows="10" aria-label="${t("캐릭터 컨셉")}"></textarea></div>
+      <div class="row" ${settingAttrs("CHARACTER_CONCEPT")}><textarea id="ch-concept" class="grow" rows="10" aria-label="${t("캐릭터 컨셉")}"
+        placeholder="${t("위 [컨셉 만들기]를 누르면 여기에 글이 채워집니다. 직접 적어도 됩니다 — 예: 밝고 장난기 많은 스무 살 대학생. 나를 오랜 친구로 대하고 반말로 짧고 다정하게 말한다.")}"></textarea></div>
       <div class="card-note">${t("직접 고치거나 위 [컨셉 만들기]로 새로 만든 뒤 왼쪽 아래 [설정 적용]으로 저장합니다.")}</div>
     </div>
     ${profiles.cardHtml()}`;
 
   const btn = document.getElementById("ch-generate");
   const stopBtn = document.getElementById("ch-stop-server");
+  // [홈으로 가기] — 이 화면에서 서버를 멈춘 뒤(pausedHere) 다시 켜러 가는 바로 가기(멈추기 → 만들기 → 적용 → 홈 [시작]의 마지막 걸음 —
+  // 예전에는 글로만 "홈에서 [시작]을 누르세요"였다, 점검 PU-13). 서버가 다시 켜지면 숨는다(refreshGate)
+  const homeBtn = document.getElementById("ch-go-home");
+  homeBtn.addEventListener("click", () => goTab("monitoring"));
+  const how = document.getElementById("ch-generate-how");
   const status = document.getElementById("ch-generate-status");
   const concept = document.getElementById("ch-concept");
   const undo = document.getElementById("ch-concept-undo");
@@ -217,6 +229,11 @@ export function init(state) {
     stopBtn.hidden = !blocked || generating;
     if (btnFocused && btn.disabled) stopBtn.focus();
     else if (stopFocused && stopBtn.hidden) btn.focus();
+    // 막혀 있는 동안은 까닭과 순서 한 줄, 이 화면에서 서버를 멈춘 동안은 [홈으로 가기](포커스를 든 채 숨으면 [컨셉 만들기]로)
+    how.hidden = !blocked;
+    const homeFocused = document.activeElement === homeBtn;
+    homeBtn.hidden = !pausedHere || apiMode || blocked;
+    if (homeFocused && homeBtn.hidden) btn.focus();
     const sig = `${blocked}|${apiMode}`;
     if (generating || sig === gateSig) return;
     gateSig = sig;

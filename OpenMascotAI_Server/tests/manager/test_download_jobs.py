@@ -1392,6 +1392,34 @@ def test_extract_failure_preserves_existing_dir(tmp_path, monkeypatch):
     assert bus.events[-1][1]["error"] == "OSError"
 
 
+def test_archive_job_cancel_during_extract_stops_and_cleans_tmp(tmp_path, monkeypatch):
+    """압축을 푸는 동안의 [취소]도 받는다(점검 2026-11-17 S-17) — 파일 사이에서 멈추고, 반쯤 푼 임시 폴더를 치우고,
+    이미 설치돼 있던 폴더는 그대로 둔다. 예전엔 끝까지 풀고 '다운로드 완료'로 끝났다."""
+    data = _zip_bytes({f"f{i}.txt": "x" for i in range(5)})
+    monkeypatch.setattr(dl, "http_get_stream", lambda url: _Resp(data))
+    out = tmp_path / "GptSoVits"
+    out.mkdir()
+    (out / "old.txt").write_text("installed")
+    job = ArchiveJob(FakeBus(), "G", str(tmp_path), str(out), url="http://x/GptSoVits.zip")
+    real_extract = dl.zipfile.ZipFile.extract
+    extracted = []
+
+    def extract_then_cancel(self, member, path):
+        extracted.append(member.filename)
+        if len(extracted) == 2:
+            job.cancel()                     # 두 번째 파일을 푸는 중에 사용자가 [취소]
+        return real_extract(self, member, path)
+    monkeypatch.setattr(dl.zipfile.ZipFile, "extract", extract_then_cancel)
+
+    job.run()
+
+    assert len(extracted) == 2                             # 남은 파일은 풀지 않았다
+    assert job.last["status_text"] == "상태: 취소됨" and job.last["done"] is False
+    assert not os.path.exists(str(out) + ".tmp")           # 반쯤 푼 임시 폴더 정리
+    assert (out / "old.txt").read_text() == "installed"    # 기존 설치본 보존
+    assert not os.path.exists(job.archive_path)            # 이번 실행이 받은 아카이브는 취소 규칙대로 지운다
+
+
 def test_archive_job_corrupt_zip_leaves_no_partial_extract_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(dl, "http_get_stream", lambda url: _Resp(b"not a zip at all"))
     extract_dir = str(tmp_path / "GptSoVits")

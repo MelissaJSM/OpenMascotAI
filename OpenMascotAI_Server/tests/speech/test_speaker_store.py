@@ -64,3 +64,33 @@ def test_clear():
     speaker_store.save(_profile())
     assert speaker_store.clear() is True
     assert speaker_store.get() == {}
+
+
+def test_db_read_failure_is_not_cached_as_not_enrolled(monkeypatch):
+    """첫 조회 때 DB를 읽지 못해도(잠김·연결 실패) '등록 없음'으로 굳지 않는다(점검 2026-11-17 S-10) — 그 한 번만 {}이고
+    다음 조회가 DB를 다시 읽어 등록 프로필을 찾는다. 예전에는 서버를 끌 때까지 '내 목소리만 듣기'가 풀렸다."""
+    monkeypatch.setattr(speaker, "is_ready", lambda: True)
+    assert speaker_store.save(_profile()) is True
+    speaker_store.invalidate()                       # 새로 뜬 서버처럼 — 캐시가 비어 있다
+
+    real_connect = DatabaseManager.connect
+    monkeypatch.setattr(DatabaseManager, "connect", lambda self: False)     # 연결 실패(파일 잠김 등)
+    assert speaker_store.get() == {}
+    assert speaker_store.active_profile() is None    # 이번 판정은 등록 없음으로 지나가지만
+    monkeypatch.setattr(DatabaseManager, "connect", real_connect)
+    assert speaker_store.get()["embedding"] == [1.0, 0.0]   # 다음 조회는 DB를 다시 읽는다
+    assert speaker_store.status()["speaker_enrolled"] is True
+
+
+def test_a_truly_empty_profile_is_still_cached(monkeypatch):
+    """읽기에 성공한 '등록 없음'은 지금처럼 캐시한다 — 요청마다 DB를 읽지 않는다."""
+    calls = []
+    real_fetch = DatabaseManager.fetch_speaker_profile
+
+    def _counting_fetch(self):
+        calls.append(1)
+        return real_fetch(self)
+
+    monkeypatch.setattr(DatabaseManager, "fetch_speaker_profile", _counting_fetch)
+    assert speaker_store.get() == {} and speaker_store.get() == {}
+    assert calls == [1]

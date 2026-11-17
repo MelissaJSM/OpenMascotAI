@@ -264,6 +264,11 @@ body:not(.show-advanced) [data-level="advanced"] { display: none !important; }
 #sidebar #apply-btn,
 #sidebar #revert-btn,
 #sidebar #exit-btn { width: 100%; margin-top: 6px; }
+/* 사이드바 [프로그램 종료] — 채운 빨강은 모든 화면에서 주 버튼([설정 적용])보다 눈에 띄었다(2026-11-17 점검 PU-15). 빨강은 테두리와 글자에만
+   두고 면은 비운다(올리면 옅게 채워 누를 수 있음을 알린다). 확인 창·'초기화' 카드의 빨간 버튼(button.danger)은 그대로 채운다. 글자 대비는
+   --err 그대로(--panel 위 5.1:1) */
+#sidebar #exit-btn.danger { background: transparent; color: var(--err); font-weight: 500; }
+#sidebar #exit-btn.danger:hover:not(:disabled, .is-busy, .is-blocked) { background: rgba(230, 106, 102, .14); border-color: var(--err); }
 
 #content {
   flex: 1 1 auto;
@@ -760,6 +765,8 @@ input[type="number"].bad { border-color: var(--err); }
 .setup-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 홈 맨 아래 "처음 설정 다시 보기" — 링크 모양 버튼 */
 .setup-reopen { margin-top: 4px; text-align: center; }
+/* '처음 설정'을 다 마친 뒤의 다음 할 일 한 줄(setup_card.js #mon-setup-next — 꺼져 있는 목소리·음성 인식을 켜는 길과 바로 가기) */
+.setup-next { margin: 4px 0 6px; font-size: 12px; }
 .link-btn { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; text-decoration: underline; }
 .link-btn:hover:not(:disabled) { border: 0; background: transparent; color: #8fb4ff; }
 .mon-runtime:empty { display: none; }

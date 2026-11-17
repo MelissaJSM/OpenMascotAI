@@ -20,14 +20,17 @@
 import { api } from "../../api.js";
 import { isBusy, setBusy } from "../../busy.js";
 import { fetchFile, saveBlob } from "../../download.js";
+import { goTab } from "../../goto.js";
 import { failure, lineHtml, say } from "./lines.js";
 import { language, t } from "../../i18n.js";
 
 // 형식 — 서버 chat_export.FORMATS의 값. 라벨은 원문 키(그릴 때 t()). 고르지 않은 선택지도 기본 화면 글이라(수집기가 모두 모은다 — 계획 8)
 // JSON은 확장자('.json' — 개발 파일 이름 규칙) 대신 쓰임새로 부른다. 받은 파일 이름에는 그대로 .json이 붙는다
+// 맨 앞이 처음 골라져 있는 형식이다 — 메모장에서 바로 열리는 글 파일(.txt)을 앞에 둔다(예전 기본은 Markdown(.md) — 대상 사용자에게 낯선
+// 형식이었다, 점검 PU-18). 값(서버 형식)은 그대로이고 이름에만 쉬운 말을 붙였다
 const FORMATS = [
-  { value: "md", label: "Markdown (.md)" },
-  { value: "txt", label: "텍스트 (.txt)" }, // loc-key
+  { value: "txt", label: "글 파일 (.txt)" }, // loc-key
+  { value: "md", label: "서식 있는 글 (Markdown .md)" }, // loc-key
   { value: "json", label: "JSON (다른 프로그램용)" }, // loc-key
 ];
 const LINE = "sql-chat";     // 이 카드의 결과 줄(lines.js)
@@ -55,12 +58,19 @@ export function cardHtml() {
       ${lineHtml(LINE)}
       <div class="card-note">${t("두 날짜 모두 포함합니다. 한쪽을 비우면 처음부터 또는 끝까지, 둘 다 비우면 전체를 내보냅니다. 파일 속 제목과 이름표는 관리 패널 언어를 따릅니다.")} ${t("대화를 고르면 그 대화만, 전체를 고르면 여러 대화가 시간순으로 섞여 나옵니다.")}</div>
       <div class="card-note card-warn">${t("내보낸 파일에는 대화가 그대로 들어 있습니다. 다른 사람에게 보내거나 공유 폴더에 둘 때는 조심하세요.")}</div>
+      <div class="card-note">${t("지난 대화를 이어서 하거나 이름을 바꾸고 하나씩 지우는 곳은 기억 탭의 '대화 목록'입니다.")}
+        <button type="button" class="link-btn" id="sql-chat-go-sessions">${t("대화 목록으로 가기")}</button></div>
     </div>`;
 }
 
 /** [대화 내보내기]를 배선하고 세션 드롭다운을 채운다(포커스할 때마다 다시 읽는다 — 새 세션이 생겼을 수 있다). */
 export function init() {
   document.getElementById("sql-chat-export").addEventListener("click", onExport);
+  // '대화 목록'은 기억 탭 안에 있어 탭 이름으로 찾기 어렵다(점검 PU-09) — 대화를 다루러 이 카드에 온 사람을 그 카드로 보낸다. 탭을 연 뒤에
+  // 알린다(goTab은 그 탭 맨 위 제목에 초점을 준다 — 그다음 기억 탭이 '대화 목록' 카드로 굴려 그 제목에 초점을 옮긴다, tabs/memory.js)
+  document.getElementById("sql-chat-go-sessions").addEventListener("click", () => {
+    if (goTab("memory")) window.dispatchEvent(new CustomEvent("oma:memory-show-sessions"));
+  });
   const sel = document.getElementById("sql-chat-session");
   sel.addEventListener("focus", () => loadSessions());
   loadSessions();

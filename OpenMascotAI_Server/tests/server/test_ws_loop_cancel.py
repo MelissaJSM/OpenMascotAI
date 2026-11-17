@@ -428,3 +428,86 @@ def test_discarded_chat_images_ignore_malformed_ids(monkeypatch, tmp_path, ids):
     ws_loop._discard_chat_images({"image_ids": ids})
     ws_loop._discard_chat_images("not a dict")
     assert (tmp_path / "late.jpg").exists()
+
+
+# ── 아직 시작 안 한 chat의 취소(점검 2026-11-17 S-20) ──────────────────────────────────────
+def test_chat_cancel_reaches_a_chat_that_is_still_queued(monkeypatch, tmp_path):
+    """보낸 직후 누른 취소 — 그 chat이 아직 큐에서 기다리는 중이면(앞의 op가 끝나기 전) 진행 중 턴이 없어 예전에는 취소가
+    닿지 않고 답이 끝까지 만들어졌다. 이제 디스패처가 꺼낼 때 핸들러를 타지 않고 cancelled 무방출 종결 1건으로 끝낸다.
+    첨부 이미지도 그 자리에서 지우고, 채팅 활동도 내린다."""
+    import Core.speech.audio_store as audio_store
+    monkeypatch.setattr(audio_store, "TEMP_IMAGE_PATH", str(tmp_path))
+    (tmp_path / "shot.jpg").write_bytes(b"jpg")
+    monkeypatch.setattr(ws_loop.memory_worker, "yield_to_chat", lambda: None)
+    conn = ws_loop.ConnInfo("cid", "cid:q1")
+    ran = []
+
+    async def fake_chat(ws, c, data):
+        ran.append(data["text"])
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "A", "req_id": "ra", "image_ids": ["shot.jpg"]}}),
+                 json.dumps({"op": "chat_cancel", "data": {"turn_id": ""}})])
+    q = asyncio.Queue()
+    before = turn_activity.count()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)          # chat이 큐에 쌓인 채 취소가 도착한다
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == []
+    assert [f for f in ws.sent if f["op"] == "chat_end"] == [
+        {"op": "chat_end", "turn_id": "", "req_id": "ra", "source": "chat",
+         "llm_response": "", "emotion": "", "segments": 0, "error": "cancelled"}]
+    assert not (tmp_path / "shot.jpg").exists()
+    assert turn_activity.count() == before
+
+
+def test_chat_sent_after_a_cancel_still_runs(monkeypatch):
+    """취소는 그때까지 받은 chat에만 닿는다 — 취소 뒤에 보낸 chat(클라는 chat_cancel → chat 순서를 지킨다)은 그대로 돈다.
+    취소된 앞 chat은 세대 선점(superseded)이 먼저 걸러 종결 프레임은 지금과 같다."""
+    monkeypatch.setattr(ws_loop.memory_worker, "yield_to_chat", lambda: None)
+    conn = ws_loop.ConnInfo("cid", "cid:q2")
+    ran = []
+
+    async def fake_chat(ws, c, data):
+        ran.append(data["text"])
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "chat", "data": {"text": "A", "req_id": "ra"}}),
+                 json.dumps({"op": "chat_cancel", "data": {}}),
+                 json.dumps({"op": "chat", "data": {"text": "B", "req_id": "rb"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == ["B"]
+    ends = [(f["req_id"], f["error"]) for f in ws.sent if f["op"] == "chat_end"]
+    assert ends == [("ra", "superseded")]
+
+
+def test_chat_cancel_with_nothing_queued_does_not_touch_the_next_chat(monkeypatch):
+    """받은 chat이 없을 때의 취소(재생 중단 조작 등)는 뒤에 오는 chat에 영향이 없다."""
+    monkeypatch.setattr(ws_loop.memory_worker, "yield_to_chat", lambda: None)
+    conn = ws_loop.ConnInfo("cid", "cid:q3")
+    assert conn.cancel_gen == 0
+    ran = []
+
+    async def fake_chat(ws, c, data):
+        ran.append(data["text"])
+
+    monkeypatch.setitem(ws_loop.HANDLERS, "chat", fake_chat)
+    ws = FakeWS([json.dumps({"op": "chat_cancel", "data": {}}),
+                 json.dumps({"op": "chat", "data": {"text": "A", "req_id": "ra"}})])
+    q = asyncio.Queue()
+
+    async def go():
+        await ws_loop._reader(ws, conn, q)
+        await ws_loop._dispatcher(ws, conn, q)
+
+    asyncio.run(go())
+    assert ran == ["A"] and [f for f in ws.sent if f["op"] == "chat_end"] == []

@@ -21,12 +21,14 @@ import Core.runtime.server_config as server_config
 from Core.runtime import essential_check
 from Core.runtime.ui_text import ui_fields, ui_str, ui_value
 from Core.LlamaCpp import backends, binaries, releases
+from Core.manager.download_http import error_code_of
 from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 재export
     ArchiveJob,
     BaseJob,
     CudaReleaseJob,
     HfFilesJob,
     HfRepoJob,
+    error_status,
     failure_tech,
 )
 from Core.manager.registry import (
@@ -75,7 +77,23 @@ def _install_deferred(expected, seen, *archives) -> dict:
     tech = f"expected build {expected!r}, found {seen!r}"
     if unreadable:
         tech += f"; unreadable: {', '.join(unreadable)}"
-    return {"status_text": _DEFERRED_TEXT, "status_text_i18n": None, **ui_value("tech", tech)}
+    # 설치하지 못했으니 실패로 표시한다(done 거둠 + error) — 앞서 보고한 "다운로드 완료!"의 done이 남으면 줄이 완료로 보이고
+    # 일괄 받기 요약도 "모두 완료"가 된다(점검 2026-11-17 S-4).
+    return {"done": False, "error": "InstallDeferred", "error_code": "verify_failed",
+            "status_text": _DEFERRED_TEXT, "status_text_i18n": None, **ui_value("tech", tech)}
+
+
+def _install_failed(exc: BaseException) -> dict:
+    """받은 llama.cpp 아카이브를 풀지 못했을 때의 보고 필드(Vulkan·CUDA 공통) — 실패로 표시한다(점검 2026-11-17 S-4).
+
+    앞서 보고한 "다운로드 완료!"의 done을 거두고 error·error_code를 싣는다 — 안 그러면 줄이 완료로 보이고 일괄 받기 요약도
+    "모두 완료"가 된다. 손상된 아카이브(binaries.CorruptArchiveError)는 install_from_archive가 이미 지웠다 — [다시 시도]가
+    새로 받는다고 알린다. 그 밖(잠김·공간 부족 등)은 아카이브가 남아 있어 서버를 켤 때 다시 푼다. 사유 원문은 tech로."""
+    if isinstance(exc, binaries.CorruptArchiveError):
+        return {"done": False, "error": type(exc).__name__, "error_code": "verify_failed",
+                **error_status("verify_failed", exc), **failure_tech(exc)}
+    return {"done": False, "error": type(exc).__name__, "error_code": error_code_of(exc),
+            **ui_fields("status_text", "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"), **failure_tech(exc)}
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -171,7 +189,9 @@ class DownloadManager:
         """클릭 시점에 GitHub 최신 릴리즈를 조회해 받고, 받은 즉시 해제하는 잡 (llama.cpp).
 
         해제 성공 시 원본 아카이브 삭제·구버전 정리까지 install_from_archive가
-        일괄 수행한다. 해제 실패 시 아카이브를 남겨 서버 시작 시 해제 폴백이 재시도한다.
+        일괄 수행한다. 해제 실패 시 아카이브를 남겨 서버 시작 시 해제 폴백이 재시도한다(손상된 아카이브는
+        install_from_archive가 지운다 — [다시 시도]가 새로 받는다). 해제 실패·설치 미룸은 줄을 실패로 보고한다
+        (_install_failed·_install_deferred — 점검 2026-11-17 S-4).
         설치된 빌드 표시는 llama_installed_build()가 담당한다 (원본의 그룹박스 title).
         """
         resolved = {}
@@ -215,10 +235,9 @@ class DownloadManager:
                                               platform.system(),
                                               backend=backends.VULKAN)
             except Exception as e:
-                # 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도. 사유 원문은 tech('▸ 자세히')로.
+                # 손상이 아니면 아카이브는 install_from_archive 규약상 남아 있다 — 기동 폴백이 재시도. 사유 원문은 tech('▸ 자세히')로.
                 logger.exception("[다운로드] llama.cpp 즉시 해제 실패")
-                job.report(**ui_fields("status_text", "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"),
-                           **failure_tech(e))
+                job.report(**_install_failed(e))
                 return
             job.report(**ui_fields("status_text", "상태: 다운로드·설치 완료!"))
 
@@ -298,8 +317,7 @@ class DownloadManager:
                                               companion_path=cudart_path)
             except Exception as e:
                 logger.exception(f"[다운로드] llama.cpp ({backend.label}) 즉시 해제 실패")
-                job.report(**ui_fields("status_text", "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"),
-                           **failure_tech(e))
+                job.report(**_install_failed(e))
                 return
             job.report(**ui_fields("status_text", "상태: 다운로드·설치 완료!"))
 

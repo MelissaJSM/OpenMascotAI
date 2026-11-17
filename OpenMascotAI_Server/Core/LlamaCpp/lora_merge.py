@@ -101,6 +101,10 @@ class MergedInfo:
     upgraded: int
     created: str
     server_version: str
+    # 만들 때의 베이스·LoRA 내용 표본(_content_sample) — 이름·크기가 같은 채 내용만 바뀐 파일을 가린다(점검 2026-11-17 S-16).
+    # 이 표식이 없던 때 만든 합친 파일은 ""(대조하지 않는다 — 예전처럼 이름·크기·scale만 본다).
+    base_sample: str = ""
+    lora_sample: str = ""
 
 
 @dataclass(frozen=True)
@@ -167,6 +171,31 @@ def _free_bytes(path: str):
         return shutil.disk_usage(p).free
     except OSError:
         return None
+
+
+_SAMPLE_CHUNK = 1024 * 1024               # 내용 표본 한 조각(1MiB)
+_SAMPLE_POINTS = 4                        # 표본 조각 수 — 앞·1/3·2/3·끝
+
+
+def _content_sample(path: str) -> str:
+    """파일 내용 표본의 sha256(16진) — 크기와, 앞·1/3·2/3·끝의 1MiB 조각 넷(작은 파일은 전체)을 읽는다.
+
+    다시 학습한 캐릭터 말투(LoRA)는 모양(rank·대상)이 같으면 파일 이름도 크기도 그대로다 — 이름·크기만 대조하면 옛 LoRA로 만든
+    합친 모델을 '맞음'으로 본다(점검 2026-11-17 S-16). 수십 GB 베이스를 통째로 해시하면 상태 조회마다 수십 초라 표본만 읽는다
+    (가중치가 바뀌면 조각마다 달라진다). 못 읽으면 OSError를 그대로 올린다.
+    """
+    import hashlib
+    size = os.path.getsize(path)
+    h = hashlib.sha256(str(size).encode("ascii"))
+    with open(path, "rb") as f:
+        if size <= _SAMPLE_CHUNK * _SAMPLE_POINTS:
+            h.update(f.read())
+        else:
+            last = size - _SAMPLE_CHUNK
+            for i in range(_SAMPLE_POINTS):
+                f.seek(last * i // (_SAMPLE_POINTS - 1))
+                h.update(f.read(_SAMPLE_CHUNK))
+    return h.hexdigest()
 
 
 def _kv(reader, key: str, default=None):
@@ -420,6 +449,8 @@ def _add_marks(writer, plan: MergePlan) -> None:
     writer.add_uint64(MARK + "base_size", os.path.getsize(plan.base_path))
     writer.add_string(MARK + "lora_name", os.path.basename(plan.lora_path))
     writer.add_uint64(MARK + "lora_size", os.path.getsize(plan.lora_path))
+    writer.add_string(MARK + "base_sample", _content_sample(plan.base_path))
+    writer.add_string(MARK + "lora_sample", _content_sample(plan.lora_path))
     writer.add_float32(MARK + "scale", float(plan.scale))
     writer.add_float32(MARK + "alpha", float(plan.alpha))
     writer.add_uint32(MARK + "rank", int(plan.rank))
@@ -439,6 +470,26 @@ def _verify_written(part_path: str, base_reader) -> None:
         raise LoraMergeError("verify_failed", ui_text("합친 파일 검증 실패 — 표식이 없습니다"))
 
 
+def _in_use_text():
+    """합친 모델 파일을 다른 프로그램(보통 텐서 병렬로 켠 서버)이 열어 두어 바꿀 수 없을 때의 안내(ui_text)."""
+    return ui_text("합친 모델 파일을 지금 쓰고 있어 다시 만들 수 없습니다 — 서버가 켜져 있으면 홈에서 [중지]를 누른 뒤 다시 만드세요")
+
+
+def _require_replaceable(out: str) -> None:
+    """이미 있는 합친 파일을 나중에 새 파일로 바꿀 수 있는지 먼저 본다 — 못 바꾸면 LoraMergeError("in_use").
+
+    Windows는 다른 프로세스가 연 파일(텐서 병렬로 켠 서버가 쓰는 합친 모델)을 바꾸거나 지우지 못한다 — 예전에는 몇 분을 다 합친
+    뒤 마지막 교체(os.replace)에서 실패하고 만든 파일을 버렸다(점검 2026-11-17 S-16). 제 이름으로 이름 바꾸기를 해 보면 열린
+    파일은 같은 까닭(공유 위반)으로 바로 실패한다 — 파일은 그대로다. 다른 OS는 열린 파일도 바꿀 수 있어 늘 통과한다.
+    """
+    if not os.path.isfile(out):
+        return
+    try:
+        os.rename(out, out)
+    except OSError as e:
+        raise LoraMergeError("in_use", _in_use_text()) from e
+
+
 def merge(base_path: str, lora_path: str, out_path: Optional[str] = None, scale: float = LORA_SCALE, *,
           progress: Optional[ProgressFn] = None, cancelled: Optional[Callable[[], bool]] = None) -> MergeResult:
     """LoRA를 베이스에 더한 GGUF를 만든다 — <out>.part에 텐서 단위로 스트리밍한 뒤 검증·교체.
@@ -455,6 +506,7 @@ def merge(base_path: str, lora_path: str, out_path: Optional[str] = None, scale:
     out = out_path or merged_path(base_path, lora_path)
     part = out + ".part"
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    _require_replaceable(out)             # 서버가 쓰는 중인 합친 모델은 끝에서 못 바꾼다 — 몇 분 합치기 전에 먼저 본다
     if os.path.exists(part):
         os.remove(part)
     free = _free_bytes(os.path.dirname(out))
@@ -511,7 +563,11 @@ def merge(base_path: str, lora_path: str, out_path: Optional[str] = None, scale:
                 progress(done, total, i + 1, count, t.name)
         writer.close()
         _verify_written(part, base)
-        os.replace(part, out)
+        try:
+            os.replace(part, out)
+        except PermissionError as e:
+            # 합치는 동안 서버가 옛 합친 모델을 열었다(시작할 때는 비어 있었다) — 원문 대신 까닭과 할 일로 알린다
+            raise LoraMergeError("in_use", _in_use_text()) from e
     except BaseException:
         try:
             writer.close()
@@ -562,11 +618,15 @@ def inspect_merged(path: str) -> Optional[MergedInfo]:
                       scale=_float(MARK + "scale"), alpha=_float(MARK + "alpha"), rank=_int(MARK + "rank"),
                       targets=_int(MARK + "targets"), upgraded=_int(MARK + "upgraded"),
                       created=str(_kv(r, MARK + "created", "") or ""),
-                      server_version=str(_kv(r, MARK + "server_version", "") or ""))
+                      server_version=str(_kv(r, MARK + "server_version", "") or ""),
+                      base_sample=str(_kv(r, MARK + "base_sample", "") or ""),
+                      lora_sample=str(_kv(r, MARK + "lora_sample", "") or ""))
 
 
 def merge_state(base_path: str, lora_path: str, scale: float = LORA_SCALE) -> MergeState:
-    """지금 모델·LoRA·scale에 맞는 합친 파일이 있는가 — 파일명·크기·scale을 표식과 대조한다(mtime은 복사·이동으로 바뀌어 안 본다)."""
+    """지금 모델·LoRA·scale에 맞는 합친 파일이 있는가 — 파일명·크기·scale을 표식과 대조한다(mtime은 복사·이동으로 바뀌어 안 본다).
+    이름·크기가 같아도 내용 표본(base_sample·lora_sample 표식 — 있을 때만)이 다르면 stale이다 — 같은 이름으로 다시 학습한 LoRA를
+    옛 합친 모델과 '맞음'으로 보지 않게(점검 2026-11-17 S-16)."""
     path = merged_path(base_path, lora_path)
     if not os.path.isfile(path):
         return MergeState("missing", path)
@@ -576,7 +636,9 @@ def merge_state(base_path: str, lora_path: str, scale: float = LORA_SCALE) -> Me
     try:
         same = (info.base_name == os.path.basename(base_path) and info.base_size == os.path.getsize(base_path)
                 and info.lora_name == os.path.basename(lora_path) and info.lora_size == os.path.getsize(lora_path)
-                and abs(info.scale - float(scale)) < 1e-6)
+                and abs(info.scale - float(scale)) < 1e-6
+                and (not info.lora_sample or info.lora_sample == _content_sample(lora_path))
+                and (not info.base_sample or info.base_sample == _content_sample(base_path)))
     except OSError:
         same = False
     return MergeState("ok" if same else "stale", path, info.size_bytes, info)

@@ -34,11 +34,27 @@ logger = logging.getLogger("server.audio")
 
 _PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
+
+def _ensure_dir(path: str) -> bool:
+    """폴더를 만든다 — 실패(설치 폴더에 쓰기 권한 없음 등)해도 예외를 올리지 않고 사유를 한 줄 남긴다(만들었으면 True).
+
+    이 모듈은 메인 서버가 import할 때 폴더를 만든다 — 여기서 예외가 새면 서버가 사유도 없이 import에서 죽는다
+    (점검 2026-11-17 S-22). 폴더가 없어도 글 대화는 되므로 띄우고, 목소리·캡처 저장이 안 되는 까닭을 로그로 알린다.
+    """
+    try:
+        os.makedirs(path, exist_ok=True)
+        return True
+    except OSError as e:
+        logger.error(f"❌ 폴더를 만들지 못했습니다: {path} ({e}) — 목소리·화면 캡처 파일을 저장할 수 없습니다. "
+                     f"설치 폴더의 쓰기 권한을 확인하세요")
+        return False
+
+
 AUDIO_SAVE_PATH = os.environ.get("AUDIO_SAVE_PATH") or os.path.join(_PROJECT_ROOT, "audio_files")
-os.makedirs(AUDIO_SAVE_PATH, exist_ok=True)
+_ensure_dir(AUDIO_SAVE_PATH)
 
 TEMP_IMAGE_PATH = os.path.join(os.path.dirname(AUDIO_SAVE_PATH), "temp_images")
-os.makedirs(TEMP_IMAGE_PATH, exist_ok=True)
+_ensure_dir(TEMP_IMAGE_PATH)
 
 # TTS 음성 파일 정리 주기/보존 시간 (초)
 # 클라이언트는 URL을 받아 HTTP GET으로 내려받으므로, 다운로드·다시 듣기 여유를 두고 삭제한다.

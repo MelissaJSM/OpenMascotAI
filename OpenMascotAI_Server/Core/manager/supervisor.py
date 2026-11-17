@@ -14,6 +14,8 @@
 #   restart()와 같은 경로의 전체 재시작을 예약한다(_schedule_restart_request). 메인이 그 밖의 비-0 코드로 죽으면
 #   다른 서비스와 같은 오류 정리로 LLM·TTS·ASR까지 내린다(조사 A2 #15 — VRAM을 쥔 형제가 남지 않게).
 # TTS가 준비(포트 열림) 전에 죽으면 같은 인자·같은 키로 한 번만 다시 띄운다(_schedule_tts_retry, 보고서 D4).
+# TTS·ASR이 준비 뒤(실행 중)에 죽으면 서버 전체를 내리지 않고 그 프로세스만 기동 한 번에 AUX_RESTART_MAX번까지 다시 띄운다
+# (_schedule_aux_restart — 경고 줄·램프 '준비 중', 점검 2026-11-17 S-12). 상한을 넘으면 예전처럼 [진단]과 전체 정리.
 # 정지는 기동 검사와 같은 포트 규칙(꺼진 서비스 포트는 건드리지 않음)을 쓰고, 서비스 하나가 터져도 끝까지 간다(D1).
 # 기동할 때의 설정 스냅샷(launch_settings)을 기억한다 — 설정 저장·프로필 불러오기의 재시작 판정이 "지금 떠 있는 서버"와
 # 비교한다(보고서 F17, 검토 S8 #5). 이번 기동의 비밀값(보조 서버 키·메인 llama-server 키)은 child_secret_values로 준다.
@@ -52,6 +54,12 @@ logger = logging.getLogger("system.server_control")
 
 WAITER_JOIN_TIMEOUT = 5.0    # 취소한 감시 태스크를 회수하며 기다리는 상한 (초)
 TTS_BOOT_RETRY_DELAY_S = 3.0  # 준비 전에 죽은 TTS를 다시 띄우기 전에 쉬는 시간 (초, 보고서 D4)
+# 실행 중(준비 뒤)에 죽은 보조 서버(TTS·ASR)를 그 프로세스만 다시 띄우는 횟수 상한(기동 한 번에)과 다시 띄우기 전에 쉬는 시간(초).
+# 상한을 넘으면 예전처럼 [진단]을 남기고 전체를 내린다 — 되풀이해 죽는 원인(메모리 부족 등)을 끝없이 되살리지 않는다(점검 2026-11-17 S-12).
+AUX_RESTART_MAX = 2
+AUX_RESTART_DELAY_S = 3.0
+_AUX_LABELS = {"tts": "TTS", "asr": "ASR"}                       # 로그 머리
+_AUX_FEATURES = {"tts": "목소리", "asr": "음성 인식"}            # loc-ignore — 로그 문구(다시 띄우는 동안 멈추는 기능 이름)
 
 
 class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
@@ -150,6 +158,12 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._tts_ready_seen = False            # 이번 기동에서 TTS가 한 번이라도 준비(포트 열림)됐는지
         self._tts_retry_used = False            # 이번 기동의 재시도를 이미 썼는지
         self._tts_retry_task: asyncio.Task | None = None
+        # 실행 중에 죽은 보조 서버만 다시 띄우기(점검 2026-11-17 S-12) — TTS는 위 _tts_launch·_tts_ready_seen을 같이 쓰고, ASR은
+        # _start_asr가 채우는 _asr_launch(같은 인자·같은 키)·_asr_ready_seen을 쓴다. 횟수는 기동마다 0부터(_start_tts·_start_asr).
+        self._asr_launch: tuple | None = None   # (program, args, cwd, env)
+        self._asr_ready_seen = False            # 이번 기동에서 ASR이 한 번이라도 준비(/health 200)됐는지
+        self._aux_restarts = {"tts": 0, "asr": 0}
+        self._aux_restart_tasks: dict[str, asyncio.Task] = {}
         # 기동 전 포트 검사가 남긴 충돌 — (포트, 그 포트를 쥔 남의 프로세스 목록) 또는 None. [진단]에 이름을 싣는다(D1).
         self._port_conflict: tuple | None = None
         # 마지막 진단 — 상태 스냅샷의 diagnosis 모양(failure_diagnosis.Diagnosis.to_payload에 보고 번호 seq를 더한 dict) 또는
@@ -219,6 +233,8 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         self._service[name] = s
         if name == "tts" and s == "running":
             self._tts_ready_seen = True
+        elif name == "asr" and s == "running":
+            self._asr_ready_seen = True         # 준비 뒤의 크래시만 그 프로세스만 다시 띄운다(_aux_restart_allowed)
 
     def _set_overall(self, s: str):
         """전체 상태를 바꾸고 즉시 발행한다."""
@@ -406,11 +422,18 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
                     # 준비 전의 크래시 — 오류 표시·[진단] 없이 한 번만 다시 띄운다(보고서 D4)
                     self._schedule_tts_retry(generation, code)
                     return
+                if self._aux_restart_allowed("tts"):
+                    # 실행 중(준비 뒤)의 크래시 — 서버 전체를 내리지 않고 TTS만 다시 띄운다(점검 2026-11-17 S-12)
+                    self._schedule_aux_restart("tts", generation, code)
+                    return
                 logger.error(f"❌ TTS 서버 비정상 종료 (exit code={code})")
                 self._log_failure_diagnosis("TTS", mp, code)
                 self._set_service("tts", "error")
                 await self._handle_unexpected_exit(generation)
             elif name == "asr":
+                if self._aux_restart_allowed("asr"):
+                    self._schedule_aux_restart("asr", generation, code)
+                    return
                 logger.error(f"❌ ASR 서버 비정상 종료 (exit code={code})")
                 self._log_failure_diagnosis("ASR", mp, code)
                 self._set_service("asr", "error")
@@ -536,6 +559,63 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
             if await self._spawn("tts", program, args, cwd, env):
                 logger.info("[TTS] 프로세스 다시 시작됨")
 
+    # ── 실행 중에 죽은 보조 서버(TTS·ASR)만 다시 띄우기 (점검 2026-11-17 S-12) ──────────────────
+    # 예전에는 목소리·음성 인식 프로세스가 실행 중에 죽으면 서버 전체(대화 모델 포함)를 내리고 다시 켜지 않았다 — 글 대화는 멀쩡한데
+    # 사용자가 [시작]을 누를 때까지 멈췄다. 준비를 본 뒤의 크래시는 그 프로세스만 같은 인자·같은 키로 AUX_RESTART_MAX번까지 다시 띄운다
+    # (메인 서버는 요청마다 붙으므로 그대로 이어 쓴다). 조용히 되살리지 않는다 — 경고 줄을 남기고 그 부품 램프를 '준비 중'으로 칠한다.
+    # 상한을 넘거나 다시 띄우지 못하면 예전처럼 [진단]을 남기고 전체를 내린다. 메인·대화 모델의 크래시는 대상이 아니다.
+    def _aux_launch(self, name: str) -> tuple | None:
+        """보조 서버의 이번 기동 인자 (program, args, cwd, env) — 꺼 두었거나 아직 띄우지 않았으면 None."""
+        return self._tts_launch if name == "tts" else self._asr_launch
+
+    def _aux_restart_allowed(self, name: str) -> bool:
+        """보조 서버(tts·asr)의 종료를 '실행 중 크래시'로 보고 그 프로세스만 다시 띄울지 — 이번 기동의 기동 인자가 있고, 준비를 본 적이
+        있고, 이번 기동의 다시 띄우기 횟수가 AUX_RESTART_MAX 미만일 때만. (준비 전의 TTS 크래시는 _tts_boot_retry_allowed가 먼저 본다.)"""
+        ready = self._tts_ready_seen if name == "tts" else self._asr_ready_seen
+        return self._aux_launch(name) is not None and ready and self._aux_restarts[name] < AUX_RESTART_MAX
+
+    def _schedule_aux_restart(self, name: str, generation: int | None, code: int):
+        """실행 중에 죽은 보조 서버를 AUX_RESTART_DELAY_S 뒤 다시 띄우도록 예약한다 — 감시 태스크 안에서 불리므로 기다리지 않는다.
+        경고 줄(몇 번째인지·멈추는 기능)을 남기고 램프를 booting으로 칠한다. 태스크는 강참조로 들고 정지가 거둔다(_stop_locked)."""
+        label = _AUX_LABELS[name]
+        self._aux_restarts[name] += 1
+        logger.warning(f"⚠️ [{label}] 실행 중에 종료됨 (exit code={code}) — 서버는 그대로 두고 이 프로세스만 다시 띄웁니다 "
+                       f"({self._aux_restarts[name]}/{AUX_RESTART_MAX}). 다시 뜰 때까지 {_AUX_FEATURES[name]}가 잠시 멈춥니다")
+        self._set_service(name, "booting")
+        task = asyncio.create_task(self._restart_aux(name, generation))
+        self._aux_restart_tasks[name] = task
+
+        def _done(t: asyncio.Task):
+            """완료 콜백 — 강참조를 풀고, 취소가 아닌 예외는 system 로거로 남긴다."""
+            if self._aux_restart_tasks.get(name) is t:
+                del self._aux_restart_tasks[name]
+            if not t.cancelled() and t.exception() is not None:
+                logger.error(f"{label} 다시 띄우기 처리 실패: {t.exception()!r}")
+
+        task.add_done_callback(_done)
+
+    async def _restart_aux(self, name: str, generation: int | None):
+        """예약된 보조 서버 재기동 본문 — 쉬었다가 락을 잡은 뒤에도 유효할 때만 같은 인자·같은 키로 다시 띄운다.
+
+        그 사이 [정지]가 돌았거나(_intentional_stop) 새 세션이 떴으면(세대 불일치) 아무것도 하지 않는다 — 세대 토큰 규칙
+        (_retry_tts_boot와 같다). 띄우기 자체가 실패하면 _spawn이 [진단]을 남기고 전체를 정리한다.
+        """
+        label = _AUX_LABELS[name]
+        await asyncio.sleep(AUX_RESTART_DELAY_S)
+        async with self._lock:
+            if self._intentional_stop or (generation is not None and generation != self._generation):
+                logger.info(f"{label} 다시 띄우기 취소 — 그 사이 정지되었거나 새 세션이 시작됨 "
+                            f"(gen={generation}, 현재={self._generation})")
+                return
+            launch = self._aux_launch(name)
+            if launch is None or self.procs[name].alive:
+                return
+            program, args, cwd, env = launch
+            # 죽은 프로세스의 출력이 다음 [진단]을 오염시키지 않게 링버퍼를 비운다(원문은 System 로그에 그대로 남아 있다)
+            self.procs[name].pipeline.reset()
+            if await self._spawn(name, program, args, cwd, env):
+                logger.warning(f"[{label}] 프로세스를 다시 띄웠습니다 — 준비되면 {_AUX_FEATURES[name]}가 다시 됩니다")
+
     def _log_port_conflict_diagnosis(self):
         """기동 전 포트 검사 실패의 [진단] — 남의 프로그램이 쥔 것을 알면 그 이름·PID·포트를 싣는다(보고서 D1).
 
@@ -637,6 +717,11 @@ class Supervisor(SupervisorHealthMixin, SupervisorLaunchMixin):
         retry, self._tts_retry_task = self._tts_retry_task, None
         if retry is not None and retry is not asyncio.current_task():
             retry.cancel()
+        # 예약된 보조 서버 다시 띄우기(점검 S-12)도 거둔다 — 같은 규칙(자기 자신은 취소하지 않는다).
+        pending_aux, self._aux_restart_tasks = list(self._aux_restart_tasks.values()), {}
+        for task in pending_aux:
+            if task is not asyncio.current_task():
+                task.cancel()
 
         # 감시 태스크를 끊고 실제로 회수한다. 자기 자신(감시 태스크에서 호출된
         # 경우)은 취소하지 않는다 — 취소하면 이어지는 await에서 CancelledError가

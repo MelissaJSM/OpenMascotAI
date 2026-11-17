@@ -374,6 +374,8 @@ async function onImportFile(ev) {
       const message = t("백업에서 되돌렸습니다.")
                       + (out.backup ? " " + t("되돌리기 전 데이터는 data/{0}에 따로 저장했습니다.", out.backup) : "")
                       + (out.warning ? " " + tMsg(out, "warning") : "")
+                      // 접속 코드는 백업에 없다 — 되돌린 설정이 다른 기기 접속을 켜 둔 것이면 코드 없이 열려 있을 수 있다(점검 S-3)
+                      + " " + t("접속 코드는 백업에 없습니다 — 기기 연결 탭에서 켜져 있는지 확인하세요.")
                       + (pausedHere ? " " + t("홈에서 [시작]을 누르면 서버가 다시 켜집니다.") : "");
       reloadWithNotice(message, out.warning ? "log-warning" : "log-success", "sql-backup", [tMsg(out, "tech")]);
       return;
@@ -406,6 +408,9 @@ function restoreBackupDialog(fileName) {
     items: [t("지금 데이터(대화·기억·설정)를 고른 백업 파일의 내용으로 바꿉니다."),
             { label: t("고른 파일:"), text: fileName, user: true },
             t("바꾸기 전에 지금 데이터를 서버 폴더의 data 안에 따로 저장하므로, 그 파일로 다시 되돌릴 수 있습니다."),
+            // 접속 코드는 백업 파일에 없다(데이터 파일 밖에 따로 둔다) — 백업의 '다른 기기에서 접속 허용'은 돌아오는데 코드는 이 컴퓨터의 것
+            // 그대로라, 다른 컴퓨터에서 만든 백업이면 코드 없이 열린 채가 될 수 있다(2026-11-17 점검 S-3). 되돌린 뒤 볼 곳을 미리 말한다
+            t("접속 코드와 외부 서비스 API 키는 백업 파일에 들어 있지 않습니다 — 되돌린 뒤 기기 연결 탭에서 접속 코드가 켜져 있는지 확인하세요."),
             ...reloadLossLines({ keepHint: false })],
     confirm: t("되돌리기"),
     danger: true,
@@ -465,7 +470,7 @@ function clearLogsDialog() {
   return {
     title: t("대화 기록을 모두 지울까요?"),
     items: [t("지워지는 것: 모든 대화 기록과 대화 목록, 대화에서 뽑아낸 기억"),
-            t("남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글, 서버 설정"),
+            t("남는 것: 직접 적은 기억과 '직접 남기는 기억' 글, 서버 설정"),
             backupItem()],
     confirm: t("계속하기"),
     danger: true,

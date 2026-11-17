@@ -46,7 +46,7 @@ import Core.memory.fact_tools as fact_tools
 import Core.memory.tool_turn as tool_turn_codec
 import Core.llm.web_tools as web_tools
 from Core.emotion import analyzer
-from Core.jarvis import file_view, routine_schedule
+from Core.jarvis import calc, file_view, repeat_guard, routine_schedule
 from Core.llm.sentence_splitter import SentenceSplitter
 from Core.db.sql import DatabaseManager
 from Core.runtime import access_guard
@@ -101,14 +101,17 @@ class _TurnTag:
     (seq, 0부터 턴 전체에서 이어진다). 클라 ChatTurnLedger.AcceptsToolSignal이 req_id를 대기·재생 중인 턴과 대조한다.
     req_id가 비면(구 클라·선톡 턴) 프레임에 싣지 않는다 — 클라는 구 서버처럼 대기 턴 유무만 본다.
     external_read는 이 턴에 바깥 글·그림을 읽었는가(웹·문서·화면·파일 본문 — _EXTERNAL_READ_TOOLS)다. 세워지면 같은 턴의
-    remember_fact를 거부한다(읽은 글이 기억을 심지 못하게, 클라 K5 부록 S13 읽기 표식과 같은 취지). 턴마다 새 표식이라 다음 턴은 맑다."""
-    __slots__ = ("req_id", "_next_seq", "external_read")
+    remember_fact를 거부한다(읽은 글이 기억을 심지 못하게, 클라 K5 부록 S13 읽기 표식과 같은 취지). 턴마다 새 표식이라 다음 턴은 맑다.
+    user_text는 이 턴의 사용자 발화 원문이다(턴 루프가 싣는다 — 없으면 빈 글). 도구 관문(_precheck)이 인자를 사용자가 한 말과 견줄 때 쓴다
+    (repeat_guard — 말한 요일과 다른 요일 반복, 점검 2026-11-17 T3)."""
+    __slots__ = ("req_id", "_next_seq", "external_read", "user_text")
 
     def __init__(self, req_id=""):
         """req_id: 클라가 chat에 실어 보낸 요청 ID(없으면 빈 문자열)."""
         self.req_id = str(req_id or "")
         self._next_seq = 0
         self.external_read = False
+        self.user_text = ""
 
     def take_seq(self) -> int:
         """이번 tool_request의 순번을 받고 다음 순번으로 넘긴다."""
@@ -370,7 +373,7 @@ _CATEGORY_DISABLED = "category_disabled"
 
 def _execute_server_tool(name: str, args: dict, turn_cache: dict):
     """서버가 직접 실행하는 도구의 동기 본체 — 워커 스레드에서 돈다.
-    웹 도구(web_search·read_webpage)는 (ok, 출력|오류 코드)를, 기억 도구(remember_fact·forget_fact, 보고서 F19)는
+    웹 도구(web_search·read_webpage)와 계산(calculate)은 (ok, 출력|오류 코드)를, 기억 도구(remember_fact·forget_fact, 보고서 F19)는
     결과 dict({ok, output[, error]} — 실패에도 모델이 읽을 사람 말이 실린다)를 돌려준다."""
     if name == "web_search":
         return web_tools.search(str(args.get("query") or ""),
@@ -382,6 +385,8 @@ def _execute_server_tool(name: str, args: dict, turn_cache: dict):
         return fact_tools.remember(args)
     if name == "forget_fact":
         return fact_tools.forget(args)
+    if name == "calculate":
+        return calc.evaluate(str(args.get("expression") or ""))
     return False, f"unknown_tool: {name}"
 
 
@@ -423,11 +428,15 @@ _READ_THEN_REMEMBER = {"ok": False, "error": "needs_user_confirm",
 def _precheck(call, ctx):
     """인자 검증을 통과한 호출을 내보내기 전에 보는 도구별 관문 — 거부면 결과 dict(클라 왕복 없음), 통과면 None.
     view_file은 이미지·PDF·DOCX만(보고서 F21), 같은 턴에 바깥 글을 읽은 뒤의 remember_fact는 거부(S9 검토),
-    set_alarm·add_reminder의 routine은 루틴 정의로 판정한다(보고서 F20 — 통과하면 call.args의 routine이 저장된 이름으로 바뀐다)."""
+    set_alarm·add_reminder의 routine은 루틴 정의로 판정한다(보고서 F20 — 통과하면 call.args의 routine이 저장된 이름으로 바뀐다),
+    그 둘의 repeat가 사용자가 말한 요일과 다른 요일을 고르면 되돌린다(repeat_guard, 점검 2026-11-17 T3)."""
     if call.name == "view_file" and file_view.kind_of((call.args or {}).get("path")) is None:
         return file_view.unsupported_type((call.args or {}).get("path"))
     if call.name == "remember_fact" and ctx.tag is not None and ctx.tag.external_read:
         return dict(_READ_THEN_REMEMBER)
+    mismatch = repeat_guard.check(call.name, call.args, getattr(ctx.tag, "user_text", ""))
+    if mismatch is not None:
+        return mismatch
     return routine_schedule.check(call.name, call.args, ctx.jarvis)
 
 
@@ -857,6 +866,7 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
     executed = []                   # [(name, args, ok, error)] — 대화 로그 한 줄 요약용
     turn_msgs = []                  # 이 턴의 도구 왕복 메시지(assistant tool_calls·tool 결과) — toolTurn 저장용
     tag = _TurnTag(data.get("req_id"))   # 보안 S14 — 이 턴의 tool_request에 클라 req_id·순번을 싣는다
+    tag.user_text = text                 # 도구 관문이 인자를 사용자가 한 말과 견준다(repeat_guard)
     guard = done_guard.DoneGuard(text, tools, enabled=not ctx.web_only,              # 허위 완료 가드(묶음 S12·S13)
                                  supported=jarvis_tools.supported_client_tools(jarvis), history=ctx.history_users)
     _add_request_hint(ctx, guard)       # 이은 앞 요청이 프롬프트에 없으면 첫 호출부터 알린다(G50)
@@ -1013,7 +1023,8 @@ async def _run_jarvis_chat(websocket: WebSocket, data: dict, conn_key: str, text
         await common.send_chat_superseded(websocket)     # 레거시 경로 — req_id 없음(구 계약 그대로)
     except Exception as e:
         logger.warning(f"⚠️ {label} Chat Failed: {e}")
-        await common.ws_error(websocket, str(e))
+        # 말풍선에는 예외 원문이 아니라 쉬운 사유를 보낸다(점검 2026-11-17 S-1 — 스트리밍 경로의 handlers/chat과 같은 표). 원문은 위 경고 줄에 남는다.
+        await common.ws_error(websocket, common.chat_failure_text(e))
     finally:
         common.cleanup_temp_images(valid_paths)
         common.cleanup_temp_images(extra_image_paths)
@@ -1099,6 +1110,8 @@ class _StreamTurnState:
         """tag를 주지 않았으면 이 턴의 클라 req_id로 만든다 — 순번은 턴 전체(도구 배치 여러 번)에서 이어진다."""
         if self.tag is None:
             self.tag = _TurnTag(self.req_id)
+        if not self.tag.user_text:
+            self.tag.user_text = str(getattr(self, "text", "") or "")   # 도구 관문이 인자를 사용자가 한 말과 견준다(repeat_guard)
 
 
 async def _stream_tool_loop(state: _StreamTurnState, use_think: bool) -> None:

@@ -427,8 +427,8 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
 
         범위는 모두 선택: id_from~id_to(로그 번호, 양끝 포함), userTime이 time_from 이상·time_to 미만(문자열 비교 —
         'YYYY-MM-DD HH:MM:SS'). session_id: 주어지면 그 세션만(None = 전체 — 세션 메서드 중 유일하게 None이 "전체"인 곳,
-        내보내기 기본값). 행마다 session_id를 싣는다. 응답이 빈 행도 그대로 싣는다. DB를 열 수 없거나 조회가 실패하면
-        None(빈 쪽 []과 구분)."""
+        내보내기 기본값). 행마다 session_id와 그 대화의 제목 session_title(없는 세션이면 None — md·txt의 대화 구분 머리용,
+        점검 2026-11-17 S-21)을 싣는다. 응답이 빈 행도 그대로 싣는다. DB를 열 수 없거나 조회가 실패하면 None(빈 쪽 []과 구분)."""
         cur = self._cursor()
         if cur is None:
             return None
@@ -440,7 +440,8 @@ class DatabaseManager(SettingsMixin, SpeakerProfileMixin, MemoryFactsMixin, Char
                 params.append(value)
         try:
             cur.execute(
-                "SELECT id, user, assistant, emotion, userTime, assistantTime, sessionId AS session_id FROM logs WHERE "
+                "SELECT id, user, assistant, emotion, userTime, assistantTime, sessionId AS session_id, "
+                "(SELECT s.title FROM sessions s WHERE s.id = logs.sessionId) AS session_title FROM logs WHERE "
                 + " AND ".join(where) + " ORDER BY id ASC LIMIT ?",
                 (*params, max(1, int(limit))),
             )

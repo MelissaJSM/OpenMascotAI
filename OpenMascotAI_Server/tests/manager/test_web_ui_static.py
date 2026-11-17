@@ -1273,17 +1273,20 @@ def test_unreachable_manager_is_reported_in_plain_words():
 
 def test_library_rows_show_install_state_size_and_coming_soon():
     """U5 → 스펙 2026-10-13 control-panel-ui §4-3: 줄의 상태 칸은 쉬운 말 — "받지 않음 · 약 89MB" · "받는 중 42% · 12MB/s · 1분 남음" ·
-    "설치됨 · 689MB" · "새 버전 있음" · "실패" · "준비 중"(리포 ID가 빈 항목 — 처음부터 [받기]가 꺼진다) · "받을 수 없음". 진행 막대는 받는
-    동안만(전체 크기를 모르면 값 없는 막대). 상태 줄은 서버 사람 말(머리 "상태: "를 뗀다)이 우선이고 코드별 문구는 서버 글이 없을 때만.
+    "설치됨 · 689MB" · "새 버전 있음" · "실패" · "아직 올라오지 않음"(리포 ID가 빈 항목 — 처음부터 [받기]가 꺼진다, 예전 '준비 중'(영어
+    "Coming soon")은 기다리면 받아지는 것처럼 읽혀 2026-11-17 점검 PU-12에서 바꿨다 — 상태 줄에 "지금은 받을 수 없습니다" 한 줄) · "받을 수 없음".
+    진행 막대는 받는 동안만(전체 크기를 모르면 값 없는 막대). 상태 줄은 서버 사람 말(머리 "상태: "를 뗀다)이 우선이고 코드별 문구는 서버 글이 없을 때만.
     5b 마무리: 받을 곳이 없는데 설치된 줄(직접 넣은 모델·말투)은 까닭 없는 흐린 [다시 받기] 대신 버튼을 숨기고, 크기를 모르는 동안의 값 없는
     막대는 빈 막대(0%)처럼 보이지 않게 흐르는 띠(움직임 줄이기면 멈춘 빗금)."""
     rows = _read("tabs/library/rows.js")
     row = _fn_body(rows, "export function paintRow(")
     for needle in ("p.installed === true", "p.available === false", 't("설치됨 · {0}", size)', 't("받지 않음 · 약 {0}", size)',
-                   't("준비 중", { ctx: "업로드 전" })', 't("새 버전 있음")', 't("다시 받기")', "sizeText(p.size_bytes)",
+                   't("아직 올라오지 않음")', 't("받을 파일이 아직 올라오지 않아 지금은 받을 수 없습니다")',
+                   't("새 버전 있음")', 't("다시 받기")', "sizeText(p.size_bytes)",
                    'start.disabled = kind === "off" || pending', "bar.hidden = !running", 'bar.removeAttribute("value")',
                    'const noSource = kind === "installed" && pending;', "start.hidden = running || noSource;"):
         assert needle in row, f"rows.js paintRow: {needle} 누락"
+    assert '"준비 중"' not in row, "올라오기 전 줄을 '준비 중'으로 부르지 않는다(기다리면 받아지는 것처럼 읽힌다 — 점검 PU-12)"
     assert row.index("statusWords(p)") < row.index("DOWNLOAD_ERROR_TEXT[p.error_code]"), "서버 사람 말이 먼저"
     run = _fn_body(rows, "function runningText(")
     assert 't("받는 중 {0}%", pct)' in run and "`${speed}/s`" in run and "remainingText(p.eta_s)" in run
@@ -2196,6 +2199,150 @@ def test_setup_card_names_the_real_download_all_button():
     assert f"[{en[(label, '')]}]" in en[(line, "")], f"영어 줄도 버튼의 영어 이름 [{en[(label, '')]}]를 가리킨다"
 
 
+# ── 2026-11-17 점검: 관리 패널 친숙도(PU-01~22·S-3 문구) ───────────────────────────────────────
+def test_audit_setup_card_sends_to_downloads_counts_and_next_step():
+    """점검 PU-01·08·14·20 — 홈 '처음 설정': ② 받아 둔 대화 모델이 하나도 없으면 다운로드 탭의 '대화 모델' 하위 탭으로 바로 보낸다(버튼
+    [대화 모델 받으러 가기] — 탭을 열기 전에 window 이벤트 oma:library-subtab, 다운로드 탭은 아는 하위 탭 이름만 받는다. 받아 둔 것이 있으면
+    지금처럼 대화 모델 탭), ①은 세는 기준을 말하고, ⑥ 버튼은 다른 기기에서 쓸 때만 필요하다는 이름, 다 마쳐 접힌 뒤에는 꺼져 있는 목소리·
+    음성 인식을 켜는 길 한 줄(이 페이지에서 막 마쳤을 때만 — 늘 떠 있는 잔소리가 되지 않게)."""
+    card = _read("tabs/monitoring/setup_card.js")
+    compute = _fn_body(card, "function computeSteps(")
+    for needle in ("v.modelsInstalled === false", "v.modelsInstalled === true",
+                   'modelGo = { go: "library", sub: "qat", label: t("대화 모델 받으러 가기") };', "...(modelGo || {})",
+                   "t(\"받은 대화 모델이 없습니다 — 다운로드 탭 '대화 모델'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요.",
+                   't("받은 대화 모델이 있습니다 — 대화 모델 탭에서 고르고 [설정 적용]을 누르세요")',
+                   "t(\"(지금 설정에 꼭 필요한 것만 셉니다 — '선택' 항목과 꺼 둔 기능의 파일은 빼고)\")",
+                   'label: t("다른 기기 연결 설정")'):
+        assert needle in compute, f"computeSteps: {needle} 누락"
+    init = _fn_body(card, "export function init(")
+    assert init.index('new CustomEvent("oma:library-subtab", { detail: { name: go.dataset.sub } })') \
+        < init.index('if (go) goTab(go.dataset.go, go.dataset.key || "");'), "하위 탭을 먼저 열고 탭으로 간다(초점은 보이는 첫 제목으로)"
+    paint_step = _fn_body(card, "function paintStep(")
+    for needle in ("go.dataset.go = step.go || s.go;", 'go.dataset.sub = step.sub || "";', "const label = step.label || goLabel(go.dataset.go);",
+                   'step.go || "", step.sub || "", step.label || "",'):
+        assert needle in paint_step, f"paintStep: {needle} 누락"
+    lib = _read("tabs/library.js")
+    listen = lib[lib.index('window.addEventListener("oma:library-subtab"'):]
+    assert "if (e.detail && SUBTABS.includes(e.detail.name)) switchSubtab(e.detail.name);" in listen[:listen.index("});")]
+    assert 'const SUBTABS = ["essential", "qat", "lora"];' in lib, "② 가 여는 하위 탭 이름 'qat'은 다운로드 탭의 그 이름"
+    mon = _read("tabs/monitoring.js")
+    assert "modelsInstalled: modelsInstalled() });" in mon and "asrOn: savedCfg.asrOn" in _fn_body(mon, "function renderSetup(")
+    assert 'if (typeof p.installed === "boolean") modelInstalled.set(p.key, p.installed);' in _fn_body(mon, "function trackModelDownload(")
+    installed = _fn_body(mon, "function modelsInstalled(")
+    assert "if (!modelInstalled.size) return null;" in installed, "모르면 null — 그때는 예전 안내 그대로(다운로드 탭으로 돌리지 않는다)"
+    # 다 마친 뒤의 다음 할 일 — 접힌 자리에, 이 페이지에서 막 마쳤을 때만
+    for needle in ('id="mon-setup-next" hidden', 'id="mon-setup-next-text"', 'id="mon-setup-next-go">${goLabel("ttsfilter")}'):
+        assert needle in _fn_body(card, "export function reopenHtml("), f"reopenHtml: {needle} 누락"
+    nxt = _fn_body(card, "function paintNext(")
+    for needle in ("show && finishedHere && voiceOff && asrOff", "v.voiceOn === false", "v.asrOn === false", "row.hidden = !line;",
+                   "if (row.hidden && hadFocus) focusStatus();", "if (text.textContent !== line) text.textContent = line;"):
+        assert needle in nxt, f"paintNext: {needle} 누락"
+    paint = _fn_body(card, "function paint(")
+    assert "finishedHere = true;" in paint and "paintNext(v, card.hidden && allDone);" in paint
+    assert 'next.addEventListener("click", () => goTab("ttsfilter"));' in init
+
+
+def test_audit_downloads_tab_tells_models_apart_and_marks_matching_styles():
+    """점검 PU-02·11 — 다운로드 탭 대화 모델 다섯 줄은 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js MODEL_FIT — 서로 다른 글, 키는
+    등록부와 같다)를 붙이고 E2B·E4B의 필요한 메모리도 같은 글이 아니다. 캐릭터 말투(LoRA) 줄은 짝이 되는 대화 모델을 받아 두었는지 한 줄."""
+    from Core.manager.registry import build_default_registry
+    cat = _read("tabs/library/catalog.js")
+    block = cat[cat.index("export const MODEL_FIT = {"):]
+    fit = dict(re.findall(r'^\s*([A-Za-z0-9_]+): "([^"]+)", // loc-key', block[:block.index("\n};")], re.M))
+    assert list(fit) == list(build_default_registry().items), "누구에게 맞는지 한마디는 대화 모델마다(등록부 순서)"
+    assert len(set(fit.values())) == len(fit), "다섯 줄의 한마디는 서로 다르다"
+    need = dict((m[0], m[2]) for m in re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)" \}', cat))
+    assert need["Gemma4_e2b"] != need["Gemma4_e4b"], "E2B·E4B의 필요한 메모리가 같은 글이면 가를 수 없다"
+    lib = _read("tabs/library.js")
+    assert "MODEL_FIT" in lib and 't("필요한 그래픽카드 메모리: {0}", t(m.need)) + (fit ? ` — ${fit}` : "")' in lib
+    lora = _fn_body(lib, "function paintLoraFit(")
+    for needle in ("(rowState.get(item.model) || {}).installed", 't("받아 둔 대화 모델과 짝이 맞습니다")',
+                   't("{0}용", modelName(item.model))', "installed === false"):
+        assert needle in lora, f"paintLoraFit: {needle} 누락"
+    assert "QAT_KEYS.includes(payload.key)) paintLoraFit();" in _fn_body(lib, "function onDownloadProgress(")
+
+
+def test_audit_chat_model_tab_cheapest_fix_presets_note_and_split_notes():
+    """점검 PU-03·04·05 — 대화 모델 탭: 그래픽카드 메모리가 모자라면('부족할 수 있음'·'켜지지 않을 가능성이 높음') 가장 싼 조치(목소리를 CPU로·
+    음성 인식 끄기)부터 말하는 한 줄(#llm-est-tip — 알림 영역 밖, 같은 글이면 다시 쓰지 않는다), [저사양]·[원래대로]가 무엇을 바꾸는지 한 줄
+    (버튼이 보일 때만), '대화 모델' 카드 안내문은 주제마다 한 줄씩 둘."""
+    est = _read("tabs/llm/estimate.js")
+    box = _fn_body(est, "export function html(")
+    assert 'id="llm-est-tip"' in box and box.index('id="llm-est-lines" role="status"') < box.index('id="llm-est-tip"'), "읽는 영역(role=status) 밖"
+    tip = _fn_body(est, "function setTip(")
+    for needle in ("목소리의 처리 장치를 CPU로 바꾸거나", "음성 인식을 꺼 보세요", "(used.llm || 0) > 0",
+                   't("그래도 모자라면 더 작은 대화 모델을 고르세요.")', 'setText(document.getElementById("llm-est-tip"), text);'):
+        assert needle in tip, f"setTip: {needle} 누락"
+    render = _fn_body(est, "export function render(")
+    assert 'setTip(rows.some((r) => ["warn", "over"].includes(estimateLevel(r))), Object.fromEntries(sums));' in render
+    assert "setTip(false, {});" in _fn_body(est, "function renderFailure(")
+    pm = _read("tabs/llm/provider_mode.js")
+    assert 'id="llm-vram-presets-note" hidden>${t("[저사양]은 그래픽카드를 쓰던 목소리·감정 분석을 CPU로 바꾸고 음성 인식을 꺼서' in pm
+    toggle = _fn_body(pm, "function renderModeToggle(")
+    assert 'if (presetsNote) presetsNote.hidden = formMode !== "api";' in toggle, "버튼이 보일 때만 함께 보인다"
+    llm = _read("tabs/llm.js")
+    model = llm[llm.index('<div class="card" id="llm-model-card">'):llm.index('<div class="card" id="llm-perf"')]
+    notes = re.findall(r'<div class="card-note">\$\{t\("([^"]+)"\)\}</div>', model)
+    assert len(notes) == 2 and all(len(n) <= 130 for n in notes), "안내문은 주제마다 한 줄(캐릭터 말투 / 직접 구한 모델 넣는 곳)"
+    assert "캐릭터 말투(LoRA)는" in notes[0] and "직접 구한 대화 모델은" in notes[1]
+
+
+def test_audit_voice_and_character_tabs_explain_and_give_examples():
+    """점검 PU-06·07·13·22 — '읽을 언어'는 목소리가 소리 낼 언어이고 대답하는 말을 바꾸지 않는다는 한 줄, 캐릭터 탭의 글 칸마다 예시
+    (placeholder — 글 상자도), '캐릭터 목소리 바꾸기'는 어떤 녹음을 준비하는지(사용설명서 server/tts-filter-rag.md의 사실만), 컨셉 만들기가
+    막혀 있는 동안은 까닭과 순서 한 줄·이 화면에서 서버를 멈춘 뒤에는 [홈으로 가기]."""
+    tf = _read("tabs/ttsfilter.js")
+    assert "캐릭터가 대답하는 말을 바꾸지는 않습니다" in tf
+    ready = re.search(r'<div class="card-note">\$\{t\("(준비할 녹음: [^"]+)"\)\}</div>', tf)
+    assert ready and all(word in ready.group(1) for word in ("3~10초", "wav", "실제로 말한 내용", "'보통' 줄"))
+    assert tf.index("준비할 녹음:") < tf.index('<div id="tf-ref-rows"></div>'), "줄들 위에"
+    ch = _read("tabs/character.js")
+    fields = ch[ch.index("const PROFILE_FIELDS = ["):ch.index("const MATERIAL_BASIC")]
+    for key in ("traits", "speech", "relation", "job", "likes", "dislikes", "taboo", "first_person"):
+        line = next(x for x in fields.splitlines() if f'key: "{key}"' in x)
+        assert 'placeholder: "예: ' in line, f"컨셉 재료 '{key}' 칸에 예시가 없다"
+    html = _fn_body(ch, "function inputHtml(")
+    assert html.count('${f.placeholder ? ` placeholder="${t(f.placeholder)}"` : ""}') == 2, "한 줄 칸과 글 상자 둘 다"
+    assert re.search(r'<textarea id="ch-concept"[^>]*\n\s*placeholder="\$\{t\("', ch), "캐릭터 컨셉 글 상자에도 예시"
+    for needle in ('<button id="ch-go-home" hidden>${goLabel("monitoring")}</button>', '<div class="card-note" id="ch-generate-how" hidden>',
+                   "how.hidden = !blocked;", "homeBtn.hidden = !pausedHere || apiMode || blocked;", "if (homeFocused && homeBtn.hidden) btn.focus();",
+                   'homeBtn.addEventListener("click", () => goTab("monitoring"));', 'import { goLabel, goTab } from "../goto.js";'):
+        assert needle in ch, f"character.js: {needle} 누락"
+
+
+def test_audit_memory_terms_conversation_list_shortcuts_and_export_default():
+    """점검 PU-09·10·18 — '대화 목록'은 기억 탭 안에 있어 탭 이름으로 찾을 수 없다: 기억 탭 맨 위의 [대화 목록으로 내려가기]와 데이터 탭
+    '대화 내보내기' 카드의 [대화 목록으로 가기](탭을 연 뒤 window 이벤트 oma:memory-show-sessions)가 그 카드로 옮긴다. '초기화' 카드는 두 버튼이
+    지우는 것을 한 줄로 풀어 말하고(뽑아낸 기억 / 직접 적은 기억 — '직접 남기는 기억' 글과 다른 것), 대화 내보내기의 처음 형식은 글 파일(.txt)."""
+    mem = _read("tabs/memory.js")
+    for needle in ('id="mem-jump-sessions"', 'getElementById("mem-jump-sessions").addEventListener("click", showSessions);',
+                   'window.addEventListener("oma:memory-show-sessions", showSessions);',
+                   "직접 적은 기억은 위 기억 목록에서 내가 [수정]으로 고친 기억입니다", "맨 위 '직접 남기는 기억'의 글은 어느 버튼도 지우지 않습니다"):
+        assert needle in mem, f"memory.js: {needle} 누락"
+    show = _fn_body(mem, "function showSessions(")
+    assert 'getElementById("mem-sessions-card")' in show and 'title.setAttribute("tabindex", "-1");' in show and "title.focus(" in show
+    assert "직접 적거나 고친" not in "".join(_t_literals(mem)) + "".join(_t_literals(_read("tabs/sql.js"))), "한 이름 '직접 적은 기억'"
+    exp = _read("tabs/sql/chat_export.js")
+    assert 'if (goTab("memory")) window.dispatchEvent(new CustomEvent("oma:memory-show-sessions"));' in exp
+    assert 'id="sql-chat-go-sessions"' in exp and 'import { goTab } from "../../goto.js";' in exp
+    formats = re.findall(r'\{ value: "([a-z]+)", label: "([^"]+)" \}', exp)
+    assert [v for v, _ in formats] == ["txt", "md", "json"], "맨 앞이 처음 골라져 있는 형식 — 메모장으로 열리는 글 파일"
+    assert formats[0][1] == "글 파일 (.txt)"
+
+
+def test_audit_exit_button_is_outlined_and_restore_reminds_about_the_access_code():
+    """점검 PU-15·S-3 — 사이드바 [프로그램 종료]는 빨강을 테두리와 글자에만 둔다(채운 빨강은 [설정 적용]보다 눈에 띄었다 — 확인 창의 빨간
+    버튼은 그대로). 백업에서 되돌리기는 접속 코드가 백업에 없다는 것과 되돌린 뒤 볼 곳을 창과 결과 줄에서 말한다."""
+    css = _read_css("style.css")
+    rule = re.search(r"#sidebar #exit-btn\.danger \{([^}]*)\}", css).group(1)
+    assert "background: transparent" in rule and "color: var(--err)" in rule
+    assert re.search(r"button\.danger \{[^}]*background: var\(--err\)", css), "다른 빨간 버튼은 그대로 채운다"
+    assert '<button id="exit-btn" class="danger">프로그램 종료</button>' in _index_html()
+    sql = _read("tabs/sql.js")
+    assert "접속 코드와 외부 서비스 API 키는 백업 파일에 들어 있지 않습니다" in _fn_body(sql, "function restoreBackupDialog(")
+    assert 't("접속 코드는 백업에 없습니다 — 기기 연결 탭에서 켜져 있는지 확인하세요.")' in _fn_body(sql, "async function onImportFile(")
+
+
 def test_s10_diag_log_tooltip_matches_the_rotation():
     """진단 로그 칸 설명은 실제 회전(지금 파일 + 이전 파일 BACKUP_COUNT개, 파일 하나 MAX_BYTES)과 같다."""
     from Core.manager import diag_log
@@ -2740,7 +2887,8 @@ def test_home_status_card_headline_buttons_and_parts():
     """홈 상태 카드(스펙 2026-10-13 control-panel-ui §3-1) — 큰 문장 하나와 점 색(준비됨·켜는 중·꺼짐·켜지 못함·켜졌지만 문제), 주 버튼
     [시작]/[중지]/[다시 시도](켜지 못한 뒤)와 켜져 있을 때만 [다시 시작], 부품 줄(대화 모델·목소리·음성 인식·캐릭터 앱 — 쉬운 상태어
     다섯 가지, 저장된 설정에서 끈 것은 '사용 안 함'). '수신'·'오디오'는 부품 줄에 없고 문제일 때만 큰 문장이 '문제'가 된다(§2 표).
-    원래 표시등 6개·실행 백엔드·실행 정보 줄은 '기록·진단' 탭 '서버 상태' 카드(§4-9)로 옮기고, 자동 시작 두 칸은 '켜는 방법' 카드.
+    원래 표시등 6개·실행 백엔드·실행 정보 줄은 '기록·진단' 탭 '서버 상태' 카드(§4-9)로 옮기고, 자동 시작 두 칸은 '자동 시작' 카드(예전 이름
+    '켜는 방법'은 사용법 안내처럼 읽혀 2026-11-17 점검 PU-17에서 내용대로 바꿨다).
     품질 검토: 켜는 중은 메인이 뜨기 전부터(감독자 기록 — booting·"running(process)"·[다시 시도] 직후의 "오류 발생"), 켜지 못함은
     error_hint 또는 메인이 내려간 뒤의 진단(재검토 — 메인이 죽으면 진단이 먼저 온다), 준비됨을 본 뒤의 오류는 "문제로 멈췄습니다",
     '문제' 카드를 닫으면 큰 문장 꼬리·포커스, 외부 서비스 모드 이유 줄(재검토 항목은 바로 다음 테스트)."""
@@ -2826,9 +2974,10 @@ def test_home_status_card_headline_buttons_and_parts():
         assert needle in mon, f"monitoring.js: {needle} 누락"
     assert "export function collectConfig(" not in mon, "홈은 설정을 읽기만 한다(저장 키 없음)"
     prefs = _read("tabs/monitoring/panel_prefs.js")
-    for needle in ("export function cardHtml(", 'id="mon-startup"', 't("켜는 방법")', 't("바로 저장")', "autostartRowHtml()",
+    for needle in ("export function cardHtml(", 'id="mon-startup"', 't("자동 시작")', 't("바로 저장")', "autostartRowHtml()",
                    "t(CLIENT_SCREENS.etcTab)", "t(CLIENT_SCREENS.autostart)"):
         assert needle in prefs, f"panel_prefs.js: {needle} 누락"
+    assert 't("켜는 방법")' not in prefs, "카드 이름은 내용(자동 시작 두 칸)대로 — '켜는 방법'은 사용법 안내처럼 읽힌다(점검 PU-17)"
     screens = _read("client_screens.js")
     assert "export const CLIENT_SCREENS" in screens and '"Windows를 켜면 함께 켜기"' in screens and "import " not in screens
     css = _read_css("style.css")
@@ -4044,7 +4193,7 @@ def test_devices_remote_card_addresses_and_access_code():
     """기기 연결 탭 '다른 기기에서 접속' 카드(스펙 2026-10-13 control-panel-ui §4-4·§8) — 접속 허용(설정 적용·다시 시작 안내) · "캐릭터 앱에 넣을
     주소"(GET /api/config LAN_ADDRESSES — 주소마다 어댑터 이름(data-user-text)과 [복사], 둘 이상이면 primary에 '보통 이것'과 VPN 안내, 받을 주소를
     특정 주소로 정해 두었으면 그 주소만, 저장된 설정이 이 컴퓨터만이면 할 일 한 줄, 주소를 못 찾으면 할 일) · 접속 코드(예전 '접속 토큰' — 꺼져
-    있는데 접속 허용(폼)이 켜져 있으면 "같은 네트워크의 누구나 접속할 수 있습니다" 경고, 요청 중인 버튼은 aria-disabled, 누른 버튼이 숨으면 짝으로
+    있는데 접속 허용(폼)이 켜져 있으면 "같은 네트워크의 다른 기기와 프로그램 누구나 … 접속할 수 있습니다" 경고(무엇이 열리는지와 할 일까지), 요청 중인 버튼은 aria-disabled, 누른 버튼이 숨으면 짝으로
     포커스) · 방화벽 여는 방법 ↗. 두 바인드 주소 칸은 고급 '받을 주소' 카드(0.0.0.0 안내). 캐릭터 앱 화면 이름은 client_screens.js.
     5b 마무리: 적용 전에 허용을 켜면 두 줄이 같은 때(적용 뒤)를 말하고(예전 "지금은 이 컴퓨터만" + "누구나 접속"이 같이 떴다), 코드 경고는 저장된
     허용 또는 토글로(서버가 아직 받는 동안 사라지지 않게) — 늘 있는 알림 영역(role=status) 안. 새 코드 상자는 role=group·이름, [복사]는 안내를
@@ -4088,11 +4237,18 @@ def test_devices_remote_card_addresses_and_access_code():
     assert "setText(warn, codeWarning());" in tok and "warn.hidden = !warn.textContent;" in tok
     assert "if (hadOff && off.hidden) create.focus();" in tok
     warn = _fn_body(remote, "function codeWarning(")
+    # 경고는 무엇이 열리는지(대화 기록을 읽고 지우기·서버 다시 시작)와 할 일(이 카드의 [만들기])까지 — 예전 한 줄은 "누구나 접속할 수
+    # 있습니다"뿐이었다(2026-11-17 점검 S-3)
     for needle in ("if (tokenSet) return \"\";", "const saved = savedAllow === null ? toggle : savedAllow;",
-                   't("같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요")',
-                   't("지금은 같은 네트워크의 누구나 접속할 수 있습니다 — [설정 적용]을 누르면 이 컴퓨터만 접속합니다")',
-                   't("[설정 적용]을 누르면 같은 네트워크의 누구나 접속할 수 있게 됩니다 — 접속 코드를 먼저 만들어 두세요")'):
+                   't("접속 코드가 없어 같은 네트워크의 다른 기기와 프로그램 누구나 서버에 접속할 수 있습니다 — 대화 기록을 읽고 지우거나 서버를 '
+                   '다시 시작할 수도 있습니다. [만들기]를 눌러 접속 코드를 켜 두세요")',
+                   't("지금은 접속 코드 없이 같은 네트워크의 다른 기기와 프로그램 누구나 접속할 수 있습니다(대화 기록을 읽고 지우거나 서버를 다시 '
+                   '시작할 수도 있습니다) — [설정 적용]을 누르면 이 컴퓨터만 접속합니다")',
+                   't("[설정 적용]을 누르면 같은 네트워크의 다른 기기와 프로그램 누구나 접속할 수 있게 됩니다(대화 기록을 읽고 지우거나 서버를 다시 '
+                   '시작할 수도 있습니다) — [만들기]로 접속 코드를 먼저 켜 두세요")'):
         assert needle in warn, f"codeWarning: {needle} 누락"
+    assert warn.count("대화 기록을 읽고 지우거나 서버를 다시 시작할 수도 있습니다") == 3, "세 경고 모두 열리는 범위를 말한다"
+    assert 'create.textContent = tokenSet ? t("새로 만들기") : t("만들기");' in tok, "경고가 가리키는 [만들기]는 코드가 없을 때의 그 버튼 이름"
     toggle = _fn_body(remote, "function onToggle(")
     assert "renderToken();" in toggle and "renderAddresses();" in toggle
     assert "renderToken();" in _fn_body(remote, "export function onSaved("), "저장 뒤에는 '지금'의 일로"
@@ -4580,10 +4736,14 @@ def test_memory_tab_english_counts_and_conversation_words_agree():
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
     literals = set(_t_literals(mem))
-    for ko in ("기억 {0}개 (최대 {1}개)", "대화 {0}개", "뽑아낸 기억 {0}개를 지웠습니다", "직접 적은 기억 {0}개를 지웠습니다",
-               "직접 적거나 고친 기억 {0}개를 지울까요?"):
+    for ko in ("기억 {0}개 (최대 {1}개)", "대화 {0}개", "뽑아낸 기억 {0}개를 지웠습니다", "직접 적은 기억 {0}개를 지웠습니다"):
         assert ko in literals, f"memory.js에 {ko!r}가 없다 — 이 검사의 목록을 고친다"
         assert not re.search(r"\{0\}\s+(?:memories|conversations)\b", en[ko]), f"{ko!r} → {en[ko]!r}: 1이면 '1 memories'로 읽힌다"
+    # 확인 창 제목 — 2026-11-17 점검 PU-10에서 '직접 적거나 고친 기억'을 이 탭의 한 이름 '직접 적은 기억'으로 맞췄다(버튼·결과 줄·캐릭터 앱·
+    # 설명서와 같은 말). 번역 표에 아직 없으면(표는 마지막에 한 번에 채운다) 영어 검사는 건너뛴다
+    asked = "직접 적은 기억 {0}개를 지울까요?"
+    assert asked in literals and not any("직접 적거나 고친" in x for x in literals), "기억 탭은 '직접 적은 기억' 한 이름으로 부른다"
+    assert not re.search(r"\{0\}\s+(?:memories|conversations)\b", en.get(asked, "")), f"{asked!r} → {en.get(asked)!r}: 1이면 '1 memories'로 읽힌다"
     assert en["새 대화"] == "New conversation" and "conversation" in en["새 대화 시작"].lower(), "제목 없는 대화의 이름도 conversation"
     assert "chat entries" in en["이 기억을 뽑은 대화 기록 번호"] and en["기록 수"] == "Entries"
     for ko in ("현재 대화의 경계: {0}번 대화 다음부터", "추출 완료: {0}번 대화까지"):
@@ -6883,3 +7043,17 @@ def test_contract_needles_left_from_phase_2():
     main = _read("main.js")
     assert "observer.observe(list);" in main and "if (banner) observer.observe(banner);" in main
     assert _read("tabs/logs/usage.js").count("setInterval(") == 1
+
+
+def test_exit_dialog_names_a_running_merge_and_concept_like_the_native_close_confirm():
+    """점검 2026-11-17 S-14: [프로그램 종료] 창도 합친 모델 만들기·컨셉 만들기가 도는 중이면 그 줄을 보인다 — 종료하면 그 작업이 그 자리에서
+    버려진다. 문장은 네이티브 창 X 확인(openmascotai.CLOSE_TEXTS의 merge·concept)과 같고, 진행 여부는 ws lora_merge(running)·concept_gen
+    (단계 — done·error면 끝)으로 안다."""
+    import openmascotai
+    main = _read("main.js")
+    body = _fn_body(main, "function exitReasons()")
+    for reason, flag in (("merge", "mergeRunning"), ("concept", "conceptRunning")):
+        ko = openmascotai.CLOSE_TEXTS["ko"][reason].removeprefix("· ")
+        assert f'if ({flag}) lines.push(t("{ko}"));' in body, f"{reason}: 네이티브 확인창과 같은 문장이어야 한다"
+    assert 'on("lora_merge", (p) => { mergeRunning = Boolean(p && p.running); });' in main
+    assert 'on("concept_gen", (p) => { conceptRunning = Boolean(p && p.stage && p.stage !== "done" && p.stage !== "error"); });' in main

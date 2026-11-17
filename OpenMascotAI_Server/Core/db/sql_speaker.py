@@ -16,7 +16,10 @@ class SpeakerProfileMixin:
     """speakerProfile 단일 행의 JSON dict 읽기/쓰기. 실패는 예외 대신 {} / False."""
 
     def fetch_speaker_profile(self) -> dict:
-        """등록된 화자 프로필 dict를 돌려준다. 미등록·JSON 손상·DB 실패는 모두 {}(호출자는 "등록 없음"으로 본다)."""
+        """등록된 화자 프로필 dict를 돌려준다. 미등록·JSON 손상·DB 실패는 모두 {}(호출자는 "등록 없음"으로 본다).
+        DB를 읽지 못한 {}인지는 speaker_read_failed로 가린다(True = 연결·조회 실패) — speaker_store가 그 {}를 '등록 없음'으로
+        캐시하지 않게(점검 2026-11-17 S-10)."""
+        self.speaker_read_failed = True         # 아래에서 행을 읽어 내면 내린다
         cur = self._cursor()
         if cur is None:
             return {}
@@ -25,6 +28,7 @@ class SpeakerProfileMixin:
             row = cur.fetchone()
             cur.close()
             self.close()
+            self.speaker_read_failed = False
             if row and row["profile"]:
                 try:
                     data = json.loads(row["profile"])

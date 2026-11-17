@@ -795,6 +795,11 @@ on("download_progress", (p) => {
   downloadSeen.set(p.key, ++progressSeq);
   trackDownload(p);
 });
+// 합친 모델 만들기(ws lora_merge의 running)·컨셉 만들기(ws concept_gen의 단계 — done·error면 끝)가 도는 중인가 — 종료 확인 사유(점검 S-14)
+let mergeRunning = false;
+let conceptRunning = false;
+on("lora_merge", (p) => { mergeRunning = Boolean(p && p.running); });
+on("concept_gen", (p) => { conceptRunning = Boolean(p && p.stage && p.stage !== "done" && p.stage !== "error"); });
 
 /** 받는 중인 다운로드 목록을 /api/state로 다시 맞춘다 — 끊긴 동안 끝나거나 시작된 받기를 놓치면 [프로그램 종료] 창이 없는 다운로드를 말하거나
  *  진행 중인 것을 빠뜨렸다(관리 패널 5b 최종 검토). 늦게 온 옛 응답은 버리고, 요청 뒤 진행 메시지를 받은 키는 그대로 둔다. 읽지 못하면 지난 목록을
@@ -843,6 +848,9 @@ function exitReasons() {
   const lines = [];
   if (serverActive()) lines.push(t("서버가 켜져 있습니다 — 종료하면 서버도 멈추고 진행 중인 대화·음성이 끊깁니다."));
   if (runningDownloads.size) lines.push(t("다운로드가 진행 중입니다 — 여기서 멈추지만 받던 조각은 남아, 다음에 다시 받을 때 이어받습니다."));
+  // 합친 모델 만들기·컨셉 만들기는 종료하면 그 자리에서 버려진다 — 함께 묻는다(점검 2026-11-17 S-14, 네이티브 창 X의 merge·concept 줄과 같은 문장)
+  if (mergeRunning) lines.push(t("합친 모델을 만드는 중입니다 — 종료하면 여기서 멈추고, 다음에 처음부터 다시 만들어야 합니다."));
+  if (conceptRunning) lines.push(t("컨셉을 만드는 중입니다 — 종료하면 만들던 컨셉이 사라집니다."));
   if (dirty.isDirty()) lines.push(t("적용하지 않은 설정 변경이 있습니다 — 저장되지 않고 사라집니다."));
   const inputs = unsaved.names();
   if (inputs) lines.push(t("저장하지 않은 입력이 있습니다 — 종료하면 사라집니다."), t("저장하지 않은 것: {0}", inputs));

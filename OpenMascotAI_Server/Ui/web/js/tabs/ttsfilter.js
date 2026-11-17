@@ -67,6 +67,7 @@ export function init(state) {
         <fieldset id="tf-lang-group" ${settingAttrs("TTS_LANGUAGE")} disabled><legend>${t("읽을 언어")}</legend>
           <select id="tf-language" aria-label="${t("읽을 언어")}">${langOptionsHtml(LANGUAGES)}</select>
         </fieldset>
+        <span class="muted grow">${t("목소리가 글을 어느 나라 말로 소리 낼지입니다 — 캐릭터가 대답하는 말을 바꾸지는 않습니다. 캐릭터가 쓰는 말에 맞추세요(한국어로 말하면 한국어).")}</span>
       </div>
       ${preview.speedHtml()}
       ${preview.listenHtml()}
@@ -77,6 +78,7 @@ export function init(state) {
             <span class="muted grow">${t("감정마다 3~10초짜리 wav 파일과 그 파일에서 하는 말·언어를 정합니다. 비워 두면 기본 목소리를 씁니다.")}</span>
             <button id="tf-ref-reset-all">${t("전부 기본으로")}</button>
           </div>
+          <div class="card-note">${t("준비할 녹음: 한 사람이 그 감정으로 말한 3~10초짜리 목소리 파일(wav — 다른 형식이면 녹음 프로그램에서 wav로 다시 저장)과 거기서 실제로 말한 내용입니다. 하나뿐이면 '보통' 줄에만 넣어도 됩니다. 기본 목소리는 일본어 음성이라, 한국어로 말한 파일을 넣으면 한국어가 더 자연스럽습니다.")}</div>
           <div id="tf-ref-rows"></div>
           ${preview.filesNoteHtml()}
         </fieldset>

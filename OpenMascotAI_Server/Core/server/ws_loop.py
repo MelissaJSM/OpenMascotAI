@@ -60,8 +60,10 @@ logger = logging.getLogger("server.ws_loop")
 class ConnInfo:
     """연결 1개의 식별자 묶음. chat_gen은 리더가 chat마다 올리는 세대 번호 — 디스패처가 큐에서 꺼낸
     chat의 세대가 최신이 아니면(뒤에 더 새 chat이 도착) 시작하지 않고 superseded로 종결한다(스펙 2026-09-02 §4-1).
-    tts_pref는 이 연결이 마지막으로 보낸 페이로드의 tts 값(조용한 모드, 보고서 F10) — 서버가 넣는 외부 트리거(notify)가 따른다."""
-    __slots__ = ("client_id", "waiter_key", "chat_gen", "tts_pref")
+    tts_pref는 이 연결이 마지막으로 보낸 페이로드의 tts 값(조용한 모드, 보고서 F10) — 서버가 넣는 외부 트리거(notify)가 따른다.
+    cancel_gen은 마지막 chat_cancel이 도착했을 때의 chat_gen — 그 세대까지의 chat이 아직 큐에서 기다리고 있으면 디스패처가
+    시작하지 않고 cancelled로 종결한다(취소가 아직 시작 안 한 chat에도 닿게, 점검 2026-11-17 S-20)."""
+    __slots__ = ("client_id", "waiter_key", "chat_gen", "tts_pref", "cancel_gen")
 
     def __init__(self, client_id: str, waiter_key: str):
         """client_id는 클라가 준 안정 식별자, waiter_key는 이 연결만의 토큰(client_id:uuid8). 세대는 0, 목소리는 켬에서 시작."""
@@ -69,6 +71,7 @@ class ConnInfo:
         self.waiter_key = waiter_key
         self.chat_gen = 0
         self.tts_pref = True
+        self.cancel_gen = 0
 
 
 def _with_tts_pref(conn: ConnInfo, data) -> dict:
@@ -243,6 +246,10 @@ async def _reader(websocket: WebSocket, conn: ConnInfo, queue: asyncio.Queue) ->
                 n = tool_waiter.preempt(conn.waiter_key)
                 if n:
                     logger.info(f"[JARVIS] chat_cancel — 대기 중 도구 호출 {n}건 선점 (conn={conn.waiter_key})")
+                # 보낸 직후의 취소 — 그 chat이 아직 큐에서 기다리는 중이면(앞의 관찰·기록 조회 등이 끝나기 전) 위 취소들이
+                # 닿을 턴이 없다. 지금까지 받은 chat의 세대를 적어 두면 디스패처가 꺼낼 때 시작하지 않고 cancelled로 끝낸다
+                # (점검 2026-11-17 S-20). 클라는 chat_cancel → chat 순서를 지키므로(송신 큐) 이 뒤에 오는 chat은 걸리지 않는다.
+                conn.cancel_gen = conn.chat_gen
                 continue
             if op == "chat":
                 # 새 채팅은 진행 중인 모든 것을 선점한다(사용자 우선, 스펙 2026-09-02 §4-1):
@@ -290,6 +297,13 @@ async def _dispatch_one(websocket: WebSocket, conn: ConnInfo, op: str, data, gen
         logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 선점됨 (최신 {conn.chat_gen}, conn={conn.waiter_key})")
         _discard_chat_images(data)
         await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""))
+        return
+    if op == "chat" and gen <= conn.cancel_gen:
+        # 큐에서 기다리는 동안 사용자가 취소했다(chat_cancel) — 시작하지 않고 cancelled 무방출 종결 1건(점검 2026-11-17 S-20).
+        # 첨부 이미지도 위 선점과 같이 그 자리에서 지운다.
+        logger.info(f"[STREAM] 대기 중이던 chat 세대 {gen} 취소됨 (conn={conn.waiter_key})")
+        _discard_chat_images(data)
+        await send_chat_superseded(websocket, str((data or {}).get("req_id") or ""), error="cancelled")
         return
     if op in _BG_OPS and gen != conn.chat_gen:
         # 대기 중이던 관찰/알림/하루 첫 인사/외부 트리거 뒤에 사용자 chat이 도착했다 — 시작하지 않고 superseded로 끝낸다

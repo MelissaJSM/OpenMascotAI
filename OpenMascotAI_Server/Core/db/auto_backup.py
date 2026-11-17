@@ -1,6 +1,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/db/auto_backup.py
-# DB 자동 백업(보고서 D19/F4) — data/backups/lucia-auto-YYYYMMDD-HHMMSS[-이유].db 스냅샷과 최근 N개 보관(기본 7).
+# DB 자동 백업(보고서 D19/F4) — data/backups/lucia-auto-YYYYMMDD-HHMMSS[-이유].db 스냅샷과 보관 회전. 하루 1회 백업은 최근 N개
+# (기본 7), 지우기 전 백업(이유가 붙은 이름)은 따로 세어 최근 30일 안의 것을 30개까지 남긴다(점검 2026-11-17 S-2).
 #   · 관리 패널 기동 때 하루 1회(daily_snapshot — Core/manager/app.py lifespan이 스레드로 부른다).
 #   · 되돌릴 수 없는 작업 직전 1회(before_destructive) — 대화 로그 전체 삭제·서버 설정 초기화·대화 하나 삭제. 공용 지점은
 #     DatabaseManager.delete_all_logs·reset_settings·delete_session 맨 앞이라 관리 패널 경로(db_service·session_service)와 메인 서버
@@ -18,7 +19,8 @@
 import logging
 import os
 import re
-from datetime import datetime
+import time
+from datetime import datetime, timedelta
 
 import Core.runtime.server_config as server_config
 from Core.runtime import ui_prefs
@@ -27,6 +29,12 @@ logger = logging.getLogger("system.db.backup")
 
 BACKUP_SUBDIR = "backups"      # data/ 아래 자동 백업 폴더
 AUTO_PREFIX = "lucia-auto-"    # 자동 백업 이름 머리 — 보관 회전은 이 이름만 센다(사용자 파일·수동 백업은 건드리지 않는다)
+# 지우기 전 백업(이름에 이유가 붙은 것)의 보관 — 하루 1회 백업의 보관 개수(설정)와 따로 센다(점검 2026-11-17 S-2). 날짜로만 두면
+# 연달아 지울 때 저장 공간이 끝없이 늘 수 있어 개수 상한도 둔다(상한을 넘으면 오래된 것부터).
+DESTRUCTIVE_KEEP_DAYS = 30
+DESTRUCTIVE_KEEP_MAX = 30
+# 이보다 새 임시 파일(.db.tmp)은 다른 프로세스가 지금 쓰는 중일 수 있어 남긴다(초).
+STALE_TMP_AGE_S = 600
 # lucia-auto-YYYYMMDD-HHMMSS[-이유].db — 이유가 없는 것이 하루 1회 백업이다.
 _NAME_RE = re.compile(r"^lucia-auto-(\d{8})-(\d{6})(?:-([a-z0-9-]+))?\.db$")
 
@@ -55,16 +63,54 @@ def list_auto_backups() -> list:
     return sorted(n for n in names if _NAME_RE.match(n))
 
 
-def rotate(keep: int) -> list:
-    """자동 백업을 최근 keep개만 남기고 지운다 — 지운 이름 목록. 지우기 실패는 경고만."""
-    names = list_auto_backups()
+def rotate(keep: int, now=None) -> list:
+    """오래된 자동 백업을 지운다 — 지운 이름 목록(오래된 것부터). 지우기 실패는 경고만.
+
+    하루 1회 백업(이유 없는 이름)은 최근 keep개만 남긴다. 지우기 전 백업(이유가 붙은 이름)은 따로 센다 — 최근
+    DESTRUCTIVE_KEEP_DAYS일 안의 것을 DESTRUCTIVE_KEEP_MAX개까지 남긴다. 예전에는 둘을 한 줄로 세어 대화 8개를 연달아 지우면 첫
+    대화의 지우기 전 백업이 밀려났다(확인 창은 "백업으로 남습니다"라고 약속한다 — 점검 2026-11-17 S-2). now: 기준 시각(테스트 주입).
+    """
+    daily, destructive = [], []
+    for name in list_auto_backups():
+        (destructive if _NAME_RE.match(name).group(3) else daily).append(name)
+    doomed = set(daily[:max(0, len(daily) - keep)])
+    cutoff = ((now or datetime.now()) - timedelta(days=DESTRUCTIVE_KEEP_DAYS)).strftime("%Y%m%d-%H%M%S")
+    doomed.update(destructive[:max(0, len(destructive) - DESTRUCTIVE_KEEP_MAX)])
+    doomed.update(n for n in destructive if "-".join(_NAME_RE.match(n).group(1, 2)) < cutoff)
     removed = []
-    for name in names[:max(0, len(names) - keep)]:
+    for name in sorted(doomed):
         try:
             os.remove(os.path.join(backups_dir(), name))
             removed.append(name)
         except OSError as e:
             logger.warning(f"[백업] 오래된 자동 백업 정리 실패(무시): {name} — {e}")
+    return removed
+
+
+def cleanup_stale_tmp(max_age_s: float = STALE_TMP_AGE_S) -> list:
+    """스냅샷을 쓰다가 프로세스가 꺼져 남은 임시 파일(backups/lucia-auto-*.db.tmp)을 지운다 — 지운 이름 목록(점검 2026-11-17 S-18).
+
+    쓰다 만 DB 사본이라 대화가 들어 있을 수 있고 보관 회전(rotate)은 이 이름을 세지 않아 그대로 남았다. 막 만든 파일(max_age_s 이내)은
+    다른 프로세스(관리 패널·메인 서버)가 지금 쓰는 중일 수 있어 남긴다. 지우기 실패는 경고만.
+    """
+    folder = backups_dir()
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    now, removed = time.time(), []
+    for name in sorted(names):
+        if not (name.endswith(".tmp") and _NAME_RE.match(name[:-len(".tmp")])):
+            continue
+        path = os.path.join(folder, name)
+        try:
+            if os.path.isfile(path) and now - os.path.getmtime(path) >= max_age_s:
+                os.remove(path)
+                removed.append(name)
+        except OSError as e:
+            logger.warning(f"[백업] 남은 임시 파일 정리 실패(무시): {name} — {e}")
+    if removed:
+        logger.info(f"[백업] 쓰다 만 자동 백업 임시 파일 {len(removed)}개를 정리했습니다")
     return removed
 
 
@@ -80,6 +126,13 @@ def _take(reason: str = "", now=None):
     folder = backups_dir()
     stamp = (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
     path = os.path.join(folder, f"{AUTO_PREFIX}{stamp}{'-' + reason if reason else ''}.db")
+    if reason:
+        # 같은 초에 같은 이유로 한 번 더(대화를 연달아 지울 때) — 앞 백업을 덮어쓰면 먼저 지운 대화가 백업에서도 사라진다.
+        # 이름 끝에 -2, -3…을 붙여 따로 남긴다(이유 칸의 글자 규칙 안이라 보관 회전이 그대로 센다, 점검 2026-11-17 S-2).
+        n = 2
+        while os.path.exists(path):
+            path = os.path.join(folder, f"{AUTO_PREFIX}{stamp}-{reason}-{n}.db")
+            n += 1
     tmp = path + ".tmp"
     try:
         # 지연 import — sql.py가 이 모듈을 import한다. snapshot_to는 실패를 False로만 알려 그 사유(스냅샷 도중·연결)를 예외에 싣는다
@@ -95,7 +148,7 @@ def _take(reason: str = "", now=None):
         except OSError:
             pass
         raise
-    rotate(ui_prefs.auto_backup_settings()["keep"])
+    rotate(ui_prefs.auto_backup_settings()["keep"], now=now)
     logger.info(f"[백업] DB 자동 백업 — {os.path.basename(path)}")
     return path
 
@@ -113,8 +166,10 @@ def snapshot(reason: str = "", now=None):
 
 
 def daily_snapshot(now=None):
-    """관리 패널 기동 때 부른다 — 켜져 있고 오늘 만든 하루 백업이 없으면 1개 만든다(경로, 아니면 None)."""
+    """관리 패널 기동 때 부른다 — 켜져 있고 오늘 만든 하루 백업이 없으면 1개 만든다(경로, 아니면 None).
+    자동 백업을 꺼 두었어도 지난 실행이 쓰다 만 임시 파일은 여기서 치운다(cleanup_stale_tmp)."""
     try:
+        cleanup_stale_tmp()
         if not ui_prefs.auto_backup_settings()["enabled"]:
             return None
         today = (now or datetime.now()).strftime("%Y%m%d")

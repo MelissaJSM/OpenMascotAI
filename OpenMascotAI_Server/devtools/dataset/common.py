@@ -204,7 +204,12 @@ def duplicate_ratio(lines: list) -> float:
 def server_user_content(user_text: str, now: str) -> str:
     """서버 _build_chat_messages가 만드는 최종 user 메시지 모양(감정 없음)."""
     time_prompt = f"현재 시간은 {now} 입니다. 시간 정보가 필요하면 이 시간을 참고해서 대화 하십시오."
-    return f"[참고 정보]\n{time_prompt}\n\n[사용자 메시지]\n{user_text}"
+    # 요일·주 범위 줄(서버 llm_prompts.week_note, 2026-11-17) — 서버가 붙이는 것과 같은 함수로 만든다. 시각 글이 형식 밖이면 줄을 뺀다.
+    try:
+        week = "\n" + llm_prompts.week_note(datetime.strptime(now, "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        week = ""
+    return f"[참고 정보]\n{time_prompt}{week}\n\n[사용자 메시지]\n{user_text}"
 
 
 def tool_names_json(names: list) -> str:

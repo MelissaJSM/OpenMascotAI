@@ -97,14 +97,15 @@ def build_tools(settings: Optional[dict]) -> List[dict]:
     """jarvis 설정(평면 dict)의 allow_* 토글로 카탈로그를 걸러 OpenAI tools 배열을 만든다.
     저장된 루틴 이름(`routines`)이 오면 routine 도구 설명 끝에 "Saved: a, b"를 붙인다 — 모델이 이름을 모르면
     "작업 세트 켜줘"를 다른 도구로 오해한다(2026-09-11 배터리 실측, LoRA ON/OFF 모두).
-    supported_tools(선택)가 있으면 그 밖의 클라 실행 도구도 뺀다 — 서버 실행 도구(웹·기억)는 카테고리 허용만 본다."""
+    supported_tools(선택)가 있으면 그 밖의 클라 실행 도구도 뺀다 — 서버 실행 도구(웹·기억·계산)는 카테고리 허용만 본다.
+    offered=False 도구(다른 도구와 겹쳐 프롬프트에서 뺀 것)는 싣지 않는다 — 정의는 카탈로그에 남아 저장된 루틴 단계로는 돈다."""
     settings = settings or {}
     allowed = _allowed_categories(settings)
     supported = supported_client_tools(settings)
     injections = {tool: (label, _names_from(settings, key)) for tool, key, label in _DESCRIPTION_INJECTIONS}
     tools = []
     for s in CATALOG:
-        if s.category not in allowed:
+        if s.category not in allowed or not s.offered:
             continue
         if supported is not None and not s.server_side and s.name not in supported:
             continue

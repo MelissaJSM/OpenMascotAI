@@ -16,6 +16,7 @@
 #     quiet. Entered via chat_support._start_memory_worker (schedule) and the WS reader (yield_to_chat).
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
+import sys
 import threading
 import time
 
@@ -77,14 +78,42 @@ def yield_to_chat() -> None:
         _yield.set()
 
 
+# 자기 전송 어댑터(own_transport)의 '스트림이 중간에 끊김' 문구 — requests 예외가 아니라 RuntimeError로 올라온다. 비교용 원문이라
+# 어댑터의 문구와 글자까지 같아야 한다(tests/memory/test_memory_worker.py가 어댑터 소스와 맞춰 본다).
+_STREAM_CUT_MESSAGES = (
+    "Responses 스트림이 response.completed 없이 끊겼습니다",   # loc-ignore — 비교용 원문(providers/openai_responses.stream)
+)
+
+
+def _transient_provider_failure(e: BaseException) -> bool:
+    """자기 전송 어댑터(Anthropic·OpenAI Responses)가 RuntimeError로 감싸 올린 실패가 일시 장애(환경 실패)인가(점검 2026-11-17 S-9).
+
+    Anthropic 어댑터는 SDK 오류를 원인(__cause__)으로 달아 올린다 — 연결 실패(APIConnectionError)와, 요청을 고쳐도 소용없는
+    4xx(400·404·413·422 등)를 뺀 상태 오류(429·5xx·529 과부하·스트림 도중의 오류 이벤트)가 일시 장애다. 그 4xx는 같은 배치를
+    다시 보내도 같으므로 지금처럼 실패로 센다(세 번 뒤 건너뛴다 — 아니면 그 배치에서 추출이 영영 멈춘다). SDK는 이미 불러온
+    경우에만 본다(불러오지 않았으면 그 예외는 생길 수 없다). OpenAI Responses는 HTTP 단계의 429·5xx·연결 실패가 requests 예외라
+    이미 걸러지고, 여기서는 스트림이 중간에 끊긴 경우만 본다."""
+    if str(e) in _STREAM_CUT_MESSAGES:
+        return True
+    cause = e.__cause__
+    anthropic = sys.modules.get("anthropic")
+    api_error = getattr(anthropic, "APIError", None) if anthropic is not None else None
+    if cause is None or not isinstance(api_error, type) or not isinstance(cause, api_error):
+        return False
+    status = getattr(cause, "status_code", None)
+    return not (isinstance(status, int) and 400 <= status < 500 and status not in (408, 409, 429))
+
+
 def _llm_call(messages):
     """추출 LLM 호출 — 양보와 환경 실패(연결·타임아웃·HTTP 오류·API 키 거부)는 None — 모델 응답 결함만 실패로 센다.
 
     양보(LLMCancelled)와 RequestException(ConnectionError·Timeout·HTTPError의 공통 조상 — llama-server
     재기동 중의 연결 거부·503(raise_for_status)·읽기 타임아웃), LLMUnauthorized(API 모드 키 미설정·401/403 —
     RuntimeError 계열이라 따로 잡아야 한다)는 None으로 바꿔 memory가 배치 실패로 세지 않게 한다(아니면 3턴 뒤
-    그 배치가 영영 건너뛰어져 키를 고쳐도 복구되지 않는다). 그 외 예외(모델 응답 결함 등)는 그대로 올라가 실패
-    카운터를 탄다.
+    그 배치가 영영 건너뛰어져 키를 고쳐도 복구되지 않는다). 자기 전송 어댑터(Anthropic·OpenAI Responses)의 일시 장애도
+    같다 — requests 예외가 아니라 TimeoutError·RuntimeError로 올라와 예전에는 실패로 세어졌고, 장애가 세 번 겹치면 그 구간의
+    기억 추출이 건너뛰어졌다(점검 2026-11-17 S-9, _transient_provider_failure). 그 외 예외(모델 응답 결함 등)는 그대로
+    올라가 실패 카운터를 탄다.
     """
     try:
         return llm_handler.run_memory_request(messages, cancel=_yield)
@@ -96,6 +125,15 @@ def _llm_call(messages):
     except requests.exceptions.RequestException as e:
         # 환경 실패 — 모델 응답 결함이 아니므로 배치 실패 카운터에 태우지 않는다(워터마크 그대로, 다음 턴 재시도)
         logger.warning(f"⚠️ 기억 추출 LLM 환경 실패(연결·타임아웃·HTTP — 다음 턴에 재시도): {e}")
+        return None
+    except TimeoutError as e:
+        # Anthropic 어댑터의 시간 초과(APITimeoutError → 내장 TimeoutError) — 환경 실패
+        logger.warning(f"⚠️ 기억 추출 LLM 시간 초과(다음 턴에 재시도): {e}")
+        return None
+    except RuntimeError as e:
+        if not _transient_provider_failure(e):
+            raise
+        logger.warning(f"⚠️ 기억 추출 LLM 일시 장애(외부 서비스 — 다음 턴에 재시도): {e}")
         return None
 
 

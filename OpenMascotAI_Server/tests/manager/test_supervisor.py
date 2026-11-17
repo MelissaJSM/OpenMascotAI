@@ -1927,21 +1927,136 @@ def test_second_tts_crash_before_ready_tears_everything_down(monkeypatch):
     assert sup._tts_retry_task is None
 
 
-def test_tts_crash_after_ready_tears_down_without_retry(monkeypatch):
-    """준비(포트 열림) 뒤의 크래시는 예전 그대로 — 재시도 없이 전체 정리. 준비 뒤 램프가 잠깐 booting으로 흔들려도 같다."""
+def test_tts_crash_after_ready_restarts_only_tts_and_keeps_the_server(monkeypatch):
+    """준비(포트 열림) 뒤 실행 중에 죽은 TTS는 서버 전체를 내리지 않고 그 프로세스만 같은 인자·같은 키로 다시 띄운다
+    (점검 2026-11-17 S-12 — 예전에는 대화 모델까지 내리고 다시 켜지 않았다). 조용히 되살리지 않는다 — 경고 줄과 '준비 중' 램프.
+    준비 뒤 램프가 잠깐 booting으로 흔들려 있었어도 '준비 전 크래시'(D4 한 번 재시도)가 아니라 이 길로 간다."""
+    monkeypatch.setattr("Core.manager.supervisor.AUX_RESTART_DELAY_S", 0.01)
+
     async def run():
         sup, calls = _tts_retry_sup(monkeypatch)
         assert await sup._start_tts({}, sys.executable)
         sup._set_overall("running(process)")
+        sup._set_service_quiet("llm", "running")
         sup._set_service_quiet("tts", "running")       # 헬스 폴러가 포트 열림을 본 것과 같다
         sup._set_service_quiet("tts", "booting")       # 이후 프로브 흔들림
-        await asyncio.wait_for(
-            sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1), timeout=30)
+        with _capture_system_log() as records:
+            await asyncio.wait_for(
+                sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1), timeout=30)
+            task = sup._aux_restart_tasks.get("tts")
+            assert task is not None, "다시 띄우기가 예약되지 않았다"
+            await asyncio.wait_for(task, timeout=10)
+        return sup, calls, records
+
+    sup, calls, records = asyncio.run(run())
+    first, second = _tts_calls(calls)
+    assert (second["program"], second["args"], second["cwd"]) == (first["program"], first["args"], first["cwd"])
+    assert second["env"]["TTS_API_KEY"] == first["env"]["TTS_API_KEY"] == sup._child_api_keys["TTS_API_KEY"]
+    snap = sup.snapshot()
+    assert snap["overall"] == "running(process)" and snap["error_hint"] is False and snap["diagnosis"] is None
+    assert snap["tts"] == "booting" and snap["llm"] == "running"            # 대화 모델은 그대로
+    msgs = _messages(records)
+    assert sum("실행 중에 종료됨" in m and "(1/2)" in m and "목소리가 잠시 멈춥니다" in m for m in msgs) == 1
+    assert any("[TTS] 프로세스를 다시 띄웠습니다" in m for m in msgs) and not any("[진단]" in m for m in msgs)
+    assert sup._tts_retry_task is None and sup._aux_restart_tasks == {}
+
+
+def test_aux_runtime_restarts_are_capped_then_everything_is_torn_down(monkeypatch):
+    """실행 중 크래시의 다시 띄우기는 기동 한 번에 AUX_RESTART_MAX번까지 — 그 뒤에도 죽으면 예전처럼 [진단]과 전체 정리
+    (되풀이해 죽는 원인을 끝없이 되살리지 않는다). 다음 기동(_start_tts)은 다시 0부터."""
+    from Core.manager.supervisor import AUX_RESTART_MAX
+    monkeypatch.setattr("Core.manager.supervisor.AUX_RESTART_DELAY_S", 0.01)
+
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        sup._set_overall("running(process)")
+        sup._set_service_quiet("tts", "running")
+        with _capture_system_log() as records:
+            for _ in range(AUX_RESTART_MAX):
+                await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+                await asyncio.wait_for(sup._aux_restart_tasks["tts"], timeout=10)
+            assert sup.snapshot()["overall"] == "running(process)"
+            await asyncio.wait_for(
+                sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1), timeout=30)
+        torn = sup.snapshot()
+        count = len(_tts_calls(calls))
+        assert await sup._start_tts({}, sys.executable)                     # 다음 기동
+        return sup, torn, count, records
+
+    sup, torn, count, records = asyncio.run(run())
+    assert count == 1 + AUX_RESTART_MAX
+    assert torn["overall"] == "오류 발생" and torn["error_hint"] is True and torn["tts"] == "error"
+    msgs = _messages(records)
+    assert any("TTS 서버 비정상 종료" in m for m in msgs) and any("[진단] 원인:" in m for m in msgs)
+    assert sup._aux_restarts["tts"] == 0
+
+
+def test_asr_crash_after_ready_restarts_only_asr_with_the_same_key(monkeypatch, tmp_path):
+    """음성 인식(ASR) 프로세스도 같다 — 준비(/health 200)를 본 뒤 죽으면 그 프로세스만 같은 인자(같은 키)로 다시 띄운다.
+    준비 전에 죽은 ASR은 예전처럼 전체 정리(기동 실패는 원인을 보여 줘야 한다)."""
+    monkeypatch.setattr("Core.manager.supervisor.AUX_RESTART_DELAY_S", 0.01)
+
+    async def run(ready: bool):
+        _no_port_cleanup(monkeypatch)
+        _set_tts_mode(monkeypatch, 0)
+        _asr_ready(monkeypatch, tmp_path)
+        sup = Supervisor(_bus_with_loop(), workdir=".")
+        calls = _capture_spawn(sup, monkeypatch)
+        _cuda_decision(sup, [])
+        assert await sup._start_asr({})
+        sup._set_overall("running(process)")
+        if ready:
+            sup._set_service_quiet("asr", "running")
+        await asyncio.wait_for(sup._on_finished("asr", 3, sup._generation, attempt=-1), timeout=30)
+        task = sup._aux_restart_tasks.get("asr")
+        if task is not None:
+            await asyncio.wait_for(task, timeout=10)
+        return sup, [c for c in calls if c["name"] == "asr"]
+
+    sup, asr_calls = asyncio.run(run(ready=True))
+    first, second = asr_calls
+    assert (second["program"], second["args"], second["cwd"]) == (first["program"], first["args"], first["cwd"])
+    assert sup._child_api_keys["ASR_API_KEY"] in second["args"]              # 메인 서버가 든 키 그대로
+    assert sup.snapshot()["overall"] == "running(process)" and sup.snapshot()["asr"] == "booting"
+
+    sup, asr_calls = asyncio.run(run(ready=False))
+    assert len(asr_calls) == 1 and sup.snapshot()["overall"] == "오류 발생"
+
+
+def test_aux_restart_is_dropped_when_stopped_during_the_delay(monkeypatch):
+    """다시 띄우기를 기다리는 사이 [정지]가 들어오면 다시 띄우지 않는다(사용자 결정 존중) — 예약 태스크는 정지가 거둔다."""
+    monkeypatch.setattr("Core.manager.supervisor.AUX_RESTART_DELAY_S", 0.3)
+
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        sup._set_service_quiet("tts", "running")
+        await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+        await asyncio.wait_for(sup.stop(), timeout=30)
+        await asyncio.sleep(0.6)
         return sup, calls
 
     sup, calls = asyncio.run(run())
-    assert len(_tts_calls(calls)) == 1 and sup._tts_retry_task is None
-    assert sup.snapshot()["overall"] == "오류 발생"
+    assert len(_tts_calls(calls)) == 1 and sup._aux_restart_tasks == {}
+    assert sup.snapshot()["overall"] == "stopped"
+
+
+def test_aux_restart_is_dropped_for_a_newer_session(monkeypatch):
+    """다시 띄우기가 락을 잡기 전에 새 세션이 떴으면(세대 변경) 구세대 예약은 아무것도 하지 않는다 — 세대 토큰 규칙."""
+    monkeypatch.setattr("Core.manager.supervisor.AUX_RESTART_DELAY_S", 0.05)
+
+    async def run():
+        sup, calls = _tts_retry_sup(monkeypatch)
+        assert await sup._start_tts({}, sys.executable)
+        sup._set_service_quiet("tts", "running")
+        await sup._on_finished("tts", ACCESS_VIOLATION, sup._generation, attempt=-1)
+        task = sup._aux_restart_tasks["tts"]
+        sup._generation += 1
+        await asyncio.wait_for(task, timeout=10)
+        return calls
+
+    assert len(_tts_calls(asyncio.run(run()))) == 1
 
 
 def test_tts_retry_is_dropped_when_stopped_during_the_delay(monkeypatch):

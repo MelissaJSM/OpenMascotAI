@@ -52,6 +52,15 @@ def _setting_defaults_or_empty() -> dict:
         return {}
 
 
+def _secrets_write_failed(tech) -> JSONResponse:
+    """접속 토큰을 키 파일(data/secrets.json)에 쓰지 못했다 — 500과 쉬운 사유·할 일(웹이 "접속 코드를 만들지/끄지 못했습니다: …" 뒤에
+    붙인다), 원문은 tech('▸ 자세히')와 System 로그에만(점검 2026-11-17 S-11). tech는 key_safe_tech가 걸러 준 것 — 토큰이 없다."""
+    logger.warning(f"접속 토큰을 키 파일에 쓰지 못했습니다: {tech}")   # loc-ignore — System 로그(원문)
+    return JSONResponse(status_code=500, content={
+        **ui_msgs([ui_fields("msg", "파일에 쓰지 못했습니다 — 잠시 뒤 다시 눌러 보세요. 계속되면 저장 공간이 남아 있는지 확인하세요")]),
+        **ui_value("tech", tech)})
+
+
 def build_router(ctx: ManagerContext) -> APIRouter:
     """설정 관련 라우터를 만든다. ctx.supervisor(재시작·status 발행)와 ctx.fire(백그라운드 재시작)를 쓴다."""
     router = APIRouter()
@@ -120,6 +129,8 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         서비스(머지한 API_PRESET)의 키 자리(data/secrets.json)에 쓰고, 재시작 계획에 들지 않는다(메인 서버가 요청마다 읽는다 — 키를 보낸 저장은
         바뀐 설정이 없어도 재시작으로 보지 않는다). 키 파일에 쓰지 못하면(OSError) 500 {"detail", "detail_i18n", "tech", "tech_i18n"} — 다른 설정도
         저장하지 않는다. 키는 응답·로그·tech에 싣지 않는다 — api_key_hint(끝 4자)만.
+        DB 저장 실패(점검 2026-11-17 S-8): 500 {"detail", "detail_i18n"} — 전역을 저장 전 값으로 되돌리고 재시작하지 않는다
+        (이미 쓴 API 키는 그대로다 — 다시 눌러도 같은 키를 쓴다). 성공 응답의 db_saved는 늘 참이다(옛 소비자 호환으로 남긴다).
         반환: {"ok", "restarted", "restart_deferred", "restart_required", "restart_keys", "changed_keys", "db_saved",
         "api_key_saved", "api_key_hint", "warnings"(문자열), "warnings_i18n"(같은 순서의 템플릿)}. restart_required는 서버가 꺼져 있어도 "다음 시작 때 반영되는
         변경이 있다"는 뜻으로 싣는다(restarted는 지금 재시작을 예약했는지, restart_deferred는 떠 있는 서버의 재시작을 웹에
@@ -226,6 +237,14 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                                            restart_if_unchanged=not defer_restart and not api_key,
                                            running=config_service.running_settings(ctx.supervisor))
         db_saved = await asyncio.to_thread(db_service.save_command)
+        if not db_saved:
+            # 데이터 파일에 쓰지 못했다(점검 2026-11-17 S-8) — 예전에는 200(ok, db_saved=false)이라 웹이 "설정을 저장했습니다"라고
+            # 했고, 메인 서버는 다시 시작하면 DB의 옛 설정으로 떴다. 관리 패널 전역을 저장 전 값으로 되돌려 화면·DB·전역이
+            # 같은 값을 보게 하고, 재시작하지 않고 실패로 답한다(웹은 칸의 '저장 안 됨' 표시를 그대로 둔다). 원문은 System 로그.
+            server_config._apply(before)
+            return JSONResponse(status_code=500, content=ui_msgs([ui_fields(
+                "msg", "데이터 파일에 쓰지 못했습니다 — 잠시 뒤 [설정 적용]을 다시 누르세요. 계속되면 "
+                       "저장 공간이 남아 있는지 확인하세요")]))
         restarted = deferred = False
         if plan["restart_required"] and ctx.supervisor.procs["main"].alive and not defer_restart:
             ctx.fire(ctx.supervisor.restart(), "설정 변경 후 재시작")   # loc-ignore — 백그라운드 작업 이름(로그)
@@ -245,20 +264,28 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     # ── 접속 토큰(보안 S2 2단계) — 켜기·바꾸기·끄기. 메인 서버가 요청마다 secrets.json에서 읽으므로 재시작하지 않는다 ──
     @router.put("/api/access-token")
     async def put_access_token(data: dict):
-        """접속 토큰을 저장한다 — body {"token"}. 길이·문자 집합이 어긋나면 400(저장 안 함). 응답은 끝 4자 힌트뿐이다."""
+        """접속 토큰을 저장한다 — body {"token"}. 길이·문자 집합이 어긋나면 400(저장 안 함). 응답은 끝 4자 힌트뿐이다.
+        키 파일(data/secrets.json)에 쓰지 못하면(OSError) 500 {"detail", "detail_i18n", "tech", "tech_i18n"} — API 키 저장 실패와 같은
+        모양(예전에는 사유 없는 500이었다, 점검 2026-11-17 S-11). 토큰은 응답·로그·tech에 싣지 않는다."""
         from Core.runtime import secrets
         token = (data or {}).get("token")
         problem = config_service.access_token_problem(token)
         if problem:
             return JSONResponse(status_code=400, content=ui_msgs([problem]))
-        await asyncio.to_thread(secrets.set_access_token, token)
+        try:
+            await asyncio.to_thread(secrets.set_access_token, token)
+        except OSError as e:
+            return _secrets_write_failed(key_safe_tech(e, token))
         return {"ok": True, "hint": secrets.mask(token)}
 
     @router.delete("/api/access-token")
     async def delete_access_token():
-        """접속 토큰을 지운다(끄기) — 다른 기기의 요청도 토큰 없이 받는다(바인드가 열려 있을 때)."""
+        """접속 토큰을 지운다(끄기) — 다른 기기의 요청도 토큰 없이 받는다(바인드가 열려 있을 때). 키 파일에 쓰지 못하면 저장과 같은 500."""
         from Core.runtime import secrets
-        await asyncio.to_thread(secrets.delete_access_token)
+        try:
+            await asyncio.to_thread(secrets.delete_access_token)
+        except OSError as e:
+            return _secrets_write_failed(key_safe_tech(e))
         return {"ok": True}
 
     @router.get("/api/tts/ref-audio/defaults")

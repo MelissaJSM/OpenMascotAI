@@ -28,8 +28,10 @@ import primp            # ddgs의 HTTP 클라이언트 — 본문 추출만 직�
 from ddgs import DDGS
 from ddgs.engines import ENGINES          # 글 엔진 등록부 — _text_backends가 백과사전 엔진을 뺀 목록을 만든다(ddgs 9.16)
 from ddgs.engines.duckduckgo import Duckduckgo
+from ddgs.exceptions import DDGSException, TimeoutException as DDGSTimeout
 
 from Core.llm import url_guard
+from Core.runtime.ui_text import ui_text
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 로거 설정
@@ -81,6 +83,29 @@ class _KoreaDuckduckgo(Duckduckgo):
         """지역값만 DuckDuckGo 코드로 바꾸고 나머지는 원래 엔진 그대로 만든다."""
         return super().build_payload(query=query, region=_DDG_REGION_OF.get(region, region), safesearch=safesearch,
                                      timelimit=timelimit, page=page, **kwargs)
+
+
+class SearchUnavailable(RuntimeError):
+    """검색 엔진에 닿지 못했다(인터넷 끊김·이름 풀이 실패·시간 초과) — '결과 없음'과 다르다(점검 2026-11-17 S-6).
+
+    run_ddgs_search가 던진다. web_tools.search는 fetch_failed(timed_out이면 timeout) 오류 코드로 바꿔 모델에게 주고,
+    관찰 lookup은 그 코드를 캐시하지 않아 다음 구간에서 다시 찾는다. 메시지는 관리 패널 검색 진단에 보이는 안내(ui_text)."""
+
+    def __init__(self, message, timed_out: bool = False):
+        """message는 화면에 보일 안내(ui_text), timed_out은 시간 초과로 끊겼는지."""
+        super().__init__(message)
+        self.timed_out = timed_out
+
+
+def _unreachable(exc: BaseException) -> bool:
+    """ddgs 검색이 낸 예외가 '검색 엔진에 닿지 못함'인가 — 아니면 그냥 결과 없음이다.
+
+    ddgs(9.16 _search)는 결과가 하나도 없으면 늘 예외를 낸다: 엔진이 모두 빈 결과면 DDGSException("No results found.")(인자가
+    글), 어느 엔진이 통신에 실패했으면 DDGSException(그 엔진의 예외)(인자가 예외), 시간 초과면 TimeoutException. 인자가
+    글뿐인 DDGSException만 결과 없음으로 보고, 그 밖(엔진 예외를 감싼 것·시간 초과·ddgs 밖의 예외)은 닿지 못한 것으로 본다."""
+    if isinstance(exc, DDGSTimeout) or not isinstance(exc, DDGSException):
+        return True
+    return bool(exc.args) and isinstance(exc.args[0], BaseException)
 
 
 def _text_backends() -> str:
@@ -171,7 +196,9 @@ def fetch_full_content(url: str) -> str:
 
 
 def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[str, Any]]:
-    """category에 해당하는 ddgs 검색을 실행해 표준 doc 목록으로 변환한다."""
+    """category에 해당하는 ddgs 검색을 실행해 표준 doc 목록으로 변환한다.
+
+    결과가 없으면 빈 목록, 검색 엔진에 닿지 못했으면(인터넷 끊김·시간 초과) SearchUnavailable을 올린다 — 둘을 섞지 않는다."""
     if category not in VALID_CATEGORIES:
         logger.warning(f"⚠️ [DDGS Search] 알 수 없는 카테고리 '{category}' → text로 폴백")
         category = "text"
@@ -244,5 +271,11 @@ def run_ddgs_search(query: str, category: str, max_results: int) -> List[Dict[st
 
     except Exception as e:
         logger.error(f"❌ [DDGS Search] 검색 실패 ({category}): {e}")
+        if _unreachable(e):
+            # 인터넷이 끊겼는데 빈 목록을 돌려주면 "검색 결과 없음"으로 답하고, 관찰 lookup은 그 검색어를 '찾아봤는데 없음'으로
+            # 서버가 꺼질 때까지 기억한다(점검 2026-11-17 S-6) — 결과 없음과 구분되게 올린다.
+            raise SearchUnavailable(
+                ui_text("검색 엔진에 연결하지 못했습니다 — 인터넷 연결이나 방화벽을 확인하세요"),
+                timed_out=isinstance(e, DDGSTimeout) or "timed out" in str(e).lower()) from e
 
     return docs

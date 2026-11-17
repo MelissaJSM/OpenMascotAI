@@ -63,7 +63,7 @@ const STATUS_WORDS = {
   hidden: "숨김", // loc-key
 };
 const STATUS_TIPS = {
-  user: "직접 적거나 고친 기억입니다", // loc-key
+  user: "직접 적은 기억입니다 — 기억 목록에서 내가 고친 기억", // loc-key
   visible: "대화에 함께 넣는 기억입니다", // loc-key
   hidden: "이 기억을 뽑은 대화가 아직 최근 대화 안에 있어 따로 넣지 않습니다", // loc-key
 };
@@ -215,6 +215,8 @@ export function init(_state) {
       <div class="row"><span id="mem-card-status" class="muted" role="status"></span></div>
       ${moreHtml("mem-card-more")}
       <div class="card-note">${t("캐릭터가 대화에서 알게 된 나에 관한 것(이름·취향·약속 같은 것)을 뽑아 두었다가 다음 대화에 씁니다. 켜고 끄기는 [설정 적용]으로 저장합니다.")}</div>
+      <div class="card-note">${t("지난 대화를 이어서 하거나 이름을 바꾸고 지우는 '대화 목록'도 이 탭 아래쪽에 있습니다.")}
+        <button type="button" class="link-btn" id="mem-jump-sessions">${t("대화 목록으로 내려가기")}</button></div>
     </div>
 
     <div class="card" id="mem-note-card">
@@ -263,7 +265,8 @@ export function init(_state) {
 
     <div class="card danger-card" id="mem-reset-card">
       <h3>${t("초기화")}</h3>
-      <div class="row"><span class="muted">${t("지운 기억은 되돌릴 수 없습니다. '직접 남기는 기억' 글은 지우지 않습니다 — 지우려면 그 글 상자를 비우고 [저장]을 누르세요.")}</span></div>
+      <div class="row"><span class="muted">${t("뽑아낸 기억은 캐릭터가 대화에서 저절로 뽑아 둔 기억이고, 직접 적은 기억은 위 기억 목록에서 내가 [수정]으로 고친 기억입니다. 지운 기억은 되돌릴 수 없습니다.")}</span></div>
+      <div class="row"><span class="muted">${t("맨 위 '직접 남기는 기억'의 글은 어느 버튼도 지우지 않습니다 — 지우려면 그 글 상자를 비우고 [저장]을 누르세요.")}</span></div>
       <div class="row">
         <button id="mem-clear-extracted" class="danger">${t("뽑아낸 기억 모두 지우기")}</button>
         <button id="mem-clear-user" class="danger">${t("직접 적은 기억 모두 지우기")}</button>
@@ -279,6 +282,10 @@ export function init(_state) {
   document.getElementById("mem-clear-user").addEventListener("click", onClearUser);
   document.getElementById("mem-note").addEventListener("input", updateNoteCount);
   document.getElementById("mem-note-save").addEventListener("click", onSaveNote);
+  // '대화 목록'은 탭 이름('기억')으로는 찾을 수 없다(점검 PU-09) — 이 탭 맨 위 카드의 [대화 목록으로 내려가기]와 데이터 탭 '대화 내보내기'
+  // 카드의 [대화 목록으로 가기](tabs/sql/chat_export.js — 탭끼리는 import하지 않아 window 이벤트 oma:memory-show-sessions)가 그 카드로 옮긴다
+  document.getElementById("mem-jump-sessions").addEventListener("click", showSessions);
+  window.addEventListener("oma:memory-show-sessions", showSessions);
   unsaved.register("memory", unsavedInputs);     // 저장하지 않은 입력 — 탭 점·떠날 때 묻기(js/unsaved.js)
   // 데이터 탭이 대화 기록을 모두 지우면 뽑아 둔 기억도 지워진다 — 옛 목록을 보이지 않게 다시 읽는다(보고서 N2). 캐릭터 앱과 나눈 대화로 목록이
   // 바뀌므로 탭을 열 때도 다시 읽는다. 고치는 중이면 입력을 지키려고 건너뛴다(사용자가 [새로고침]으로 다시 읽는다).
@@ -290,6 +297,17 @@ export function init(_state) {
     if (e.detail && e.detail.tab === "memory" && editingId === null) refresh();
   });
   refresh();
+}
+
+/** '대화 목록' 카드를 화면 위쪽으로 굴리고 그 제목에 초점을 준다(tabindex="-1" — 누른 버튼에서 멀리 떨어진 카드라 키보드·화면 낭독기
+ *  사용자가 어디로 왔는지 알게). 기억 탭이 보이는 동안에만 뜻이 있다 — 부르는 쪽이 먼저 탭을 연다. */
+function showSessions() {
+  const card = document.getElementById("mem-sessions-card");
+  const title = document.getElementById("mem-sessions-title");
+  if (!card || !title) return;
+  card.scrollIntoView({ block: "start" });
+  title.setAttribute("tabindex", "-1");
+  title.focus({ preventScroll: true });
 }
 
 /** 이 탭에서 저장하지 않은 입력의 이름 목록(js/unsaved.js가 1초마다 부른다 — 순수 읽기): '직접 남기는 기억' 글 상자가 마지막으로 읽거나 저장한
@@ -968,7 +986,7 @@ function onClearUser() {
 function clearExtractedDialog() {
   return {
     title: t("대화에서 뽑아낸 기억을 모두 지울까요?"),
-    items: [t("남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글"), t("되돌릴 수 없습니다.")],
+    items: [t("남는 것: 직접 적은 기억과 '직접 남기는 기억' 글"), t("되돌릴 수 없습니다.")],
     confirm: t("모두 지우기"),
     danger: true,
   };
@@ -977,7 +995,7 @@ function clearExtractedDialog() {
 /** [직접 적은 기억 모두 지우기] 첫 창 — 몇 개가 지워지는지, 남는 것, 한 번 더 묻는다는 것. */
 function clearUserDialog(n) {
   return {
-    title: t("직접 적거나 고친 기억 {0}개를 지울까요?", n),
+    title: t("직접 적은 기억 {0}개를 지울까요?", n),
     items: [t("남는 것: 대화에서 뽑아낸 기억과 '직접 남기는 기억' 글"), t("되돌릴 수 없어 한 번 더 묻습니다.")],
     confirm: t("계속하기"),
     danger: true,
@@ -989,7 +1007,7 @@ function clearUserDialog(n) {
 function clearUserFinalDialog() {
   return {
     title: t("정말 지울까요?"),
-    items: [t("직접 적거나 고친 기억을 모두 지웁니다 — 되돌릴 수 없습니다.")],
+    items: [t("직접 적은 기억을 모두 지웁니다 — 되돌릴 수 없습니다.")],
     confirm: t("모두 지우기"),
     danger: true,
     followUp: true,

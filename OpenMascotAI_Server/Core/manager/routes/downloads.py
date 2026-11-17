@@ -10,6 +10,7 @@
 # ──────────────────────────────────────────────────────────────────────────────
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, HTTPException
 
@@ -57,6 +58,16 @@ def build_router(ctx: ManagerContext) -> APIRouter:
     router = APIRouter()
     downloads = ctx.downloads
 
+    # 다운로드 전용 스레드 풀 — 잡 하나가 몇 분~몇 시간 스레드를 쥔다. 공용 풀(asyncio.to_thread — CPU 수+4개, 최대 32개)에
+    # 태우면 줄마다 따로 여러 개를 받는 동안 /api/state·그래픽카드 조회 같은 패널의 다른 스레드 작업이 줄을 서 화면이 멎는다
+    # (점검 2026-11-17 S-22). 자리는 잡 수만큼(+나중에 끼우는 서버 업데이트 잡·일괄 받기 여유) — 기다리는 잡이 없게 하고,
+    # 스레드는 쓸 때만 생긴다.
+    pool = ThreadPoolExecutor(max_workers=len(downloads.jobs) + 4, thread_name_prefix="download")
+
+    async def _run_job(job):
+        """잡의 run()을 다운로드 전용 풀에서 돌리고 끝나기를 기다린다."""
+        await asyncio.get_running_loop().run_in_executor(pool, job.run)
+
     # ── 다운로드 ────────────────────────────────────────────────
     # 잡 단일 기동은 BaseJob.run()의 락 가드가 보장한다 — 아래 running 검사는
     # 불필요한 스레드 생성을 줄이려는 것일 뿐 경합 방어가 아니다.
@@ -65,7 +76,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
         """키의 다운로드 잡을 백그라운드 스레드로 시작한다(이미 실행 중이면 아무것도 안 함). 모르는 키는 404."""
         job = _require_job(key)
         if not job.running:
-            ctx.fire(asyncio.to_thread(job.run), f"다운로드 '{key}'")   # loc-ignore — 백그라운드 작업 이름(로그)
+            ctx.fire(_run_job(job), f"다운로드 '{key}'")   # loc-ignore — 백그라운드 작업 이름(로그)
         return {"ok": True}
 
     @router.post("/api/downloads/{key}/cancel")
@@ -86,7 +97,7 @@ def build_router(ctx: ManagerContext) -> APIRouter:
                 job = downloads.get(key)
                 if job and not job.running:
                     logger.info(f"[다운로드] 일괄: '{key}' 시작")
-                    await asyncio.to_thread(job.run)
+                    await _run_job(job)
                     results.append((key, batch_outcome(job)))
             log_batch_summary(results)
         ctx.fire(run_all(), "필수 파일 일괄 다운로드")   # loc-ignore — 백그라운드 작업 이름(로그)

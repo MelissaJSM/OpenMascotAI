@@ -60,7 +60,9 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None,
 
     conn_key: 연결별 대기표 키(ws_loop ConnInfo.waiter_key) — 취소 레지스트리와 자비스 도구 대기가 같은 키를 쓴다.
     client_id: 관찰 타임라인([최근 화면 활동] 블록) 조회용. 텍스트도 이미지도 없으면 아무 프레임 없이 끝난다.
-    어떤 예외도 종결 프레임 1건(error)으로 바꿔 클라 대기 회계가 막히지 않게 한다.
+    어떤 예외도 종결 프레임 1건(error)으로 바꿔 클라 대기 회계가 막히지 않게 한다. error 프레임의 message는 캐릭터 앱 말풍선에
+    그대로 나오므로 예외 원문 대신 쉬운 사유(common.chat_failure_text — 사용 한도·연결 실패·시간 초과·키 거부·그 밖)를 싣고,
+    원문은 서버 기록(경고 줄)에만 남긴다(점검 2026-11-17 S-1 — 이 파일의 error 프레임 전부).
     """
     text = data.get("text", "")
     is_emotion = bool(data.get("emotion"))
@@ -85,7 +87,7 @@ async def handle_chat(websocket: WebSocket, data: dict, conn_key: str = None,
     except Exception as e:
         # 본문 밖(상태 프레임·DB 핸들 생성 등)에서 새는 예외도 종결 프레임 1건으로 — 클라 대기 회계가 TTL까지 막히지 않게
         logger.warning(f"⚠️ Chat 처리 실패: {e}")
-        await common.ws_error(websocket, str(e), req_id=req_id)
+        await common.ws_error(websocket, common.chat_failure_text(e), req_id=req_id)
     finally:
         if turn is not None:
             stream_sessions.end(conn_key, turn[0])      # 정상 종료·예외 모두 — 자기 턴일 때만 지운다
@@ -115,7 +117,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                                                  activity_block=activity_block)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat(stream) Failed: {e}")
-                await common.ws_error(websocket, str(e), req_id=req_id)
+                await common.ws_error(websocket, common.chat_failure_text(e), req_id=req_id)
         else:
             try:
                 await jarvis_turn._run_jarvis_chat(websocket, data, conn_key, text, is_emotion,
@@ -123,7 +125,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                                        activity_block=activity_block)
             except Exception as e:
                 logger.warning(f"⚠️ {label} Chat Failed (준비 단계): {e}")
-                await common.ws_error(websocket, str(e), req_id=req_id)
+                await common.ws_error(websocket, common.chat_failure_text(e), req_id=req_id)
         return
 
     await websocket.send_json({"op": "status", "stage": "fetch_context"})
@@ -136,7 +138,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
     except Exception as e:
         # 컨텍스트 조회 실패도 종결 프레임 1건으로 끝낸다 — 클라 대기 회계(req_id)가 TTL까지 막히지 않게
         logger.warning(f"⚠️ Chat 컨텍스트 조회 실패: {e}")
-        await common.ws_error(websocket, str(e), req_id=req_id)
+        await common.ws_error(websocket, common.chat_failure_text(e), req_id=req_id)
         return
     finally:
         db.close()
@@ -158,7 +160,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
                                          activity_block=activity_block, session_id=session_id)
         except Exception as e:
             logger.warning(f"⚠️ Chat(stream) Failed: {e}")
-            await common.ws_error(websocket, str(e), req_id=req_id)
+            await common.ws_error(websocket, common.chat_failure_text(e), req_id=req_id)
         finally:
             common.cleanup_temp_images(valid_paths)
         return
@@ -179,7 +181,7 @@ async def _handle_chat_body(websocket: WebSocket, data: dict, conn_key: str, tex
         await cs._finalize_chat(websocket, data, text, llm_res, session_id=session_id)
     except Exception as e:
         logger.warning(f"⚠️ Chat Failed: {e}")
-        await common.ws_error(websocket, str(e), req_id=req_id)
+        await common.ws_error(websocket, common.chat_failure_text(e), req_id=req_id)
     finally:
         common.cleanup_temp_images(valid_paths)
 

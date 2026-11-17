@@ -1,6 +1,7 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/monitoring/panel_prefs.js
-// 홈 '켜는 방법' 카드(스펙 2026-10-13 control-panel-ui §3-1) — 자동 시작 두 칸은 [설정 적용]을 거치지 않고 누르는 즉시 저장한다
+// 홈 '자동 시작' 카드(예전 이름 '켜는 방법' — 사용법 안내처럼 읽혀 2026-11-17 점검 PU-17에서 내용대로 바꿨다. 스펙 2026-10-13
+// control-panel-ui §3-1) — 자동 시작 두 칸은 [설정 적용]을 거치지 않고 누르는 즉시 저장한다
 // ('바로 저장' 표시 — 서버 재시작 없음, data/ui_prefs.json). 아래 한 줄은 캐릭터 앱은 따로 켠다는 안내(화면 이름은 client_screens.js).
 //   · 자동 시작(보고서 F11, 결정 G10 — 둘 다 기본 꺼짐): [관리 패널을 켜면 서버도 시작]·[Windows에 로그인하면
 //     관리 패널 실행] — GET/PUT /api/autostart. 로그인 시 실행은 Windows 시작 프로그램(HKCU Run)에 지금 명령으로 등록한다 —
@@ -22,11 +23,11 @@ let report = () => {};          // 결과 한 줄(System 로그 + 사이드바 �
 let saving = false;             // 자동 시작 저장 중 — 연타로 요청이 겹치지 않게
 let loginSupported = true;      // 로그인 시 실행을 설정할 수 있는 OS인가(GET /api/autostart의 login_supported)
 
-/** 홈 '켜는 방법' 카드 — '바로 저장' 표시·자동 시작 두 칸·캐릭터 앱은 따로 켠다는 안내(스펙 2026-10-13 control-panel-ui §3-1). 고정 문구뿐. */
+/** 홈 '자동 시작' 카드 — '바로 저장' 표시·자동 시작 두 칸·캐릭터 앱은 따로 켠다는 안내(스펙 2026-10-13 control-panel-ui §3-1). 고정 문구뿐. */
 export function cardHtml() {
   return `
     <div class="card" id="mon-startup">
-      <div class="row card-head"><h3>${t("켜는 방법")}</h3>
+      <div class="row card-head"><h3>${t("자동 시작")}</h3>
         <span class="save-badge" title="${t("누르는 즉시 저장됩니다 — [설정 적용]을 누르지 않아도 됩니다")}">${t("바로 저장")}</span></div>
       ${autostartRowHtml()}
       <p class="card-note">${t("캐릭터 앱은 따로 켭니다 — 캐릭터 앱 설정 '{0}' 탭의 '{1}' 칸을 켜 두면 Windows에 로그인할 때 함께 켜집니다", t(CLIENT_SCREENS.etcTab), t(CLIENT_SCREENS.autostart))}</p>

@@ -37,3 +37,16 @@ def test_save_speaker_profile_rejects_non_dict():
         "SELECT profile FROM speakerProfile WHERE id=1").fetchone()[0] == "{}"
     db2.close()
     assert db.fetch_speaker_profile() == {}
+
+
+def test_fetch_marks_a_failed_read_apart_from_an_empty_profile(monkeypatch):
+    """미등록·JSON 손상의 {}와 DB를 읽지 못한 {}를 speaker_read_failed로 가린다(점검 2026-11-17 S-10 — speaker_store가
+    읽기 실패를 '등록 없음'으로 캐시하지 않는 근거)."""
+    db = DatabaseManager()
+    assert db.fetch_speaker_profile() == {} and db.speaker_read_failed is False
+    assert db.save_speaker_profile({"model": "m.onnx"}) is True
+    assert db.fetch_speaker_profile() == {"model": "m.onnx"} and db.speaker_read_failed is False
+
+    broken = DatabaseManager()
+    monkeypatch.setattr(DatabaseManager, "connect", lambda self: False)
+    assert broken.fetch_speaker_profile() == {} and broken.speaker_read_failed is True

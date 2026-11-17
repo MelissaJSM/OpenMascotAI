@@ -312,10 +312,26 @@ def test_config_put_reports_db_failure(tmp_path, monkeypatch):
         def save_command(self): raise RuntimeError("no db")
         def close(self): pass
 
+    """데이터 파일 저장 실패는 실패로 답한다(점검 2026-11-17 S-8) — 예전에는 200(ok, db_saved=false)이라 웹이 "설정을
+    저장했습니다"라고 했다. 500과 쉬운 사유, 전역은 저장 전 값으로 되돌리고(화면·DB와 같은 값), 서버를 다시 시작하지 않는다."""
     with make_client(tmp_path, monkeypatch) as c:
+        c.put("/api/config", json={"LOCATION": "C:/old"})
+        restarts = []
+
+        async def fake_restart():
+            restarts.append(1)
+        monkeypatch.setattr(c.app.state.supervisor, "restart", fake_restart)
+        monkeypatch.setattr(type(c.app.state.supervisor.procs["main"]), "alive", property(lambda self: True))
         monkeypatch.setattr("Core.db.sql.DatabaseManager", Boom)
-        body = c.put("/api/config", json={"LOCATION": "C:/m"}).json()
-        assert body["ok"] is True and body["db_saved"] is False
+
+        r = c.put("/api/config", json={"LOCATION": "C:/m"})
+
+        assert r.status_code == 500
+        body = r.json()
+        assert body["detail"].startswith("데이터 파일에 쓰지 못했습니다") and body["detail_i18n"][0]["tpl"] == body["detail"]
+        assert "ok" not in body
+        assert c.get("/api/config").json()["config"]["LOCATION"] == "C:/old"     # 전역은 저장 전 값
+        assert restarts == []                                                    # 옛 설정으로 다시 뜨게 하지 않는다
 
 
 def test_config_put_restarts_when_server_running(tmp_path, monkeypatch):
@@ -575,6 +591,15 @@ def test_rag_test_endpoint_failure_is_reported(tmp_path, monkeypatch):
             lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("network down")))
         body = c.post("/api/rag/test").json()
         assert body["ok"] is False and "network down" in body["error"]
+
+        # 검색 엔진에 닿지 못함(rag_search.SearchUnavailable — 점검 2026-11-17 S-6)은 "결과 0건"이 아니라 그 안내로 보인다
+        from Core.llm.rag_search import SearchUnavailable
+        from Core.runtime.ui_text import ui_text
+        offline = SearchUnavailable(ui_text("검색 엔진에 연결하지 못했습니다 — 인터넷 연결이나 방화벽을 확인하세요"))
+        monkeypatch.setattr("Core.llm.rag_search.run_ddgs_search", lambda *a, **kw: (_ for _ in ()).throw(offline))
+        body = c.post("/api/rag/test").json()
+        assert body["ok"] is False and body["error"].startswith("검색 엔진에 연결하지 못했습니다")
+        assert body["error_i18n"]["tpl"] == body["error"]          # 화면에서 번역되는 안내
 
         monkeypatch.setattr("Core.llm.rag_search.run_ddgs_search", lambda *a, **kw: [])
         body = c.post("/api/rag/test").json()
@@ -860,6 +885,41 @@ def test_download_start_runs_job(tmp_path, monkeypatch):
         job.run = lambda: ran.append("run")
         assert c.post("/api/downloads/Gemma4_31b/start").json() == {"ok": True}
         assert _pump(c, lambda: ran == ["run"])
+
+
+def test_downloads_run_on_their_own_thread_pool(tmp_path, monkeypatch):
+    """다운로드 잡은 공용 스레드 풀(asyncio.to_thread)이 아니라 전용 풀에서 돈다 — 줄마다 따로 여러 개를 받아도
+    /api/state 같은 패널의 다른 스레드 작업이 줄을 서지 않게(점검 2026-11-17 S-22). 단건·일괄 모두."""
+    import threading
+    names = []
+    with make_client(tmp_path, monkeypatch) as c:
+        dm = c.app.state.downloads
+        for key in dm.jobs:
+            dm.get(key).run = lambda: names.append(threading.current_thread().name)
+        assert c.post("/api/downloads/Gemma4_31b/start").json() == {"ok": True}
+        assert _pump(c, lambda: len(names) == 1)
+        assert c.post("/api/downloads/essentials").json() == {"ok": True}
+        assert _pump(c, lambda: len(names) == 1 + len(dm.essential_keys()))
+    assert names and all(name.startswith("download") for name in names)
+
+
+def test_many_separate_downloads_do_not_starve_the_shared_pool(tmp_path, monkeypatch):
+    """모든 줄을 따로 눌러 전부 받는 중이어도(잡마다 스레드를 쥔 채) /api/state가 바로 답한다(점검 2026-11-17 S-22)."""
+    import threading
+    release = threading.Event()
+    started = []
+    try:
+        with make_client(tmp_path, monkeypatch) as c:
+            dm = c.app.state.downloads
+            for key in dm.jobs:
+                dm.get(key).run = (lambda k: lambda: (started.append(k), release.wait(10)))(key)
+            for key in dm.jobs:
+                assert c.post(f"/api/downloads/{key}/start").json() == {"ok": True}
+            assert _pump(c, lambda: len(started) == len(dm.jobs))      # 기다리는 잡 없이 모두 돌고 있다
+            assert c.get("/api/state").status_code == 200              # 공용 풀은 비어 있다
+            release.set()
+    finally:
+        release.set()
 
 
 def test_download_essentials_runs_all_enabled(tmp_path, monkeypatch):

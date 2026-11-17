@@ -71,7 +71,9 @@ _GROUP_SPECS = (
      r"볼륨|음량|(사운드|볼륨)\s?믹서|앱별\s?(볼륨|소리)|"
      r"소리" + _OBJ + r"(키워|키우|줄여|줄이|올려|올리|낮춰|낮추|크게|작게|꺼|켜|죽여|높여|높이|내려|내리|\d{1,3})",
      ("set_volume", "get_volume", "set_mute", "set_app_volume", "open_sound_mixer"), "볼륨 조절은"),
-    ("mute", "system", r"음소거|무음", ("set_mute", "set_volume"), "음소거는"),
+    ("mute", "system", r"음소거|무음", ("set_mute", "set_volume", "set_mic_mute"), "음소거는"),
+    # 마이크(점검 2026-11-17 T2) — "마이크 꺼줘"·"마이크 음소거"의 대상은 스피커(set_mute)가 아니라 마이크다
+    ("mic", "system", r"마이크" + _OBJ + r"(꺼|끄|끌|켜|음소거|무음|막아|차단|풀어)|마이크\s?음소거", ("set_mic_mute",), "마이크 음소거는"),
     ("audio_output", "system", r"출력\s?장치|스피커로|헤드셋으로|이어폰으로|헤드폰으로",
      ("set_audio_output",), "출력 장치 바꾸기는"),
     ("dark_mode", "system",
@@ -456,6 +458,7 @@ _TRIGGERS = {
     "power": r"컴퓨터|PC|피씨|노트북|전원|재부팅|절전|로그\s?아웃|종료\s?예약|예약\s?종료|시스템\s?종료",
     "volume": r"소리|볼륨|음량|사운드",
     "mute": r"음소거|무음",
+    "mic": r"마이크",
     "audio_output": r"출력\s?장치|스피커|헤드셋|이어폰|헤드폰",
     "dark_mode": r"다크|라이트\s?모드|테마",
     "night_light": r"야간|나이트\s?라이트|블루\s?라이트",

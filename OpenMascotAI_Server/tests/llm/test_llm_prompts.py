@@ -50,6 +50,32 @@ def test_chat_prompt_uses_system_local_time_in_the_same_format(monkeypatch):
     assert not hasattr(llm_prompts, "pytz")
 
 
+def test_chat_prompt_adds_weekday_and_week_ranges_below_the_time_line(monkeypatch):
+    """점검 2026-11-17 T4 — 현재 시각 줄에 요일이 없어 "다음 주 금요일"이 이번 주로 잡혔다(실측 0/9). 현재 시각 줄은 그대로 두고
+    그 아래 줄에 오늘 요일과 이번 주·다음 주의 월~일 날짜를 적는다(주는 월요일에 시작)."""
+    _set_persona(monkeypatch)
+    monkeypatch.setattr(llm_prompts, "datetime", _LocalClock)
+
+    user = llm_prompts._build_chat_messages("안녕", [], "")[-1]["content"]
+
+    head = user.split("\n\n", 1)[0].split("\n")
+    assert head[0] == "[참고 정보]"
+    assert head[1] == "현재 시간은 2026-03-01 21:07:05 입니다. 시간 정보가 필요하면 이 시간을 참고해서 대화 하십시오."
+    assert head[2] == ("오늘은 일요일입니다. "
+                       "이번 주: 2026-02-23(월) 2026-02-24(화) 2026-02-25(수) 2026-02-26(목) 2026-02-27(금) 2026-02-28(토) 2026-03-01(일). "
+                       "다음 주: 2026-03-02(월) 2026-03-03(화) 2026-03-04(수) 2026-03-05(목) 2026-03-06(금) 2026-03-07(토) 2026-03-08(일).")
+
+
+def test_week_note_starts_weeks_on_monday():
+    from datetime import datetime as real_datetime
+    note = llm_prompts.week_note(real_datetime(2026, 11, 17, 9, 0))
+    assert note.startswith("오늘은 화요일입니다. 이번 주: 2026-11-16(월) 2026-11-17(화) ")
+    # 요일마다 날짜를 적는다 — 범위만 적었을 때 "다음 주 토요일·일요일"이 이번 주말로 잡혔다(실측 0/5)
+    assert "다음 주: 2026-11-23(월) 2026-11-24(화) 2026-11-25(수) 2026-11-26(목) 2026-11-27(금) 2026-11-28(토) 2026-11-29(일)." in note
+    assert llm_prompts.week_note(real_datetime(2026, 11, 16, 0, 0)).startswith("오늘은 월요일입니다. 이번 주: 2026-11-16(월)")
+    assert llm_prompts.week_note(real_datetime(2026, 12, 28, 0, 0)).endswith("2027-01-09(토) 2027-01-10(일).")
+
+
 def test_router_and_auto_rag_are_removed():
     """회귀 방지 — 라우터 모듈·자동 RAG 주입 헬퍼·검색 지시어 설정이 다시 생기면 실패한다.
 

@@ -411,6 +411,65 @@ def test_latest_release_keeps_archive_when_install_fails(tmp_path, monkeypatch):
     last = bus.events[-1][1]
     assert last["status_text"] == "상태: 압축을 풀지 못했습니다 — 서버를 켤 때 다시 시도합니다"
     assert last["tech_i18n"]["tpl"] == "{0}: {1}" and isinstance(last["tech_i18n"]["args"][1], dict)   # 우리 진단 — 번역됨
+    # 풀지 못했으면 완료가 아니다 — 줄은 '실패', 일괄 받기 요약도 "모두 완료"가 아니다(점검 2026-11-17 S-4)
+    from Core.manager.routes.downloads import batch_outcome
+    assert last["done"] is False and last["error"] == "RuntimeError" and last["running"] is False
+    assert batch_outcome(job) == "unknown"
+
+
+def _bad_crc_zip() -> bytes:
+    """목록은 열리지만(archive_readable 통과) 내용이 깨진 zip — 풀 때 CRC 불일치로 드러난다."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
+        zf.writestr("llama-server.exe", "server-binary-bytes")
+    return buf.getvalue().replace(b"server-binary-bytes", b"server-BROKEN-bytes", 1)
+
+
+def test_latest_release_corrupt_archive_is_removed_and_retry_downloads_again(tmp_path, monkeypatch):
+    """받다가 내용이 깨진 아카이브(크기 같음·목록은 열림)는 풀기 실패 뒤 지운다 — 실패로 보이고, [다시 시도]가 그 파일을
+    다시 쓰지 않고 새로 받아 설치한다(점검 2026-11-17 S-4 — 예전엔 같은 파일을 다시 써서 같은 실패가 되풀이됐고 줄은 완료로 보였다)."""
+    from Core.manager.routes.downloads import batch_outcome
+    bus = FakeBus()
+    mgr, job = _llama_job(tmp_path, monkeypatch, bus)
+    good = _zip_bytes({"llama-server.exe": "server-binary-bytes"})
+    served = [_bad_crc_zip(), good]
+    hits = []
+
+    def fake(url):
+        hits.append(url)
+        return _Resp(served[len(hits) - 1])
+    monkeypatch.setattr(jobs, "http_get_stream", fake)
+
+    job.run()
+
+    archive = os.path.join(job.save_dir, "llama-b10300-bin-win-vulkan-x64.zip")
+    last = bus.events[-1][1]
+    assert not os.path.exists(archive)                                    # 손상본은 지웠다
+    assert last["done"] is False and last["error_code"] == "verify_failed"
+    assert last["status_text"] == "상태: 받은 파일이 올바르지 않습니다 — 다시 시도하세요"
+    assert batch_outcome(job) == "verify_failed"
+
+    job.run()                                                             # [다시 시도]
+
+    assert len(hits) == 2                                                 # 새로 받았다
+    assert mgr.llama_installed_build() == "b10300"
+    last = bus.events[-1][1]
+    assert last["done"] is True and last["error"] is None and batch_outcome(job) is None
+
+
+def test_latest_release_deferred_install_is_not_reported_as_done(tmp_path, monkeypatch):
+    """설치를 미룬 실행(받은 파일이 열리지 않음)도 완료가 아니다 — 실패로 보이고 일괄 받기 요약에 잡힌다(점검 S-4)."""
+    from Core.manager.routes.downloads import batch_outcome
+    bus = FakeBus()
+    _, job = _llama_job(tmp_path, monkeypatch, bus)
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url: _Resp(b"not a zip"))
+
+    job.run()
+
+    last = bus.events[-1][1]
+    assert "설치를 미뤘습니다" in last["status_text"]
+    assert last["done"] is False and last["error_code"] == "verify_failed"
+    assert batch_outcome(job) == "verify_failed"
 
 
 def test_latest_release_skips_download_when_build_installed(tmp_path, monkeypatch):

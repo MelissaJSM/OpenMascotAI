@@ -119,6 +119,7 @@ def format_search_output(docs: List[Dict[str, Any]], max_results: int) -> str:
 def search(query: str, max_results: int = DEFAULT_MAX_RESULTS, *,
            cache: Optional[dict] = None) -> Tuple[bool, str]:
     """웹 검색 1회. 성공하면 (True, 포맷된 결과), 실패하면 (False, 오류코드).
+    오류코드: 검색은 됐는데 결과가 없으면 no_results, 검색 엔진에 닿지 못했으면 fetch_failed, 시간 초과면 timeout.
 
     cache는 '이번 턴' 캐시(dict) — 자동 RAG 경로가 이미 같은 질의를 검색했거나
     같은 턴에서 web_search가 두 번 불리면 네트워크를 다시 타지 않는다.
@@ -136,8 +137,10 @@ def search(query: str, max_results: int = DEFAULT_MAX_RESULTS, *,
             logger.warning(f"⏱️ [web_search] {SEARCH_TIMEOUT_SEC:.0f}s 초과: {key[:40]}")
             return False, ERR_TIMEOUT
         except Exception as e:
+            # 검색 엔진에 닿지 못했다(rag_search.SearchUnavailable — 인터넷 끊김 등)도 여기로 온다 — "결과 없음"이 아니라
+            # 가져오지 못했다고 알린다(시간 초과로 끊겼으면 timeout). 턴 캐시에도 남기지 않는다(점검 2026-11-17 S-6).
             logger.warning(f"❌ [web_search] 실패: {e}")
-            return False, ERR_FETCH_FAILED
+            return False, ERR_TIMEOUT if getattr(e, "timed_out", False) else ERR_FETCH_FAILED
         docs = docs or []
         logger.info(f"🌐 [web_search] 네트워크 검색 ({len(docs)}건): {key[:40]}")
         if isinstance(cache, dict):

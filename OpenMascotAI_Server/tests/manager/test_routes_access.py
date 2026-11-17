@@ -273,3 +273,38 @@ def test_config_lists_this_pcs_private_addresses_read_only(tmp_path, monkeypatch
     r = c.put("/api/config", json=full)
     assert r.status_code == 200 and "LAN_ADDRESSES" not in r.json()["changed_keys"]
     assert "LAN_ADDRESSES" not in server_config.snapshot()
+
+
+# ── 키 파일에 쓰지 못할 때(점검 2026-11-17 S-11) ───────────────────────────────────────────
+def test_access_token_write_failure_answers_with_a_plain_reason_and_no_token(tmp_path, monkeypatch):
+    """접속 코드를 키 파일(data/secrets.json)에 쓰지 못하면(다른 프로그램이 잡고 있음·저장 공간) 사유 없는 500 대신 쉬운 사유와
+    할 일(detail — 웹이 "접속 코드를 만들지 못했습니다: …" 뒤에 붙인다), 원문은 tech에만. 토큰은 응답 어디에도 없고 저장도 안 됐다."""
+    c = make_client(tmp_path, monkeypatch)
+
+    def locked(*args, **kwargs):
+        raise PermissionError(13, "Access is denied", str(tmp_path / "data" / "secrets.json.tmp"))
+
+    monkeypatch.setattr(secrets.os, "replace", locked)
+    r = c.put("/api/access-token", json={"token": TOKEN})
+    body = r.json()
+    assert r.status_code == 500
+    assert body["detail"] == "파일에 쓰지 못했습니다 — 잠시 뒤 다시 눌러 보세요. 계속되면 저장 공간이 남아 있는지 확인하세요"
+    assert body["detail_i18n"][0]["tpl"] == body["detail"]
+    assert body["tech"].startswith("PermissionError") and TOKEN not in r.text
+    assert secrets.access_token_status() == (False, None)
+
+
+def test_access_token_turn_off_write_failure_keeps_the_token_and_says_why(tmp_path, monkeypatch):
+    """[끄기]가 파일에 쓰지 못해도 같은 모양의 500 — 접속 코드는 켜진 그대로다."""
+    c = make_client(tmp_path, monkeypatch)
+    assert c.put("/api/access-token", json={"token": TOKEN}).status_code == 200
+
+    def locked(*args, **kwargs):
+        raise PermissionError(13, "Access is denied", "secrets.json.tmp")
+
+    monkeypatch.setattr(secrets.os, "replace", locked)
+    r = c.delete("/api/access-token")
+    body = r.json()
+    assert r.status_code == 500 and body["detail"].startswith("파일에 쓰지 못했습니다 — ")
+    assert body["tech"].startswith("PermissionError") and TOKEN not in r.text
+    assert secrets.get_access_token() == TOKEN

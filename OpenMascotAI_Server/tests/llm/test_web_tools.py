@@ -124,6 +124,31 @@ def test_search_exception_is_fetch_failed(fake_search):
     assert web_tools.search("q") == (False, "fetch_failed")
 
 
+def test_search_unreachable_is_not_reported_as_no_results(fake_search):
+    """인터넷이 끊겨 검색 엔진에 닿지 못하면 no_results가 아니라 fetch_failed(시간 초과로 끊겼으면 timeout)로 알리고,
+    턴 캐시에 '결과 없음'으로 남기지 않는다(점검 2026-11-17 S-6 — 예전엔 "검색 결과 없음"으로 답했다)."""
+    from Core.llm.rag_search import SearchUnavailable
+    cache = {}
+    fake_search["raise"] = SearchUnavailable("검색 엔진에 연결하지 못했습니다")
+    assert web_tools.search("오늘 날씨", cache=cache) == (False, "fetch_failed")
+    fake_search["raise"] = SearchUnavailable("검색 엔진에 연결하지 못했습니다", timed_out=True)
+    assert web_tools.search("오늘 날씨", cache=cache) == (False, "timeout")
+    assert cache == {} and len(fake_search["calls"]) == 2      # 실패는 캐시하지 않는다 — 다시 부르면 다시 찾는다
+
+
+def test_search_reports_unreachable_ddgs_end_to_end(monkeypatch):
+    """rag_search까지 이어서 — ddgs가 통신 예외를 내면 web_search 결과는 fetch_failed다(no_results가 아니다)."""
+    from ddgs.exceptions import DDGSException
+    from Core.llm import rag_search
+
+    class Offline:
+        def __init__(self, **kwargs): pass
+        def text(self, query, **kwargs): raise DDGSException(DDGSException("ConnectError: no route to host"))
+
+    monkeypatch.setattr(rag_search, "DDGS", Offline)
+    assert web_tools.search("오늘 날씨") == (False, "fetch_failed")
+
+
 def test_search_timeout(monkeypatch, fake_search):
     monkeypatch.setattr(web_tools, "SEARCH_TIMEOUT_SEC", 0.05)
     fake_search["sleep"] = 1.0
@@ -252,9 +277,10 @@ def test_chat_web_tools_default_is_on_and_ignores_env(monkeypatch):
 
 def test_server_tools_set_and_catalog_entries():
     # S9: 기억 도구 2개(remember_fact·forget_fact)가 서버 실행 도구로 더해졌다 — 웹 도구 2개는 그대로 web 카테고리.
-    assert jt.SERVER_TOOLS == {"web_search", "read_webpage", "remember_fact", "forget_fact"}
-    assert len(jt.CATALOG) == 96
-    assert len([s for s in jt.CATALOG if not s.server_side]) == 92, "클라이언트 구현 도구 수"
+    # 점검 2026-11-17: 계산 도구(calculate — 서버 실행)와 마이크 음소거(set_mic_mute — 클라)가 더해졌다.
+    assert jt.SERVER_TOOLS == {"web_search", "read_webpage", "remember_fact", "forget_fact", "calculate"}
+    assert len(jt.CATALOG) == 98
+    assert len([s for s in jt.CATALOG if not s.server_side]) == 93, "클라이언트 구현 도구 수"
     for name in jt.SERVER_TOOLS:
         spec = jt.get_tool(name)
         assert spec.server_side is True
@@ -303,7 +329,11 @@ def test_recurring_and_undo_tools_contract():
     """2026-09-11 1차 보강 — repeat 인자·포모도로·되돌리기. 전부 클라 실행·risk 없음(safe)."""
     for name in ("set_alarm", "add_reminder"):
         spec = jt.get_tool(name)
-        assert spec.parameters["repeat"]["enum"] == ["none", "daily", "weekdays", "weekly"]
+        # 점검 2026-11-17 T3: 요일 목록(mon,wed,fri)·weekends를 받으려고 enum을 풀었다 — 값 검사는 클라 TimerStore가 한다
+        assert "enum" not in spec.parameters["repeat"]
+        assert "mon,tue,wed,thu,fri,sat,sun" in spec.parameters["repeat"]["description"]   # 예시 하나만 적으면 모델이 그대로 베낀다
+        assert jt.validate_args(name, {"time": "07:00", "datetime": "2026-11-18 07:00", "text": "운동",
+                                       "repeat": "mon,wed,fri"}) is None
         assert "repeat" not in spec.required
     pomo = jt.get_tool("start_pomodoro")
     assert pomo.category == "timer" and pomo.server_side is False

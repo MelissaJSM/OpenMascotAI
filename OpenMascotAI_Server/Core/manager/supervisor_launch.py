@@ -425,6 +425,7 @@ class SupervisorLaunchMixin:
         self._tts_launch = None
         self._tts_ready_seen = False
         self._tts_retry_used = False
+        self._aux_restarts["tts"] = 0       # 실행 중 크래시의 다시 띄우기 횟수도 기동마다 0부터(점검 S-12)
 
         tts_mode = int(getattr(server_config.TTS, "TTS_MODE", 0))
         if tts_mode != 0:
@@ -466,7 +467,12 @@ class SupervisorLaunchMixin:
         return True
 
     async def _start_asr(self, env_base: dict) -> bool:
-        """음성인식 서버 기동 (llama-server, Qwen3-ASR). 비활성화 시 생략."""
+        """음성인식 서버 기동 (llama-server, Qwen3-ASR). 비활성화 시 생략.
+        기동 인자·env는 _asr_launch에도 보관한다 — 실행 중에 죽으면 감독자가 같은 인자·같은 키로 그 프로세스만 다시 띄운다
+        (Supervisor._schedule_aux_restart, 점검 2026-11-17 S-12). 그 상태(준비 기록·횟수)는 기동마다 새로 시작한다."""
+        self._asr_launch = None
+        self._asr_ready_seen = False
+        self._aux_restarts["asr"] = 0
         if not server_config.ASR.ASR_ENABLED:
             logger.info("음성인식 끄기 설정: ASR 서버 기동을 건너뜁니다.")
             self._set_service("asr", "disabled")
@@ -511,6 +517,8 @@ class SupervisorLaunchMixin:
         asr_args = build_asr_args(model_path=model_path, mmproj_path=mmproj_path, api_key=asr_key)
         log_args = ["****" if a == asr_key else a for a in asr_args]
         logger.info(f"ASR 시작: {server_bin.exe_path} {' '.join(log_args)}")
+        # 다시 띄우기용 사본 — 키를 새로 만들면 이미 메인 env에 실린 키(ASR_API_KEY)와 어긋난다(_restart_aux)
+        self._asr_launch = (server_bin.exe_path, list(asr_args), server_bin.bin_dir, dict(env_asr))
         if not await self._spawn("asr", server_bin.exe_path, asr_args,
                                  server_bin.bin_dir, env_asr):
             return False

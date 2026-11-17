@@ -74,10 +74,12 @@ def _api_model(monkeypatch):
     secrets.set_api_key("openai", "sk-test-123456")
 
 
-# ── 로컬 모드: 종전 그대로 ────────────────────────────────────────────────────
-def test_local_mode_still_needs_every_essential_file(lib, tmp_path, monkeypatch):
-    """감정분석 모델만 받은 설치는 로컬 모드에서 준비가 덜 됐다 — 필수 파일 전부를 센다(CUDA 같은 선택 항목만 뺀다)."""
+# ── 로컬 모드: 켠 기능의 파일은 전부, 꺼 둔 기능만 쓰는 파일은 뺀다(점검 2026-11-17 S-7) ────────────────
+def test_local_mode_with_voice_and_listening_on_needs_every_essential_file(lib, tmp_path, monkeypatch):
+    """목소리·음성 인식을 켠 로컬 모드는 필수 파일 전부를 센다(CUDA 같은 선택 항목만 뺀다) — 감정분석 모델만 받은 설치는 준비가 덜 됐다."""
     _local_model(monkeypatch, tmp_path)
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
     _install_emotion(lib)
     body = readiness.setup_check(_downloads())
     assert body["model"]["ok"] is True and body["model"]["mode"] == "local"
@@ -87,15 +89,35 @@ def test_local_mode_still_needs_every_essential_file(lib, tmp_path, monkeypatch)
     assert body["ready"] is False
 
 
-def test_local_mode_does_not_skip_files_for_features_that_are_off(lib, tmp_path, monkeypatch):
-    """로컬 모드는 TTS·음성인식이 꺼져 있어도 그 파일을 센다 — API 모드의 켠 기능만 세는 규칙이 로컬로 새지 않는다."""
+def test_local_mode_skips_files_only_used_by_features_that_are_off(lib, tmp_path, monkeypatch):
+    """로컬 모드에서 꺼 둔 목소리·음성 인식의 파일은 필수가 아니다(점검 2026-11-17 S-7) — 대화 엔진과 감정분석 모델만 세고,
+    그 둘이 있으면 '준비됨'이다([시작]마다 확인 창이 뜨지 않는다). 기능을 켜면 그 기능의 파일이 다시 들어간다."""
     _local_model(monkeypatch, tmp_path)
     _install_emotion(lib)
-    _install_gptsovits(lib)
-    _install_asr_model(tmp_path)
     ess = readiness.setup_check(_downloads())["essentials"]
-    assert sorted(ess["missing"]) == ["Ffmpeg", "LlamaCpp", "Speaker"]
-    assert ess["total"] == len(LOCAL_KEYS)
+    assert ess == {"ok": 1, "total": 2, "missing": ["LlamaCpp"]}        # 꺼 둔 기능의 넷은 세지 않는다
+
+    monkeypatch.setattr(readiness, "check_essential_files", lambda items: [   # 센 항목은 모두 받은 것으로(받을 수 없는 CUDA는 건너뜀)
+        types.SimpleNamespace(key=i.key, status="ok" if i.enabled else "skipped") for i in items])
+    body = readiness.setup_check(_downloads())
+    assert body["essentials"] == {"ok": 2, "total": 2, "missing": []} and body["ready"] is True
+
+
+def test_local_mode_counts_each_feature_files_when_turned_on(lib, tmp_path, monkeypatch):
+    """목소리만 켜면 목소리 엔진·소리 변환 도구가, 음성 인식만 켜면 음성 인식 모델·화자 인식이 판정에 들어간다."""
+    assert readiness.unused_essentials("local") == {"GptSoVits", "Ffmpeg", "Asr", "Speaker"}
+    assert readiness.unused_essentials("api") == set()                   # API 모드는 required_essentials가 고른다
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 2)
+    assert readiness.unused_essentials("local") == {"Asr", "Speaker"}
+    _local_model(monkeypatch, tmp_path)
+    _install_emotion(lib)
+    ess = readiness.setup_check(_downloads())["essentials"]
+    assert ess["total"] == 4 and sorted(ess["missing"]) == ["Ffmpeg", "GptSoVits", "LlamaCpp"]
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
+    assert readiness.unused_essentials("local") == {"GptSoVits", "Ffmpeg"}
+    ess = readiness.setup_check(_downloads())["essentials"]
+    assert ess["total"] == 4 and sorted(ess["missing"]) == ["Asr", "LlamaCpp", "Speaker"]
 
 
 # ── API 모드: 감정분석 + 켠 기능의 파일만 ─────────────────────────────────────
@@ -213,12 +235,24 @@ def test_startup_log_counts_only_what_api_mode_needs(lib, monkeypatch, caplog):
 
 
 def test_startup_log_still_warns_in_local_mode_and_for_features_turned_on(lib, tmp_path, monkeypatch, caplog):
-    """로컬 모드는 종전 그대로(필수 파일 전부, 빠지면 경고). API 모드라도 켠 기능의 파일이 빠지면 경고다."""
+    """로컬 모드는 켠 기능의 파일이 빠지면 경고(목소리·음성 인식을 켜면 필수 파일 전부). API 모드라도 켠 기능의 파일이 빠지면 경고다."""
     import logging
     _local_model(monkeypatch, tmp_path)
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 1)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", True)
     _install_emotion(lib)
     lines = _essential_log(monkeypatch, caplog)
     assert ("[필수 파일] 점검: 1/6 정상 — 문제 5건", logging.WARNING) in lines
+    assert not [m for m, lv in lines if "API 모드" in m]
+
+    # 로컬 모드에서 목소리·음성 인식을 꺼 두면 그 파일은 경고가 아니라 정보 줄이다(점검 2026-11-17 S-7)
+    caplog.clear()
+    monkeypatch.setattr(server_config.TTS, "TTS_MODE", 0)
+    monkeypatch.setattr(server_config.ASR, "ASR_ENABLED", False)
+    lines = _essential_log(monkeypatch, caplog)
+    assert ("[필수 파일] 점검: 1/2 정상 — 문제 1건", logging.WARNING) in lines
+    unused = [(m, lv) for m, lv in lines if "꺼 둔 기능의 파일이라 지금은 쓰지 않습니다" in m]
+    assert len(unused) == 4 and all(lv == logging.INFO for _m, lv in unused)
     assert not [m for m, lv in lines if "API 모드" in m]
 
     caplog.clear()

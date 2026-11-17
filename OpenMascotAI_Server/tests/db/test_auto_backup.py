@@ -245,3 +245,82 @@ def test_restore_keeps_its_own_pre_restore_backup_without_an_extra_auto_snapshot
     out = db_backup.import_db(data)
     assert out["ok"] is True and out["backup"].startswith("lucia-pre-restore-")
     assert _backups() == []
+
+
+# ── 지우기 전 백업의 보관은 하루 백업과 따로 센다(점검 2026-11-17 S-2) ─────────────────────────
+def test_pre_delete_backups_are_not_pushed_out_by_later_deletes_or_daily_backups(db_with_log):
+    """대화를 8개 넘게 연달아 지워도 먼저 지운 것의 지우기 전 백업이 남는다 — 예전에는 하루 백업과 한 줄로 세어(보관 7개)
+    여덟 번째 백업이 첫 백업을 밀어냈다(확인 창은 "지우기 전 데이터가 백업으로 남습니다"라고 약속한다). 하루 백업은 지금처럼
+    보관 개수만큼만 남는다."""
+    start = datetime(2026, 10, 1, 8, 0, 0)
+    for i in range(10):
+        assert auto_backup._take(reason="delete-session", now=start + timedelta(minutes=i))
+    for i in range(9):
+        assert auto_backup.daily_snapshot(now=start + timedelta(days=1 + i))
+    names = _backups()
+    assert len([n for n in names if n.endswith("-delete-session.db")]) == 10
+    assert "lucia-auto-20261001-080000-delete-session.db" in names           # 맨 처음 지운 대화의 백업
+    daily = [n for n in names if not n.endswith("-delete-session.db")]
+    assert len(daily) == 7 and daily[0] == "lucia-auto-20261004-080000.db"   # 하루 백업 9개 중 최근 7개
+
+
+def test_pre_delete_backups_keep_thirty_days_and_a_count_cap(db_with_log, monkeypatch):
+    """지우기 전 백업은 최근 30일 안의 것을 30개까지 남긴다 — 저장 공간이 끝없이 늘지 않게 날짜와 개수 둘 다 상한이 있다."""
+    assert (auto_backup.DESTRUCTIVE_KEEP_DAYS, auto_backup.DESTRUCTIVE_KEEP_MAX) == (30, 30)
+    folder = auto_backup.backups_dir()
+    os.makedirs(folder, exist_ok=True)
+    now = datetime(2026, 11, 17, 12, 0, 0)
+
+    def touch(when, reason):
+        name = f"lucia-auto-{when:%Y%m%d-%H%M%S}-{reason}.db"
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(b"x")
+        return name
+
+    old = touch(now - timedelta(days=31), "clear-logs")                     # 30일이 지났다
+    edge = touch(now - timedelta(days=29), "reset-settings")                # 아직 30일 안
+    assert auto_backup.rotate(7, now=now) == [old]
+    assert edge in _backups()
+
+    monkeypatch.setattr(auto_backup, "DESTRUCTIVE_KEEP_MAX", 3)
+    recent = [touch(now - timedelta(minutes=10 - i), "delete-session") for i in range(4)]
+    removed = auto_backup.rotate(7, now=now)
+    assert removed == [edge, recent[0]]                                     # 상한 3개 — 오래된 것부터 지운다
+    assert _backups() == recent[1:]
+
+
+def test_two_pre_delete_backups_in_the_same_second_do_not_overwrite_each_other(db_with_log):
+    """같은 초에 같은 이유로 두 번(대화를 연달아 지움) — 뒤 백업이 앞 백업을 덮어쓰지 않고 -2로 따로 남는다. 보관 회전도 그 이름을 센다."""
+    at = datetime(2026, 10, 1, 8, 0, 0)
+    first = auto_backup._take(reason="delete-session", now=at)
+    assert DatabaseManager().insert_log("둘째", "응", "joy") is not None   # loc-ignore — 테스트 데이터
+    second = auto_backup._take(reason="delete-session", now=at)
+    third = auto_backup._take(reason="delete-session", now=at)
+    assert [os.path.basename(p) for p in (first, second, third)] == [
+        "lucia-auto-20261001-080000-delete-session.db", "lucia-auto-20261001-080000-delete-session-2.db",
+        "lucia-auto-20261001-080000-delete-session-3.db"]
+    assert _count_logs(first) == 1 and _count_logs(second) == 2             # 앞 백업의 내용이 그대로다
+    assert sorted(auto_backup.list_auto_backups()) == sorted(os.path.basename(p) for p in (first, second, third))
+
+
+# ── 쓰다 만 임시 파일(점검 2026-11-17 S-18) ────────────────────────────────────────────────
+def test_stale_snapshot_tmp_files_are_removed_at_panel_start(db_with_log):
+    """스냅샷을 쓰다가 프로세스가 꺼지면 backups/lucia-auto-*.db.tmp가 남는다(대화가 든 쓰다 만 사본) — 관리 패널 기동 때
+    (daily_snapshot) 오래된 것만 치운다. 막 만든 것(다른 프로세스가 쓰는 중일 수 있다)과 우리 이름이 아닌 파일은 그대로."""
+    folder = auto_backup.backups_dir()
+    os.makedirs(folder, exist_ok=True)
+
+    def make(name, age_s):
+        path = os.path.join(folder, name)
+        with open(path, "wb") as f:
+            f.write(b"x")
+        past = os.path.getmtime(path) - age_s
+        os.utime(path, (past, past))
+
+    make("lucia-auto-20261001-080000.db.tmp", 3600)
+    make("lucia-auto-20261001-080001-delete-session.db.tmp", 3600)
+    make("lucia-auto-20261117-080000.db.tmp", 5)                 # 방금 만든 것 — 쓰는 중일 수 있다
+    make("my-notes.db.tmp", 3600)                                # 사용자 파일
+    ui_prefs.set_auto_backup(enabled=False)                      # 자동 백업을 꺼 두어도 치운다
+    assert auto_backup.daily_snapshot() is None
+    assert _backups() == ["lucia-auto-20261117-080000.db.tmp", "my-notes.db.tmp"]

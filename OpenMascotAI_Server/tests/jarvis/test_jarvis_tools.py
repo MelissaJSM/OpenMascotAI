@@ -499,7 +499,8 @@ def test_build_tools_limits_client_tools_to_supported_tools_when_given():
     glass = {f"allow_{c}": c in ("timer", "media", "web", "system", "display") for c in jt.CATEGORIES if c != "memory"}
     supported = ["set_timer", "cancel_timer", "list_timers", "set_volume", "set_brightness", "media_control"]
     names = [t["function"]["name"] for t in jt.build_tools({**glass, "supported_tools": supported})]
-    assert set(names) == set(supported) | {"web_search", "read_webpage", "remember_fact", "forget_fact"}
+    # calculate(점검 2026-11-17) — timer 카테고리의 서버 실행 도구라 안경도 같이 받는다(클라 왕복이 없다)
+    assert set(names) == set(supported) | {"web_search", "read_webpage", "remember_fact", "forget_fact", "calculate"}
     assert "power" in [t["function"]["name"] for t in jt.build_tools(glass)]          # 없으면 종전 그대로
     assert jt.build_tools({**glass, "supported_tools": "set_timer"}) == jt.build_tools(glass)   # 목록이 아니면 무시
     off = {**glass, "allow_timer": False, "supported_tools": supported}
@@ -656,3 +657,44 @@ def test_lookup_summary_reads_labels_and_numbers_not_english(output, spoken):
 def test_lookup_summary_without_numbers_or_known_words_is_unreadable(output):
     out = _say.empty_final_reply([("get_now_playing", {}, True, None)], [{"ok": True, "output": output}])
     assert out == _say.EMPTY_FINAL_LOOKUP_UNREADABLE
+
+
+# ── 점검 2026-11-17 — 종료 예약 상한·마이크 음소거·간격 반복·프롬프트에서 뺀 도구 ─────────────────
+
+def test_power_delay_accepts_hours():
+    """T1 — 상한이 3600일 때 모델이 "2시간 뒤"를 720초로 줄여 넣었다(실측 15/15). 하루까지 받는다."""
+    assert jt.validate_args("power", {"action": "shutdown", "delay_sec": 7200}) is None
+    assert jt.validate_args("power", {"action": "shutdown", "delay_sec": 86400}) is None
+    assert jt.validate_args("power", {"action": "shutdown", "delay_sec": 86401}) == "argument 'delay_sec' above maximum 86400"
+    assert "seconds" in jt.get_tool("power").parameters["delay_sec"]["description"]
+
+
+def test_mic_mute_is_a_separate_client_tool():
+    """T2 — "마이크 음소거"가 스피커 set_mute로 갔다(실측 10/10). 마이크 도구를 따로 두고 설명에서 둘을 가른다."""
+    mic = jt.get_tool("set_mic_mute")
+    assert mic.category == "system" and mic.server_side is False and mic.required == ("on",)
+    assert mic.risk_group is None and mic.dynamic_risk is None
+    assert "microphone" in mic.description and "speaker" in jt.get_tool("set_mute").description
+    assert jt.validate_args("set_mic_mute", {"on": True}) is None
+
+
+def test_set_timer_takes_repeat_flag():
+    """T3 — "30분마다"가 한 번짜리로 예약됐다. set_timer가 되풀이 표식을 받는다."""
+    spec = jt.get_tool("set_timer")
+    assert spec.parameters["repeat"]["type"] == "boolean" and "repeat" not in spec.required
+    assert jt.validate_args("set_timer", {"seconds": 1800, "label": "스트레칭", "repeat": True}) is None
+    assert jt.validate_args("set_timer", {"seconds": 1800, "repeat": "yes"}) == "argument 'repeat' has wrong type (expected boolean)"
+
+
+def test_retired_tools_stay_in_catalog_but_leave_the_prompt():
+    """다른 도구와 겹쳐 프롬프트에서 뺀 도구(offered=False) — 모델에게는 보이지 않지만 정의는 남아 저장된 루틴 단계가 판정된다."""
+    retired = {"get_battery", "run_command", "press_key", "speed_test_open"}
+    assert {s.name for s in jt.CATALOG if not s.offered} == retired
+    all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
+    names = {t["function"]["name"] for t in jt.build_tools(all_on)}
+    assert not (names & retired) and len(names) == len(jt.CATALOG) - len(retired)
+    for name in retired:
+        assert jt.get_tool(name) is not None
+    assert jt.validate_args("press_key", {"key": "enter"}) is None
+    # 키 하나는 send_hotkey가 맡는다 — 설명이 그렇게 말해야 모델이 고른다
+    assert "enter" in jt.get_tool("send_hotkey").description

@@ -39,7 +39,7 @@ import { pageUrl } from "../docs.js";
 import { ESSENTIAL_NAMES } from "../essentials.js";
 import { listSignature } from "../gpu_util.js";
 import { language, t, tErr, tMsg } from "../i18n.js";
-import { MODELS, ORIGINAL_NAMES, ROLES, modelName } from "./library/catalog.js";
+import { MODELS, MODEL_FIT, ORIGINAL_NAMES, ROLES, modelName } from "./library/catalog.js";
 import { paintRow, rowHtml, setRowText, sizeText } from "./library/rows.js";
 
 // 필수 파일 7줄·대화 모델 5줄 — 서버 등록부(build_essential_registry·build_default_registry)와 같은 순서(tests/manager/test_registry.py가 대조)
@@ -146,10 +146,14 @@ export function init(s) {
 
   // 이름·하는 일은 textContent로만 넣는다(innerHTML에 서버 글을 넣지 않는다)
   for (const key of ESSENTIAL_KEYS) setRowText(key, t(ESSENTIAL_NAMES[key]), roleText(key));
-  for (const m of MODELS) setRowText(m.key, m.name, t("필요한 그래픽카드 메모리: {0}", t(m.need)));
+  // 대화 모델 줄 — 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js MODEL_FIT — 메모리만으로는 다섯 줄을 가를 수 없었다, 점검 PU-02)
+  for (const m of MODELS) {
+    const fit = Object.prototype.hasOwnProperty.call(MODEL_FIT, m.key) ? t(MODEL_FIT[m.key]) : "";
+    setRowText(m.key, m.name, t("필요한 그래픽카드 메모리: {0}", t(m.need)) + (fit ? ` — ${fit}` : ""));
+  }
   const heads = document.querySelectorAll("#lib-lora-card .lib-group");
   loraGroups(lora).forEach(([name], i) => { if (heads[i]) heads[i].textContent = name; });
-  for (const item of lora) setRowText(item.key, t("{0}용", modelName(item.model)));
+  paintLoraFit();   // 줄 이름("Gemma4 31B용") — 짝이 되는 대화 모델을 받았는지는 아래 첫 상태를 넣은 뒤 다시 그린다
   document.getElementById("lib-model-doc").href = pageUrl("llm", language());   // 설명서 '대화 모델' — 모델 폴더에 직접 넣는 법·외부 서비스
 
   // 첫 상태 — /api/state.downloads 스냅샷(Core/manager/downloads.snapshot). 부팅 때 읽은 것은 다시 읽기 간격에 세지 않는다(stateReadAt 0)
@@ -159,6 +163,7 @@ export function init(s) {
     repaint(key);
     wireRow(key);
   }
+  paintLoraFit();
   paintHints();
   paintDownloadAll();
   renderPcMemory(state.gpu);
@@ -173,11 +178,28 @@ export function init(s) {
   window.addEventListener("oma:tab-shown", (e) => {
     if (e.detail && e.detail.tab === "library") onTabShown();
   });
+  // 홈 '처음 설정' ②가 받은 대화 모델이 없을 때 이 탭의 '대화 모델' 하위 탭으로 바로 보낸다(tabs/monitoring/setup_card.js — 탭끼리는
+  // import하지 않아 window 이벤트로 받는다, 점검 PU-01). 아는 하위 탭 이름만 받는다
+  window.addEventListener("oma:library-subtab", (e) => {
+    if (e.detail && SUBTABS.includes(e.detail.name)) switchSubtab(e.detail.name);
+  });
 }
 
 /** 필수 파일 줄의 하는 일 한 줄(번역). */
 function roleText(key) {
   return key === "Speaker" ? t(ROLES.Speaker, t(CLIENT_SCREENS.onlyMyVoice)) : t(ROLES[key]);
+}
+
+/** 캐릭터 말투(LoRA) 줄의 이름("Gemma4 31B용")과 그 아래 한 줄 — 짝이 되는 대화 모델(item.model — 다운로드 키)을 받아 두었는지. 캐릭터마다
+ *  크기별로 줄이 늘어서 있어 받은 대화 모델과 같은 크기를 직접 찾아야 했다(점검 PU-11). 받아 두었는지 모르면(installed가 참·거짓이 아니다)
+ *  한 줄은 비운다. 대화 모델 줄의 상태가 바뀔 때마다 다시 부른다 — 글이 같으면 다시 쓰지 않는다(rows.js setRowText). */
+function paintLoraFit() {
+  for (const item of loraItems(state)) {
+    const installed = (rowState.get(item.model) || {}).installed;
+    const fit = installed === true ? t("받아 둔 대화 모델과 짝이 맞습니다")
+      : installed === false ? t("짝이 되는 대화 모델을 아직 받지 않았습니다 — 그 모델을 받아야 쓸 수 있습니다") : "";
+    setRowText(item.key, t("{0}용", modelName(item.model)), fit);
+  }
 }
 
 // ── 줄 그리기 ────────────────────────────────────────────────────────────────
@@ -346,6 +368,7 @@ async function refreshState() {
     if (p && typeof p === "object" && (rowSeen.get(key) || 0) <= since) rowState.set(key, p);
     repaint(key);
   }
+  paintLoraFit();
   paintHints();
   paintDownloadAll();
 }
@@ -456,6 +479,7 @@ function onDownloadProgress(payload) {
   rowSeen.set(payload.key, ++progressSeq);
   if (payload.running && !before.running) restartNote.delete(payload.key);   // 다시 받기 시작 — 다시 시작 안내는 끝난 뒤 다시 판정한다
   repaint(payload.key);
+  if (before.installed !== payload.installed && QAT_KEYS.includes(payload.key)) paintLoraFit();   // 대화 모델을 받았다 — 짝이 맞는 말투 줄 표시
   if (before.available !== payload.available) paintHints();
   if (Boolean(before.running) !== Boolean(payload.running) && ESSENTIAL_KEYS.includes(payload.key)) paintDownloadAll();
   // 대화 엔진 줄이 받기를 마쳤다 — 설치된 빌드는 파일을 다시 훑어야 알 수 있어 /api/state를 다시 읽는다

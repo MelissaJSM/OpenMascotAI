@@ -208,3 +208,21 @@ def test_store_wav_normalizes_host(tmp_path, monkeypatch, request_host, expected
     fname, url = audio_store.store_wav(b"RIFFfake", request_host)
     assert (tmp_path / fname).read_bytes() == b"RIFFfake"
     assert url == f"http://{expected_host}:{audio_store.FILE_SERVER_PORT}/{fname}"
+
+
+def test_ensure_dir_reports_failure_instead_of_raising(tmp_path, monkeypatch, caplog):
+    """폴더를 만들 수 없어도(설치 폴더에 쓰기 권한 없음) 예외를 올리지 않는다 — 이 모듈은 메인 서버 import 때 폴더를 만들므로
+    예외가 새면 서버가 사유 없이 import에서 죽는다(점검 2026-11-17 S-22). 사유는 로그 한 줄로 남긴다."""
+    def refuse(path, exist_ok=False):
+        raise PermissionError(13, "Access is denied", path)
+    monkeypatch.setattr(audio_store.os, "makedirs", refuse)
+
+    with caplog.at_level("ERROR", logger="server.audio"):
+        assert audio_store._ensure_dir(str(tmp_path / "audio_files")) is False
+
+    assert any("폴더를 만들지 못했습니다" in r.getMessage() and "쓰기 권한" in r.getMessage() for r in caplog.records)
+
+
+def test_ensure_dir_creates_missing_folder(tmp_path):
+    target = tmp_path / "a" / "audio_files"
+    assert audio_store._ensure_dir(str(target)) is True and target.is_dir()

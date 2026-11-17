@@ -96,6 +96,7 @@ export function cardHtml() {
         </span>
       </div>
       <div class="card-note">${t("이 컴퓨터: 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다). 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).")}</div>
+      <div class="card-note" id="llm-vram-presets-note" hidden>${t("[저사양]은 그래픽카드를 쓰던 목소리·감정 분석을 CPU로 바꾸고 음성 인식을 꺼서 그래픽카드 메모리를 비웁니다. [원래대로]는 [저사양]을 누르기 전 설정으로 되돌립니다. 둘 다 [설정 적용]을 눌러야 반영됩니다.")}</div>
     </div>`;
 }
 
@@ -173,6 +174,9 @@ function applyStatus(s) {
 function renderModeToggle() {
   const presets = document.getElementById("llm-vram-presets");
   if (presets) presets.hidden = formMode !== "api";
+  // 두 버튼이 무엇을 바꾸는지 한 줄 — 버튼 이름과 풍선만으로는 알 수 없었다(점검 PU-04). 버튼이 보일 때만 함께 보인다
+  const presetsNote = document.getElementById("llm-vram-presets-note");
+  if (presetsNote) presetsNote.hidden = formMode !== "api";
   for (const mode of ["local", "api"]) {
     const btn = document.getElementById(`llm-mode-${mode}`);
     if (!btn) continue;

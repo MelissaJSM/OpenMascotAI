@@ -1,6 +1,6 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/server/handlers/common.py
-# op 핸들러 공용 — 오류 응답, 대화 로그 기록(세션 고정·자동 제목 힌트 — 턴이 시작 때 읽은 세션에 남기고, 관찰·알림 행이
+# op 핸들러 공용 — 오류 응답(대화 실패 사유를 쉬운 말로 — chat_failure_text), 대화 로그 기록(세션 고정·자동 제목 힌트 — 턴이 시작 때 읽은 세션에 남기고, 관찰·알림 행이
 # 아니면 첫 사용자 말로 빈 세션 제목을 채운다, 스펙 2026-10-08 chat-sessions §4-2·§4-3), 임시 이미지 정리(temp_images 안쪽
 # 파일만), 조용한 모드 판정(tts_requested), request_id 에코(echo_request_id — 로그 op·새 대화 시작).
 # 사용처: handlers/chat·chat_support, Core/jarvis/turn, Core/observe/handler·notification·greeting, ws_loop(superseded 프레임).
@@ -12,13 +12,18 @@
 import asyncio
 import logging
 import os
+import sys
 
+import requests
 from fastapi import WebSocket
 
 import Core.memory.facts as memory
+import Core.runtime.server_config as server_config
 import Core.speech.audio_store as audio_store
 from Core.db.sql import DatabaseManager
+from Core.llm.providers.base import LLMUnauthorized
 from Core.memory import session_service
+from Core.runtime.ui_text import exc_text, ui_text
 
 logger = logging.getLogger("server.handlers")
 
@@ -37,6 +42,77 @@ def tts_requested(data) -> bool:
     필드가 없거나(구 클라) 다른 값이면 지금처럼 합성한다 — 관찰 패킷 lookup 플래그와 같은 규칙. chat·observe·notification·
     greeting 페이로드가 쓰고, 서버가 넣은 외부 트리거(notify)는 그 연결이 마지막으로 보낸 값을 따른다(ws_loop)."""
     return not (isinstance(data, dict) and data.get("tts") is False)
+
+
+# ── 대화 실패 사유(점검 2026-11-17 S-1) ──────────────────────────────────────────────────────
+# error 프레임의 message는 캐릭터 앱 말풍선에 그대로 나온다("답을 만들지 못했어요: …", 120자에서 잘림) — 예외 원문
+# ("429 Client Error…", "HTTPConnectionPool…") 대신 무슨 일인지와 할 일을 말한다. 갈래는 컨셉 만들기(Core/manager/concept_gen의
+# _API_FAILURES — 402·429 사용 한도, 404 모델, 연결 실패, 시간 초과)와 같고 문구도 같은 것을 쓴다(메인 서버는 관리 패널 층을
+# import하지 않아 표를 여기 따로 둔다). 로컬 모드는 상대가 이 컴퓨터의 대화 엔진이라 할 일이 다르다. 원문은 서버 기록에만 남긴다.
+_CHAT_FAILURES_API = {
+    "quota": ui_text("외부 서비스 사용 한도에 걸렸습니다 — 잠시 뒤 다시 해 보고, 계속되면 서비스 계정의 잔액과 사용 한도를 확인하세요"),
+    "model": ui_text("외부 서비스가 고른 모델을 찾지 못했습니다 — 관리 패널의 대화 모델 탭에서 모델을 다시 고르고 [설정 적용]을 누르세요"),
+    "network": ui_text("외부 서비스에 연결하지 못했습니다 — 인터넷 연결을 확인한 뒤 다시 해 보세요"),
+    "timeout": ui_text("외부 서비스가 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요"),
+    "http": ui_text("외부 서비스에 요청하지 못했습니다 — 잠시 뒤 다시 시도해 보세요"),
+}
+_CHAT_FAILURES_LOCAL = {
+    "network": ui_text("대화 엔진에 연결하지 못했습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요"),
+    "timeout": ui_text("대화 모델이 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요"),
+    "http": ui_text("대화 엔진이 요청을 처리하지 못했습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요"),
+}
+_CHAT_FAILURE_OTHER = ui_text("서버에서 문제가 생겼습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요")
+
+
+def _loaded_exception_types(*names) -> tuple:
+    """("모듈", "예외 이름") 쌍 중 이미 불러온 모듈의 예외 클래스만 — 불러오지 않은 패키지의 예외는 생길 수 없으니 실패할 때마다
+    새로 import하지 않는다(concept_gen._network_errors와 같은 규칙)."""
+    kinds = []
+    for module, name in names:
+        kind = getattr(sys.modules.get(module), name, None)
+        if isinstance(kind, type):
+            kinds.append(kind)
+    return tuple(kinds)
+
+
+def _chat_failure_kind(e: BaseException) -> str:
+    """대화 실패 → "timeout"·"network"·"quota"·"model"·"http"·""(그 밖). 예외와 그 원인(__cause__ — Anthropic 어댑터는 SDK 오류를
+    RuntimeError로 감싼다)을 본다. 상태 번호는 response.status_code(requests·httpx)나 status_code(SDK 오류)에서 읽는다."""
+    timeouts = (TimeoutError, requests.Timeout) + _loaded_exception_types(
+        ("httpx", "TimeoutException"), ("anthropic", "APITimeoutError"))
+    network = (requests.ConnectionError, ConnectionError) + _loaded_exception_types(
+        ("httpx", "TransportError"), ("anthropic", "APIConnectionError"))
+    for err in (e, e.__cause__):
+        if err is None:
+            continue
+        if isinstance(err, timeouts):       # 연결 시간 초과(ConnectTimeout)는 둘 다에 걸린다 — 시간 초과로 본다
+            return "timeout"
+        if isinstance(err, network):
+            return "network"
+        status = getattr(getattr(err, "response", None), "status_code", None)
+        if not isinstance(status, int):
+            status = getattr(err, "status_code", None)
+        if status in (402, 429):
+            return "quota"
+        if status == 404:
+            return "model"
+        if isinstance(status, int) and status >= 400:
+            return "http"
+    return ""
+
+
+def chat_failure_text(e: BaseException) -> str:
+    """대화 턴을 실패시킨 예외 → 말풍선에 보일 쉬운 사유(무슨 일 + 할 일). 키 거부·키 없음(LLMUnauthorized)은 이미 그런 문장이라
+    그대로 쓴다. 외부 서비스 모드와 이 컴퓨터의 대화 엔진(로컬)은 할 일이 달라 표가 둘이다 — 로컬의 402·404는 따로 가르지 않는다.
+    부르는 곳: handlers/chat의 error 프레임(원문은 그쪽이 서버 기록에 남긴다)."""
+    if isinstance(e, LLMUnauthorized):
+        return exc_text(e)
+    kind = _chat_failure_kind(e)
+    if server_config.is_api_mode():
+        return _CHAT_FAILURES_API.get(kind, _CHAT_FAILURE_OTHER)
+    if kind in ("quota", "model"):
+        kind = "http"
+    return _CHAT_FAILURES_LOCAL.get(kind, _CHAT_FAILURE_OTHER)
 
 
 async def ws_error(ws: WebSocket, message: str, code: int = 500, req_id: str = ""):

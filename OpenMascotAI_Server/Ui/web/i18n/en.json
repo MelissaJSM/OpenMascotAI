@@ -251,6 +251,11 @@
       "ctx": ""
     },
     {
+      "ko": "(지금 설정에 꼭 필요한 것만 셉니다 — '선택' 항목과 꺼 둔 기능의 파일은 빼고)",
+      "en": "(counts only what your current settings need - not the 'optional' item or the files for features that are off)",
+      "ctx": ""
+    },
+    {
       "ko": "(포트 {0})",
       "en": "(port {0})",
       "ctx": ""
@@ -508,6 +513,11 @@
     {
       "ko": "DB 파일을 열 수 없습니다",
       "en": "Couldn't open the DB file",
+      "ctx": ""
+    },
+    {
+      "ko": "E2B보다 한 단계 큰 모델입니다. 가볍고 빠릅니다",
+      "en": "One step up from E2B. Light and fast",
       "ctx": ""
     },
     {
@@ -881,8 +891,8 @@
       "ctx": ""
     },
     {
-      "ko": "[설정 적용]을 누르면 같은 네트워크의 누구나 접속할 수 있게 됩니다 — 접속 코드를 먼저 만들어 두세요",
-      "en": "Once you press [Apply settings], anyone on the same network can connect - create an access code first",
+      "ko": "[설정 적용]을 누르면 같은 네트워크의 다른 기기와 프로그램 누구나 접속할 수 있게 됩니다(대화 기록을 읽고 지우거나 서버를 다시 시작할 수도 있습니다) — [만들기]로 접속 코드를 먼저 켜 두세요",
+      "en": "Once you press [Apply settings], any device or program on the same network can connect (and read or delete your chat history, or restart the server) - turn on an access code with [Create] first",
       "ctx": ""
     },
     {
@@ -928,6 +938,11 @@
     {
       "ko": "[이어서 하기]를 누르면 캐릭터 앱의 다음 말부터 그 대화로 이어집니다(열어 둔 캐릭터 앱의 {0} 창은 다시 여세요). 기억은 모든 대화가 함께 쓰고, 대화를 지우면 그 대화에서 뽑아낸 기억도 지워집니다.",
       "en": "Press [Continue] and the character app carries on with that conversation from its next message (reopen the character app's {0} window if it is open). All conversations share the same memory, and deleting a conversation also deletes the memories taken from it.",
+      "ctx": ""
+    },
+    {
+      "ko": "[저사양]은 그래픽카드를 쓰던 목소리·감정 분석을 CPU로 바꾸고 음성 인식을 꺼서 그래픽카드 메모리를 비웁니다. [원래대로]는 [저사양]을 누르기 전 설정으로 되돌립니다. 둘 다 [설정 적용]을 눌러야 반영됩니다.",
+      "en": "[Low spec] moves voice and emotion analysis from the graphics card to the CPU and turns speech recognition off, freeing graphics memory. [Undo Low spec] puts back the settings from before [Low spec]. Both take effect after you press [Apply settings].",
       "ctx": ""
     },
     {
@@ -1566,6 +1581,11 @@
       "ctx": ""
     },
     {
+      "ko": "가장 똑똑하고 가장 무겁습니다",
+      "en": "The smartest and the heaviest",
+      "ctx": ""
+    },
+    {
       "ko": "가장 새 버전을 받아 바꿉니다 — 서버를 다시 시작하면 새 버전을 씁니다",
       "en": "Downloads the newest version - the server uses it after a restart",
       "ctx": ""
@@ -1573,6 +1593,11 @@
     {
       "ko": "가장 새 빌드: {0}",
       "en": "Newest build: {0}",
+      "ctx": ""
+    },
+    {
+      "ko": "가장 작고 가볍습니다. 6GB급 그래픽카드에서도 돌아가지만, 말이 단순하고 자비스 모드(컴퓨터 일 시키기)가 불안정할 수 있습니다",
+      "en": "The smallest and lightest. Runs even on a 6GB-class graphics card, but replies are simpler and Jarvis Mode (having it do things on your computer) can be unreliable",
       "ctx": ""
     },
     {
@@ -1621,11 +1646,6 @@
       "ctx": ""
     },
     {
-      "ko": "같은 네트워크의 누구나 접속할 수 있습니다 — 접속 코드를 만들어 두세요",
-      "en": "Anyone on the same network can connect - create an access code",
-      "ctx": ""
-    },
-    {
       "ko": "같은 단어 줄이기",
       "en": "Fewer repeated words",
       "ctx": ""
@@ -1658,6 +1678,11 @@
     {
       "ko": "검색 결과 0건 — 네트워크 또는 검색 엔진 차단 가능성",
       "en": "0 search results - the network or search engine may be blocked",
+      "ctx": ""
+    },
+    {
+      "ko": "검색 엔진에 연결하지 못했습니다 — 인터넷 연결이나 방화벽을 확인하세요",
+      "en": "Couldn't reach the search engine - check your internet connection or firewall",
       "ctx": ""
     },
     {
@@ -1856,8 +1881,8 @@
       "ctx": ""
     },
     {
-      "ko": "관리 패널을 켤 때 하루 한 번, 그리고 아래 '초기화' 카드로 지우기 직전에 데이터를 서버 폴더의 data/backups에 복사해 두고 최근 것부터 보관 개수만큼 남깁니다. 백업 파일에도 대화가 그대로 들어 있습니다.",
-      "en": "Once a day when the control panel opens, and right before you delete something with the 'Reset' card below, your data is copied to data/backups in the server folder, keeping the newest copies up to the number set here. Backup files contain your conversations too.",
+      "ko": "관리 패널을 켤 때 하루 한 번, 그리고 아래 '초기화' 카드로 지우기 직전에 데이터를 서버 폴더의 data/backups에 복사해 둡니다. 하루 한 번 백업은 최근 것부터 보관 개수만큼, 지우기 직전 백업은 30일 동안(30개까지) 남깁니다. 백업 파일에도 대화가 그대로 들어 있습니다.",
+      "en": "Once a day when the control panel opens, and right before you delete something with the 'Reset' card below, your data is copied to data/backups in the server folder. Daily backups keep the newest copies up to the number set here; backups made right before deleting are kept for 30 days (up to 30). Backup files contain your conversations too.",
       "ctx": ""
     },
     {
@@ -1888,6 +1913,11 @@
     {
       "ko": "그 프로그램을 끈 뒤 서버를 다시 켜세요. 관리 패널은 다른 프로그램을 대신 끄지 않습니다",
       "en": "Close that program, then start the server again. The control panel won't close other programs for you",
+      "ctx": ""
+    },
+    {
+      "ko": "그래도 모자라면 더 작은 대화 모델을 고르세요.",
+      "en": "If it is still not enough, choose a smaller chat model.",
       "ctx": ""
     },
     {
@@ -2008,6 +2038,11 @@
     {
       "ko": "근거 줄의 경로를 확인하세요 — 필수 파일이면 다운로드 탭 → 필수 파일에서 다시 받고, 대화 모델 파일이면 대화 모델 탭에서 다시 고르세요",
       "en": "Check the path in the evidence line - download required files again under Downloads tab → Required files, and choose chat model files again on the Chat model tab",
+      "ctx": ""
+    },
+    {
+      "ko": "글 파일 (.txt)",
+      "en": "Plain text (.txt)",
       "ctx": ""
     },
     {
@@ -2252,7 +2287,7 @@
     },
     {
       "ko": "나와의 관계·호칭",
-      "en": "Relationship to me / how they address me",
+      "en": "Relationship / name for me",
       "ctx": ""
     },
     {
@@ -2281,13 +2316,13 @@
       "ctx": ""
     },
     {
-      "ko": "남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글",
-      "en": "Kept: the memories you wrote or edited and your 'Notes to remember' text",
+      "ko": "남는 것: 직접 적은 기억과 '직접 남기는 기억' 글",
+      "en": "Kept: the memories you wrote and your 'Notes to remember' text",
       "ctx": ""
     },
     {
-      "ko": "남는 것: 직접 적거나 고친 기억과 '직접 남기는 기억' 글, 서버 설정",
-      "en": "Kept: the memories you wrote or edited, your 'Notes to remember' text and the server settings",
+      "ko": "남는 것: 직접 적은 기억과 '직접 남기는 기억' 글, 서버 설정",
+      "en": "Kept: the memories you wrote, your 'Notes to remember' text and the server settings",
       "ctx": ""
     },
     {
@@ -2376,6 +2411,11 @@
       "ctx": ""
     },
     {
+      "ko": "다른 기기 연결 설정",
+      "en": "Set up other devices",
+      "ctx": ""
+    },
+    {
       "ko": "다른 기기 접속 허용 값은 참·거짓이어야 합니다",
       "en": "The allow-other-devices value must be true or false",
       "ctx": ""
@@ -2428,6 +2468,11 @@
     {
       "ko": "다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
       "en": "Another program is already using a network channel (port) the server needs",
+      "ctx": ""
+    },
+    {
+      "ko": "다섯 가운데 중간 크기입니다",
+      "en": "The middle size of the five",
       "ctx": ""
     },
     {
@@ -2736,6 +2781,11 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델 받으러 가기",
+      "en": "Go download a chat model",
+      "ctx": ""
+    },
+    {
       "ko": "대화 모델 탭에서 고른 대화 모델로 이 컴퓨터에서 대화합니다 — 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다).",
       "en": "Chats run on this computer with the chat model chosen on the Chat model tab - your chats stay on it (only web search words go out while web search is on).",
       "ctx": ""
@@ -2851,8 +2901,23 @@
       "ctx": ""
     },
     {
+      "ko": "대화 모델이 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요",
+      "en": "The chat model didn't answer in time - send it again in a moment",
+      "ctx": ""
+    },
+    {
       "ko": "대화 목록",
       "en": "Conversations",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 목록으로 가기",
+      "en": "Go to Conversations",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 목록으로 내려가기",
+      "en": "Jump down to Conversations",
       "ctx": ""
     },
     {
@@ -2893,6 +2958,11 @@
     {
       "ko": "대화 엔진 종류",
       "en": "Chat engine type",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진에 연결하지 못했습니다 — 관리 패널 홈에서 [다시 시작]을 누르세요",
+      "en": "Couldn't connect to the chat engine - click [Restart] on the control panel's Home",
       "ctx": ""
     },
     {
@@ -2938,6 +3008,11 @@
     {
       "ko": "대화 엔진이 쓰는 통로(포트)를 비우지 못했습니다 — PC를 다시 시작한 뒤 다시 시도하세요",
       "en": "Couldn't free a network channel (port) the chat engine needs - restart the PC and try again",
+      "ctx": ""
+    },
+    {
+      "ko": "대화 엔진이 요청을 처리하지 못했습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요",
+      "en": "The chat engine couldn't handle the request - send it again, and if it keeps happening, click [Restart] on the control panel's Home",
       "ctx": ""
     },
     {
@@ -3093,6 +3168,11 @@
     {
       "ko": "데이터 파일에 문제가 있습니다",
       "en": "There's a problem with the data file",
+      "ctx": ""
+    },
+    {
+      "ko": "데이터 파일에 쓰지 못했습니다 — 잠시 뒤 [설정 적용]을 다시 누르세요. 계속되면 저장 공간이 남아 있는지 확인하세요",
+      "en": "Couldn't write to the data file - click [Apply settings] again in a moment. If it keeps happening, check that there is free disk space",
       "ctx": ""
     },
     {
@@ -3391,6 +3471,11 @@
       "ctx": ""
     },
     {
+      "ko": "맨 위 '직접 남기는 기억'의 글은 어느 버튼도 지우지 않습니다 — 지우려면 그 글 상자를 비우고 [저장]을 누르세요.",
+      "en": "Neither button deletes the 'Notes to remember' text at the top - to clear it, empty that box and press [Save].",
+      "ctx": ""
+    },
+    {
       "ko": "먼저 [서버 잠시 멈추기]를 누르세요 — 서버가 멈추면 되돌릴 수 있습니다",
       "en": "Press [Pause the server] first - you can restore once the server stops",
       "ctx": ""
@@ -3516,6 +3601,26 @@
       "ctx": ""
     },
     {
+      "ko": "모자라면 더 작은 대화 모델을 고르세요.",
+      "en": "If it is not enough, choose a smaller chat model.",
+      "ctx": ""
+    },
+    {
+      "ko": "모자라면 먼저 목소리·듣기 탭에서 목소리의 처리 장치를 CPU로 바꾸거나(약 {0}GB — 말소리가 몇 초씩 늦게 나옵니다) 음성 인식을 꺼 보세요(약 {1}GB — 목소리로 말을 걸 수 없고 글로만 대화합니다).",
+      "en": "If it is not enough, first try the Voice & listening tab: switch the voice's 'Runs on' to CPU (about {0}GB - speech comes a few seconds later) or turn speech recognition off (about {1}GB - you can't talk by voice, only by text).",
+      "ctx": ""
+    },
+    {
+      "ko": "모자라면 먼저 목소리·듣기 탭에서 목소리의 처리 장치를 CPU로 바꿔 보세요(약 {0}GB — 말소리가 몇 초씩 늦게 나옵니다).",
+      "en": "If it is not enough, first switch the voice's 'Runs on' to CPU on the Voice & listening tab (about {0}GB - speech comes a few seconds later).",
+      "ctx": ""
+    },
+    {
+      "ko": "모자라면 먼저 목소리·듣기 탭에서 음성 인식을 꺼 보세요(약 {0}GB — 목소리로 말을 걸 수 없고 글로만 대화합니다).",
+      "en": "If it is not enough, first turn speech recognition off on the Voice & listening tab (about {0}GB - you can't talk by voice, only by text).",
+      "ctx": ""
+    },
+    {
       "ko": "목록 새로고침",
       "en": "Refresh list",
       "ctx": ""
@@ -3593,6 +3698,11 @@
     {
       "ko": "목소리·듣기로 가기",
       "en": "Go to Voice & listening",
+      "ctx": ""
+    },
+    {
+      "ko": "목소리가 글을 어느 나라 말로 소리 낼지입니다 — 캐릭터가 대답하는 말을 바꾸지는 않습니다. 캐릭터가 쓰는 말에 맞추세요(한국어로 말하면 한국어).",
+      "en": "The language the voice reads text aloud in - it does not change the language your character replies in. Match it to the language your character speaks (Korean if it speaks Korean).",
       "ctx": ""
     },
     {
@@ -3851,6 +3961,21 @@
       "ctx": ""
     },
     {
+      "ko": "받아 둔 대화 모델과 짝이 맞습니다",
+      "en": "Matches a chat model you have downloaded",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 대화 모델이 없습니다 — 다운로드 탭 '대화 모델'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요. 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누릅니다 (직접 구한 모델을 넣었다면 대화 모델 탭에서 바로 고르세요)",
+      "en": "No chat model downloaded yet - under 'Chat models' on the Downloads tab, download one that fits your graphics memory. Then choose it on the Chat model tab and click [Apply settings] (if you added a model you downloaded yourself, choose it on the Chat model tab right away)",
+      "ctx": ""
+    },
+    {
+      "ko": "받은 대화 모델이 있습니다 — 대화 모델 탭에서 고르고 [설정 적용]을 누르세요",
+      "en": "A chat model is downloaded - choose it on the Chat model tab and click [Apply settings]",
+      "ctx": ""
+    },
+    {
       "ko": "받은 뒤 서버를 멈추고 새 버전을 적용한 다음 관리 패널을 다시 시작합니다.",
       "en": "After downloading, the server stops, the new version is applied and the control panel restarts.",
       "ctx": ""
@@ -3898,6 +4023,11 @@
     {
       "ko": "받을 주소를 이 주소로 정해 두었습니다 — 바꾸려면 아래 '받을 주소' 카드에서 고치세요",
       "en": "The server is set to listen on this address only - to change it, edit the 'Listening addresses' card below",
+      "ctx": ""
+    },
+    {
+      "ko": "받을 파일이 아직 올라오지 않아 지금은 받을 수 없습니다",
+      "en": "The files are not uploaded yet, so this can't be downloaded for now",
       "ctx": ""
     },
     {
@@ -4183,6 +4313,11 @@
     {
       "ko": "뽑아낸 기억 모두 지우기",
       "en": "Delete all memories taken from chats",
+      "ctx": ""
+    },
+    {
+      "ko": "뽑아낸 기억은 캐릭터가 대화에서 저절로 뽑아 둔 기억이고, 직접 적은 기억은 위 기억 목록에서 내가 [수정]으로 고친 기억입니다. 지운 기억은 되돌릴 수 없습니다.",
+      "en": "Memories taken from chats are the ones your character picked up from conversations on its own; memories you wrote are the ones you changed with [Edit] in the Memory list above. Deleted memories can't be brought back.",
       "ctx": ""
     },
     {
@@ -4916,6 +5051,11 @@
       "ctx": ""
     },
     {
+      "ko": "서버에서 문제가 생겼습니다 — 다시 보내 보고, 계속되면 관리 패널 홈에서 [다시 시작]을 누르세요",
+      "en": "Something went wrong on the server - send it again, and if it keeps happening, click [Restart] on the control panel's Home",
+      "ctx": ""
+    },
+    {
       "ko": "서버의 data 폴더에 있는 파일은 쓸 수 없습니다 — 다른 폴더의 파일을 고르세요",
       "en": "Files in the server's data folder can't be used - choose a file in another folder",
       "ctx": ""
@@ -4978,6 +5118,11 @@
     {
       "ko": "서비스에서 오류가 났습니다 — 잠시 뒤 다시 시도하세요",
       "en": "The service returned an error - please try again in a moment",
+      "ctx": ""
+    },
+    {
+      "ko": "서식 있는 글 (Markdown .md)",
+      "en": "Formatted text (Markdown .md)",
       "ctx": ""
     },
     {
@@ -5336,6 +5481,11 @@
       "ctx": ""
     },
     {
+      "ko": "아직 올라오지 않음",
+      "en": "Not uploaded yet",
+      "ctx": ""
+    },
+    {
       "ko": "아직 올라온 새 버전이 없습니다",
       "en": "No new version has been released yet",
       "ctx": ""
@@ -5661,8 +5811,43 @@
       "ctx": ""
     },
     {
+      "ko": "예: 단 것, 산책, 고양이",
+      "en": "e.g. Sweets, walks, cats",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 대학생, 카페에서 일한다",
+      "en": "e.g. A college student who works at a cafe",
+      "ctx": ""
+    },
+    {
       "ko": "예: 루시아 기본",
       "en": "e.g. Lucia default",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 반말, 짧고 다정하게",
+      "en": "e.g. Casual, short and warm",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 밝고 장난기가 많다. 걱정이 많아 자주 챙겨 준다.",
+      "en": "e.g. Cheerful and playful. Worries a lot and often checks on me.",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 벌레, 매운 음식",
+      "en": "e.g. Bugs, spicy food",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 오랜 친구 — 나를 이름으로 부른다",
+      "en": "e.g. An old friend - calls me by my name",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 욕설, 너무 긴 설명",
+      "en": "e.g. Swearing, overly long explanations",
       "ctx": ""
     },
     {
@@ -5801,8 +5986,18 @@
       "ctx": ""
     },
     {
+      "ko": "외부 서비스가 고른 모델을 찾지 못했습니다 — 관리 패널의 대화 모델 탭에서 모델을 다시 고르고 [설정 적용]을 누르세요",
+      "en": "The external service couldn't find the chosen model - choose the model again on the control panel's Chat model tab and press [Apply settings]",
+      "ctx": ""
+    },
+    {
       "ko": "외부 서비스가 고른 모델을 찾지 못했습니다 — 대화 모델 탭에서 [연결 확인]을 누른 뒤 모델을 다시 고르고 [설정 적용]을 누르세요",
       "en": "The external service couldn't find the chosen model - press [Check connection] on the Chat model tab, choose the model again and press [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "외부 서비스가 제때 답하지 않았습니다 — 잠시 뒤 다시 보내 보세요",
+      "en": "The external service didn't answer in time - send it again in a moment",
       "ctx": ""
     },
     {
@@ -5877,7 +6072,7 @@
     },
     {
       "ko": "원래대로",
-      "en": "Restore",
+      "en": "Undo Low spec",
       "ctx": ""
     },
     {
@@ -5893,6 +6088,11 @@
     {
       "ko": "웹 검색 시험",
       "en": "Web search test",
+      "ctx": ""
+    },
+    {
+      "ko": "위 [컨셉 만들기]를 누르면 여기에 글이 채워집니다. 직접 적어도 됩니다 — 예: 밝고 장난기 많은 스무 살 대학생. 나를 오랜 친구로 대하고 반말로 짧고 다정하게 말한다.",
+      "en": "Click [Create concept] above and the text appears here. You can also write it yourself - e.g. A cheerful, playful twenty-year-old college student. Treats me as an old friend and speaks casually, in short, warm sentences.",
       "ctx": ""
     },
     {
@@ -6078,6 +6278,11 @@
     {
       "ko": "이 컴퓨터: 대화 내용은 밖으로 나가지 않습니다(웹 검색을 켜 두면 검색어만 나갑니다). 외부 서비스: 그래픽카드 메모리가 부족할 때 OpenAI·Anthropic·Google 같은 서비스를 빌려 씁니다(쓴 만큼 요금).",
       "en": "This computer: your chats stay on it (only web search words go out while web search is on). External service: when graphics memory is short, chats run on a service such as OpenAI, Anthropic or Google (you pay for what you use).",
+      "ctx": ""
+    },
+    {
+      "ko": "이 컴퓨터로 대화할 때는 컨셉을 만드는 동안 대화 모델을 따로 불러와서 서버를 잠시 멈춰야 합니다. 순서: [서버 잠시 멈추기] → [컨셉 만들기] → 왼쪽 아래 [설정 적용] → 홈에서 [시작]. 서버를 켜기 전에 만들어 두면 멈추지 않아도 됩니다.",
+      "en": "When chat runs on this computer, creating a concept loads the chat model separately, so the server has to be paused for a moment. Steps: [Pause the server] → [Create concept] → [Apply settings] at the bottom left → [Start] on Home. If you create it before starting the server, no pause is needed.",
       "ctx": ""
     },
     {
@@ -6301,6 +6506,11 @@
       "ctx": ""
     },
     {
+      "ko": "일부만 계산에 참여하는 구조라 크기에 비해 빠릅니다",
+      "en": "Only part of it takes part in each calculation, so it is fast for its size",
+      "ctx": ""
+    },
+    {
       "ko": "읽을 언어",
       "en": "Voice language",
       "ctx": ""
@@ -6391,6 +6601,11 @@
       "ctx": ""
     },
     {
+      "ko": "자동 시작",
+      "en": "Auto start",
+      "ctx": ""
+    },
+    {
       "ko": "자동 시작 설정을 읽지 못했습니다: {0}",
       "en": "Could not read the auto-start settings: {0}",
       "ctx": ""
@@ -6467,7 +6682,7 @@
     },
     {
       "ko": "저사양으로 바꿨습니다(그래픽카드를 쓰던 목소리·감정 분석은 CPU로, 음성 인식은 끔) — [설정 적용]을 누르면 반영되고, 그 전에는 [원래대로]로 되돌릴 수 있습니다",
-      "en": "Switched to Low spec (voice and emotion analysis that used the graphics card now use the CPU, speech recognition off) - press [Apply settings] to take effect, or [Restore] to undo it before that",
+      "en": "Switched to Low spec (voice and emotion analysis that used the graphics card now use the CPU, speech recognition off) - press [Apply settings] to take effect, or [Undo Low spec] to undo it before that",
       "ctx": ""
     },
     {
@@ -6701,8 +6916,18 @@
       "ctx": ""
     },
     {
+      "ko": "접속 코드가 없어 같은 네트워크의 다른 기기와 프로그램 누구나 서버에 접속할 수 있습니다 — 대화 기록을 읽고 지우거나 서버를 다시 시작할 수도 있습니다. [만들기]를 눌러 접속 코드를 켜 두세요",
+      "en": "With no access code, any device or program on the same network can connect to the server - and read or delete your chat history, or restart the server. Press [Create] to turn on an access code",
+      "ctx": ""
+    },
+    {
       "ko": "접속 코드는 {0}~{1}자의 영문·숫자와 . _ ~ - 만 쓸 수 있습니다",
       "en": "The access code must be {0}-{1} characters of letters, digits and . _ ~ - only",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드는 백업에 없습니다 — 기기 연결 탭에서 켜져 있는지 확인하세요.",
+      "en": "The access code is not in the backup - check on the Devices tab that it is on.",
       "ctx": ""
     },
     {
@@ -6743,6 +6968,11 @@
     {
       "ko": "접속 코드를 켜면 다른 기기는 코드를 알아야 접속할 수 있습니다. 이 컴퓨터의 캐릭터 앱은 코드 없이 접속합니다. 켜고 끄는 데 다시 시작은 필요 없고, 이미 연결된 기기는 다시 접속할 때부터 코드를 확인합니다.",
       "en": "With an access code on, other devices can connect only if they know it. The character app on this computer connects without it. Turning it on or off needs no restart, and devices already connected are checked from their next connection.",
+      "ctx": ""
+    },
+    {
+      "ko": "접속 코드와 외부 서비스 API 키는 백업 파일에 들어 있지 않습니다 — 되돌린 뒤 기기 연결 탭에서 접속 코드가 켜져 있는지 확인하세요.",
+      "en": "The access code and external service API keys are not in the backup file - after restoring, check on the Devices tab that the access code is on.",
       "ctx": ""
     },
     {
@@ -6866,11 +7096,6 @@
       "ctx": ""
     },
     {
-      "ko": "준비 중",
-      "en": "Coming soon",
-      "ctx": "업로드 전"
-    },
-    {
       "ko": "준비가 끝났습니다 — [시작]을 누르세요. 대화 모델을 불러오는 데 수십 초 걸릴 수 있습니다",
       "en": "Ready - click [Start]. Loading the chat model can take up to a minute",
       "ctx": ""
@@ -6893,6 +7118,11 @@
     {
       "ko": "준비됨 (외부 서비스)",
       "en": "ready (external service)",
+      "ctx": ""
+    },
+    {
+      "ko": "준비할 녹음: 한 사람이 그 감정으로 말한 3~10초짜리 목소리 파일(wav — 다른 형식이면 녹음 프로그램에서 wav로 다시 저장)과 거기서 실제로 말한 내용입니다. 하나뿐이면 '보통' 줄에만 넣어도 됩니다. 기본 목소리는 일본어 음성이라, 한국어로 말한 파일을 넣으면 한국어가 더 자연스럽습니다.",
+      "en": "What to record: a 3-10 second voice file of one person speaking with that emotion (wav - if it is another format, save it again as wav in a recording program) and the exact words spoken in it. If you have only one, putting it in the 'Normal' row alone is fine. The default voice is a Japanese recording, so a file spoken in Korean makes Korean sound more natural.",
       "ctx": ""
     },
     {
@@ -7006,11 +7236,6 @@
       "ctx": ""
     },
     {
-      "ko": "지금은 같은 네트워크의 누구나 접속할 수 있습니다 — [설정 적용]을 누르면 이 컴퓨터만 접속합니다",
-      "en": "Right now anyone on the same network can connect - press [Apply settings] to allow only this computer",
-      "ctx": ""
-    },
-    {
       "ko": "지금은 꺼져 있어 대화에 쓰지 않습니다",
       "en": "off now, so the chat doesn't use it",
       "ctx": ""
@@ -7018,6 +7243,21 @@
     {
       "ko": "지금은 이 컴퓨터만 접속할 수 있습니다 — 위에서 접속을 허용하고 [설정 적용]을 누르세요",
       "en": "Right now only this computer can connect - allow other devices above and press [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "지금은 접속 코드 없이 같은 네트워크의 다른 기기와 프로그램 누구나 접속할 수 있습니다(대화 기록을 읽고 지우거나 서버를 다시 시작할 수도 있습니다) — [설정 적용]을 누르면 이 컴퓨터만 접속합니다",
+      "en": "Right now any device or program on the same network can connect without an access code (and read or delete your chat history, or restart the server) - press [Apply settings] to allow only this computer",
+      "ctx": ""
+    },
+    {
+      "ko": "지난 대화를 이어서 하거나 이름을 바꾸고 지우는 '대화 목록'도 이 탭 아래쪽에 있습니다.",
+      "en": "The 'Conversations' list - where you continue, rename or delete past conversations - is further down this tab.",
+      "ctx": ""
+    },
+    {
+      "ko": "지난 대화를 이어서 하거나 이름을 바꾸고 하나씩 지우는 곳은 기억 탭의 '대화 목록'입니다.",
+      "en": "To continue, rename or delete past conversations one by one, use 'Conversations' on the Memory tab.",
       "ctx": ""
     },
     {
@@ -7048,11 +7288,6 @@
     {
       "ko": "지우지 못했습니다 — 잠시 뒤 다시 해 보세요",
       "en": "Couldn't delete - please try again in a moment",
-      "ctx": ""
-    },
-    {
-      "ko": "지운 기억은 되돌릴 수 없습니다. '직접 남기는 기억' 글은 지우지 않습니다 — 지우려면 그 글 상자를 비우고 [저장]을 누르세요.",
-      "en": "Deleted memories can't be brought back. Your 'Notes to remember' text is not deleted - to clear it, empty that box and press [Save].",
       "ctx": ""
     },
     {
@@ -7111,8 +7346,8 @@
       "ctx": ""
     },
     {
-      "ko": "직접 구한 대화 모델은 모델마다 폴더 하나에 담아 다른 대화 모델 폴더들 옆에 넣으세요 — [모델 폴더 열기]는 고른 모델의 폴더를 엽니다(고른 모델이 없으면 모델 폴더들이 있는 곳을 엽니다). 캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — '없음 (원래 말투)'를 고르면 모델의 원래 말투로 대화합니다.",
-      "en": "Put each chat model you downloaded yourself in its own folder, next to the other chat model folders - [Open model folder] opens the chosen model's folder (or the place the model folders are when no model is chosen). A character style (LoRA) gives the character its way of speaking - choose 'None (original style)' to talk in the model's original style.",
+      "ko": "직접 구한 대화 모델은 모델마다 폴더 하나에 담아 다른 대화 모델 폴더들 옆에 넣으세요 — [모델 폴더 열기]는 고른 모델의 폴더를 엽니다(고른 모델이 없으면 모델 폴더들이 있는 곳을 엽니다).",
+      "en": "Put each chat model you downloaded yourself in its own folder, next to the other chat model folders - [Open model folder] opens the chosen model's folder (or the place the model folders are when no model is chosen).",
       "ctx": ""
     },
     {
@@ -7126,18 +7361,8 @@
       "ctx": ""
     },
     {
-      "ko": "직접 적거나 고친 기억 {0}개를 지울까요?",
-      "en": "Delete the memories you wrote or edited ({0} in total)?",
-      "ctx": ""
-    },
-    {
-      "ko": "직접 적거나 고친 기억을 모두 지웁니다 — 되돌릴 수 없습니다.",
-      "en": "All memories you wrote or edited are deleted - this can't be undone.",
-      "ctx": ""
-    },
-    {
-      "ko": "직접 적거나 고친 기억입니다",
-      "en": "A memory you wrote or edited",
+      "ko": "직접 적은 기억 {0}개를 지울까요?",
+      "en": "Delete the memories you wrote ({0} in total)?",
       "ctx": ""
     },
     {
@@ -7151,6 +7376,11 @@
       "ctx": ""
     },
     {
+      "ko": "직접 적은 기억을 모두 지웁니다 — 되돌릴 수 없습니다.",
+      "en": "All memories you wrote are deleted - this can't be undone.",
+      "ctx": ""
+    },
+    {
       "ko": "직접 적은 기억이 없습니다",
       "en": "There are no memories you wrote",
       "ctx": ""
@@ -7158,6 +7388,11 @@
     {
       "ko": "직접 적은 기억이라 뽑은 대화가 없습니다",
       "en": "You wrote this memory, so it didn't come from a chat",
+      "ctx": ""
+    },
+    {
+      "ko": "직접 적은 기억입니다 — 기억 목록에서 내가 고친 기억",
+      "en": "A memory you wrote - one you edited in the Memory list",
       "ctx": ""
     },
     {
@@ -7261,6 +7496,11 @@
       "ctx": ""
     },
     {
+      "ko": "짝이 되는 대화 모델을 아직 받지 않았습니다 — 그 모델을 받아야 쓸 수 있습니다",
+      "en": "Its chat model is not downloaded yet - you need that model to use this",
+      "ctx": ""
+    },
+    {
       "ko": "참조 음성 대사 언어는 {0} 중 하나여야 합니다",
       "en": "The reference line's language must be one of {0}",
       "ctx": ""
@@ -7303,6 +7543,21 @@
     {
       "ko": "처음 설정 다시 보기",
       "en": "Show first-time setup again",
+      "ctx": ""
+    },
+    {
+      "ko": "처음 설정을 마쳤습니다. 목소리는 아직 꺼져 있습니다 — 캐릭터가 소리 내어 말하게 하려면 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요",
+      "en": "First-time setup is done. Voice is still off - to have your character speak out loud, turn it on on the Voice & listening tab and click [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "처음 설정을 마쳤습니다. 목소리와 음성 인식은 아직 꺼져 있습니다 — 캐릭터가 소리 내어 말하고 내 말을 알아듣게 하려면 목소리·듣기 탭에서 켜고 [설정 적용]을 누르세요",
+      "en": "First-time setup is done. Voice and speech recognition are still off - to have your character speak out loud and understand what you say, turn them on on the Voice & listening tab and click [Apply settings]",
+      "ctx": ""
+    },
+    {
+      "ko": "처음 설정을 마쳤습니다. 음성 인식은 아직 꺼져 있습니다 — 말로 대화하려면 목소리·듣기 탭의 '듣기'에서 켜고 [설정 적용]을 누르세요",
+      "en": "First-time setup is done. Speech recognition is still off - to talk by voice, turn it on under 'Listening' on the Voice & listening tab and click [Apply settings]",
       "ctx": ""
     },
     {
@@ -7453,6 +7708,11 @@
     {
       "ko": "캐릭터 말투(LoRA):",
       "en": "Character style (LoRA):",
+      "ctx": ""
+    },
+    {
+      "ko": "캐릭터 말투(LoRA)는 캐릭터의 말버릇을 입히는 파일입니다 — '없음 (원래 말투)'를 고르면 모델의 원래 말투로 대화합니다.",
+      "en": "A character style (LoRA) gives the character its way of speaking - choose 'None (original style)' to talk in the model's original style.",
       "ctx": ""
     },
     {
@@ -7716,6 +7976,11 @@
       "ctx": ""
     },
     {
+      "ko": "컨셉을 만드는 중입니다 — 종료하면 만들던 컨셉이 사라집니다.",
+      "en": "A concept is being made - quitting discards it.",
+      "ctx": ""
+    },
+    {
       "ko": "컨셉을 만들지 못했습니다 — 다시 시도해 보세요",
       "en": "Couldn't make the concept - please try again",
       "ctx": ""
@@ -7763,11 +8028,6 @@
     {
       "ko": "켜고 그 칸으로 가기",
       "en": "Turn on and go there",
-      "ctx": ""
-    },
-    {
-      "ko": "켜는 방법",
-      "en": "How it starts",
       "ctx": ""
     },
     {
@@ -7906,11 +8166,6 @@
       "ctx": ""
     },
     {
-      "ko": "텍스트 (.txt)",
-      "en": "Text (.txt)",
-      "ctx": ""
-    },
-    {
       "ko": "텐서 병렬 + 캐릭터 말투(LoRA): 이 모델과 말투로는 합친 모델을 만들 수 없습니다 — 분할 방식을 '레이어 분할'로 두거나 캐릭터 말투(LoRA)를 '없음 (원래 말투)'로 두세요",
       "en": "Tensor parallel + character style (LoRA): a merged model can't be built for this model and style - set the split mode to 'Layer split' or the character style (LoRA) to 'None (original style)'",
       "ctx": ""
@@ -8008,6 +8263,11 @@
     {
       "ko": "파일 접근 권한 문제(PermissionError·Access is denied) — 근거 줄의 경로를 다른 프로그램이 쥐고 있는지 확인하세요",
       "en": "File access permission problem (PermissionError, Access is denied) - check whether another program is holding the path in the evidence line",
+      "ctx": ""
+    },
+    {
+      "ko": "파일에 쓰지 못했습니다 — 잠시 뒤 다시 눌러 보세요. 계속되면 저장 공간이 남아 있는지 확인하세요",
+      "en": "Couldn't write to the file - press it again in a moment. If it keeps happening, check that there is free disk space",
       "ctx": ""
     },
     {
@@ -8321,6 +8581,11 @@
       "ctx": ""
     },
     {
+      "ko": "합친 모델 파일을 지금 쓰고 있어 다시 만들 수 없습니다 — 서버가 켜져 있으면 홈에서 [중지]를 누른 뒤 다시 만드세요",
+      "en": "The merged model file is in use, so it cannot be rebuilt - if the server is running, click [Stop] on Home, then build it again",
+      "ctx": ""
+    },
+    {
       "ko": "합친 모델 파일을 지우지 못했습니다 — 그 파일을 연 프로그램이 있으면 닫은 뒤 다시 지우세요",
       "en": "The merged model file could not be deleted - if a program has it open, close that program and delete it again",
       "ctx": ""
@@ -8333,6 +8598,11 @@
     {
       "ko": "합친 모델은 레이어 분할에서는 쓰지 않습니다 — 필요 없으면 [합친 모델 삭제]로 지우세요",
       "en": "Layer split does not use the merged model - if you don't need it, delete it with [Delete merged model]",
+      "ctx": ""
+    },
+    {
+      "ko": "합친 모델을 만드는 중입니다 — 종료하면 여기서 멈추고, 다음에 처음부터 다시 만들어야 합니다.",
+      "en": "A merged model is being built - quitting stops it, and it has to be built again from the start.",
       "ctx": ""
     },
     {

@@ -756,3 +756,42 @@ def test_reset_settings_failure_skips_reload(monkeypatch):
     report = db_service.reset_settings()
     assert report["ok"] is False and report["error"]
     assert reloads == []
+
+
+# ── 교체하지 못한 되돌리기는 되돌리기 전 사본을 남기지 않는다(점검 2026-11-17 S-18) ──────────
+def test_import_that_could_not_swap_leaves_no_pre_restore_copy(data_dir, tmp_path, monkeypatch):
+    """되돌리기 전 사본(lucia-pre-restore-*.db)을 만든 뒤 교체에 실패하면(다른 프로그램이 파일을 잡고 있음) 지금 데이터가 그대로라
+    그 사본은 쓸 데가 없다 — 실패 응답은 사본 이름을 화면에 보이지 않아 대화가 든 사본이 모르게 남았다. 이제 그 자리에서 지운다."""
+    _seed_current_db([("old", "o")])
+    made = []
+    real = db_backup._pre_restore_backup
+
+    def spying(db_path, data_dir_):
+        out = real(db_path, data_dir_)
+        made.append(out[1])
+        return out
+
+    def busy(src, dst):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(db_backup, "_pre_restore_backup", spying)
+    monkeypatch.setattr(db_backup.os, "replace", busy)
+    result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
+    assert result["ok"] is False and result["backup"] is None
+    assert made and made[0].startswith("lucia-pre-restore-")           # 사본은 실제로 만들어졌었다
+    assert glob.glob(str(data_dir / "lucia-pre-restore-*")) == []
+    assert _current_users() == ["old"]
+
+
+def test_import_that_fails_unexpectedly_at_the_swap_leaves_no_pre_restore_copy(data_dir, tmp_path, monkeypatch):
+    """교체 단계의 그 밖의 실패(저장 장치 오류 등)도 같다 — 지금 데이터는 그대로, 사본은 남기지 않는다."""
+    _seed_current_db([("old", "o")])
+
+    def broken(src, dst):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(db_backup, "_replace_db", broken)
+    result = db_service.import_db(_upload_bytes(tmp_path, rows=[("new", "n")]))
+    assert result["ok"] is False and result["backup"] is None
+    assert glob.glob(str(data_dir / "lucia-pre-restore-*")) == []
+    assert _current_users() == ["old"]

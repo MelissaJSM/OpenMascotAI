@@ -96,18 +96,42 @@ def test_run_ddgs_search_books_has_no_region(monkeypatch):
     assert "region" not in FakeDDGS.last.calls[0]["kwargs"]
 
 
-def test_run_ddgs_search_returns_empty_on_exception(monkeypatch):
+def _ddgs_raising(exc):
+    """어느 카테고리를 불러도 exc를 던지는 DDGS 대역 클래스."""
     class BrokenDDGS:
         def __init__(self, **kwargs):  # DDGS(timeout=...) 생성 인자 수용
             pass
 
         def __getattr__(self, name):
             def boom(*args, **kwargs):
-                raise RuntimeError("network down")
+                raise exc
             return boom
+    return BrokenDDGS
 
-    monkeypatch.setattr(rag_search, "DDGS", BrokenDDGS)
+
+def test_run_ddgs_search_returns_empty_when_ddgs_finds_nothing(monkeypatch):
+    """ddgs는 결과가 없으면 DDGSException("No results found.")을 낸다 — 그것만 빈 목록(결과 없음)이다."""
+    from ddgs.exceptions import DDGSException
+    monkeypatch.setattr(rag_search, "DDGS", _ddgs_raising(DDGSException("No results found.")))
     assert rag_search.run_ddgs_search("쿼리", "text", max_results=3) == []
+
+
+def test_run_ddgs_search_raises_when_the_search_engines_are_unreachable(monkeypatch):
+    """인터넷이 끊겨 엔진에 닿지 못한 것은 '결과 없음'이 아니다 — SearchUnavailable로 올린다(점검 2026-11-17 S-6).
+    ddgs는 엔진의 통신 예외를 DDGSException(그 예외)로 감싸 내고, ddgs 밖의 예외(소켓·이름 풀이)도 같은 취급."""
+    from ddgs.exceptions import DDGSException, TimeoutException
+    engine_error = DDGSException("ConnectError: dns error")
+    for exc in (DDGSException(engine_error), RuntimeError("network down"), OSError("getaddrinfo failed")):
+        monkeypatch.setattr(rag_search, "DDGS", _ddgs_raising(exc))
+        with pytest.raises(rag_search.SearchUnavailable) as caught:
+            rag_search.run_ddgs_search("쿼리", "text", max_results=3)
+        assert caught.value.timed_out is False
+        assert "인터넷 연결" in str(caught.value)
+
+    monkeypatch.setattr(rag_search, "DDGS", _ddgs_raising(TimeoutException("operation timed out")))
+    with pytest.raises(rag_search.SearchUnavailable) as caught:
+        rag_search.run_ddgs_search("쿼리", "text", max_results=3)
+    assert caught.value.timed_out is True
 
 
 # ── extract 카테고리 ──────────────────────────────────────────────────────────

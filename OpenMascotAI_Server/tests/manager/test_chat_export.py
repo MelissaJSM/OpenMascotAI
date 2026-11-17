@@ -281,3 +281,49 @@ def test_export_session_that_only_looks_like_a_number_is_400_not_500(client, log
     """str.isdigit이 숫자로 치는 글자("²")나 SQLite 정수 범위를 넘는 자리수도 서버 오류가 아니라 400 bad_session이다."""
     r = client.get("/api/logs/export", params={"format": "json", "session": bad})
     assert r.status_code == 400 and r.json()["code"] == "bad_session"
+
+
+# ── 전체 내보내기의 대화 구분(점검 2026-11-17 S-21) ────────────────────────────────────────
+def _two_sessions_on_one_day():
+    """같은 날 두 대화를 오가며 말한 기록 — 대화 1(제목 '저녁 메뉴') 두 번, 그 사이에 대화 2(제목 없음) 한 번."""
+    db = DatabaseManager()
+    _log("저녁 뭐 먹지", "카레 어때요?", "2026-09-10 18:00:00")
+    assert db.rename_session(1, "저녁 메뉴")
+    second = DatabaseManager().start_new_conversation()["session_id"]
+    _log("내일 날씨", "맑대요.", "2026-09-10 18:05:00")
+    assert DatabaseManager().switch_session(1)
+    _log("카레 좋아", "그럼 카레로 해요.", "2026-09-10 18:10:00")
+    _log("잘 먹었어", "다행이에요.", "2026-09-11 08:00:00")
+    return second
+
+
+def test_markdown_export_marks_where_the_conversation_changes(client):
+    """전체 내보내기는 여러 대화가 기록된 순서로 섞인다 — 날짜 묶음 안에서 대화가 바뀔 때마다 '대화 #번호 — 제목' 머리를 넣는다
+    (예전에는 구분이 없어 같은 날의 여러 대화가 한 대화처럼 이어졌다). 날짜가 바뀌면 머리를 다시 넣는다."""
+    second = _two_sessions_on_one_day()
+    text = client.get("/api/logs/export", params={"format": "md", "lang": "ko"}).text
+    heads = re.findall(r"^#{2,3} .*$", text, flags=re.M)
+    assert heads == ["## 2026-09-10 (목)", "### 대화 #1 — 저녁 메뉴", f"### 대화 #{second}", "### 대화 #1 — 저녁 메뉴",
+                     "## 2026-09-11 (금)", "### 대화 #1 — 저녁 메뉴"]
+    assert text.index("### 대화 #1 — 저녁 메뉴") < text.index("카레 어때요?") < text.index(f"### 대화 #{second}") \
+        < text.index("맑대요.") < text.index("그럼 카레로 해요.")
+    en = client.get("/api/logs/export", params={"format": "md", "lang": "en"}).text
+    assert "### Conversation #1 — 저녁 메뉴" in en and f"### Conversation #{second}\n" in en
+
+
+def test_text_export_marks_where_the_conversation_changes(client):
+    second = _two_sessions_on_one_day()
+    text = client.get("/api/logs/export", params={"format": "txt", "lang": "ko"}).text
+    marks = [line for line in text.splitlines() if line.startswith(("=====", "---"))]
+    assert marks == ["===== 2026-09-10 (목) =====", "--- 대화 #1 — 저녁 메뉴 ---", f"--- 대화 #{second} ---",
+                     "--- 대화 #1 — 저녁 메뉴 ---", "===== 2026-09-11 (금) =====", "--- 대화 #1 — 저녁 메뉴 ---"]
+
+
+def test_session_heading_title_cannot_break_the_markdown_layout(client):
+    """대화 제목은 사용자 글이다 — 태그처럼 보이는 '<'는 막고 줄바꿈은 한 줄로 접는다. JSON 항목 모양은 그대로(제목을 싣지 않는다)."""
+    _log("안녕", "네!", "2026-09-12 10:00:00")
+    assert DatabaseManager().rename_session(1, "<b>굵게</b>")
+    text = client.get("/api/logs/export", params={"format": "md", "lang": "ko"}).text
+    assert "### 대화 #1 — \\<b>굵게\\</b>" in text
+    data = json.loads(client.get("/api/logs/export", params={"format": "json", "lang": "ko"}).text)
+    assert "session_title" not in data["entries"][0] and data["entries"][0]["session_id"] == 1

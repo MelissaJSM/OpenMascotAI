@@ -201,3 +201,109 @@ def test_merge_overwrites_a_stale_merged_file(files):
     result = merge(str(base), str(lora), scale=8.0)
     assert os.path.getsize(result.path) == first
     assert merge_state(str(base), str(lora), 8.0).status == "ok"
+
+
+# ── 같은 이름·크기로 바뀐 파일, 쓰는 중인 합친 모델 (점검 2026-11-17 S-16) ──────────────
+
+def test_merge_state_is_stale_when_the_lora_changes_with_the_same_name_and_size(files):
+    """같은 이름으로 다시 학습한 LoRA는 모양이 같아 파일 크기도 그대로다 — 이름·크기만 보면 옛 LoRA로 만든 합친 모델이 '맞음'이
+    된다. 내용 표본 표식으로 가려 stale로 본다. 다시 만들면 ok."""
+    base, lora = files
+    merge(str(base), str(lora), scale=8.0)
+    size = os.path.getsize(lora)
+    _write_lora(lora, np.random.default_rng(99))               # 다른 가중치, 같은 이름·모양
+    assert os.path.getsize(lora) == size
+    assert merge_state(str(base), str(lora), 8.0).status == "stale"
+    merge(str(base), str(lora), scale=8.0)
+    st = merge_state(str(base), str(lora), 8.0)
+    assert st.status == "ok" and len(st.info.lora_sample) == 64 and len(st.info.base_sample) == 64
+
+
+def test_merge_state_is_stale_when_the_base_changes_with_the_same_name_and_size(files):
+    base, lora = files
+    merge(str(base), str(lora), scale=8.0)
+    size = os.path.getsize(base)
+    _write_base(base, np.random.default_rng(123))
+    assert os.path.getsize(base) == size
+    assert merge_state(str(base), str(lora), 8.0).status == "stale"
+
+
+def test_merged_file_made_before_the_content_marks_is_still_ok(files, monkeypatch):
+    """내용 표본 표식이 없던 때 만든 합친 파일은 예전처럼 이름·크기·scale만으로 판정한다(멀쩡한 파일을 다시 만들게 하지 않는다)."""
+    base, lora = files
+    real = lora_merge._add_marks
+
+    def old_marks(writer, plan):
+        real(writer, plan)
+        for key in ("base_sample", "lora_sample"):
+            writer.kv_data[0].pop(lora_merge.MARK + key)
+    monkeypatch.setattr(lora_merge, "_add_marks", old_marks)
+    merge(str(base), str(lora), scale=8.0)
+    st = merge_state(str(base), str(lora), 8.0)
+    assert st.status == "ok" and st.info.lora_sample == "" and st.info.base_sample == ""
+
+
+def test_content_sample_reads_only_four_chunks_of_a_big_file(tmp_path, monkeypatch):
+    """큰 파일은 앞·1/3·2/3·끝 조각만 읽는다 — 조각 안이 바뀌면 달라지고, 크기가 달라져도 달라진다."""
+    monkeypatch.setattr(lora_merge, "_SAMPLE_CHUNK", 16)
+    path = tmp_path / "big.bin"
+    data = bytearray(os.urandom(1000))
+    path.write_bytes(bytes(data))
+    first = lora_merge._content_sample(str(path))
+    assert first == lora_merge._content_sample(str(path))
+    data[990] ^= 0xFF                                           # 끝 조각
+    path.write_bytes(bytes(data))
+    assert lora_merge._content_sample(str(path)) != first
+    data[990] ^= 0xFF
+    data[500] ^= 0xFF                                           # 조각 밖(표본이라 못 본다 — 가중치가 바뀌면 조각도 바뀐다)
+    path.write_bytes(bytes(data))
+    assert lora_merge._content_sample(str(path)) == first
+    path.write_bytes(bytes(data) + b"\0")
+    assert lora_merge._content_sample(str(path)) != first
+
+
+def test_remerge_fails_at_once_when_the_merged_file_is_in_use(files, monkeypatch):
+    """서버가 쓰는 중인 합친 모델을 [다시 만들기] 하면 몇 분 합친 뒤 끝의 교체에서 실패했다 — 시작할 때 바로 알린다(텐서를 하나도
+    쓰지 않고, 쓰던 파일은 그대로)."""
+    base, lora = files
+    merge(str(base), str(lora), scale=8.0)
+    out = merged_path(str(base), str(lora))
+    before = os.path.getsize(out)
+    real_rename = os.rename
+
+    def held(src, dst):
+        if os.path.abspath(src) == os.path.abspath(out):
+            raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+        return real_rename(src, dst)
+    monkeypatch.setattr(lora_merge.os, "rename", held)
+    seen = []
+    with pytest.raises(LoraMergeError) as e:
+        merge(str(base), str(lora), scale=8.0, progress=lambda *a: seen.append(a))
+    assert e.value.code == "in_use" and "[중지]" in e.value.detail
+    assert seen == [] and os.path.getsize(out) == before and not os.path.exists(out + ".part")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="열린 파일을 못 바꾸는 것은 Windows뿐이다")
+def test_remerge_detects_a_really_open_merged_file_on_windows(files):
+    base, lora = files
+    merge(str(base), str(lora), scale=8.0)
+    out = merged_path(str(base), str(lora))
+    with open(out, "rb"):                                       # 서버가 열어 둔 것처럼
+        with pytest.raises(LoraMergeError) as e:
+            merge(str(base), str(lora), scale=8.0)
+    assert e.value.code == "in_use"
+    assert merge(str(base), str(lora), scale=8.0).path == out   # 닫히면 다시 만들 수 있다
+
+
+def test_replace_refused_at_the_end_is_reported_as_in_use(files, monkeypatch):
+    """합치는 동안 서버가 옛 합친 모델을 열면 끝의 교체가 막힌다 — 원문(PermissionError) 대신 까닭과 할 일로 알리고 .part를 치운다."""
+    base, lora = files
+    merge(str(base), str(lora), scale=8.0)
+    out = merged_path(str(base), str(lora))
+
+    def refuse(src, dst):
+        raise PermissionError(13, "Access is denied")
+    monkeypatch.setattr(lora_merge.os, "replace", refuse)
+    with pytest.raises(LoraMergeError) as e:
+        merge(str(base), str(lora), scale=8.0)
+    assert e.value.code == "in_use" and os.path.isfile(out) and not os.path.exists(out + ".part")

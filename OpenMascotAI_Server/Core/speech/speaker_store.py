@@ -25,10 +25,16 @@ def invalidate():
 
 
 def get() -> dict:
-    """등록 프로필 dict(미등록이면 {}). 첫 호출에만 DB를 읽고 이후는 캐시. 반환 dict는 캐시 객체 그대로라 수정하지 말 것."""
+    """등록 프로필 dict(미등록이면 {}). 첫 호출에만 DB를 읽고 이후는 캐시. 반환 dict는 캐시 객체 그대로라 수정하지 말 것.
+    DB를 읽지 못했으면(잠김·연결 실패) 이번만 {}를 돌려주고 캐시하지 않는다 — 다음 호출이 다시 읽는다. 그 {}를 '등록 없음'으로
+    캐시하면 등록해 둔 '내 목소리만 듣기'가 서버를 끌 때까지 풀린다(점검 2026-11-17 S-10)."""
     with _lock:
         if not _cache["loaded"]:
-            _cache["profile"] = DatabaseManager().fetch_speaker_profile() or {}
+            db = DatabaseManager()
+            profile = db.fetch_speaker_profile() or {}
+            if getattr(db, "speaker_read_failed", False):
+                return {}
+            _cache["profile"] = profile
             _cache["loaded"] = True
         return _cache["profile"]
 

@@ -8,9 +8,26 @@
 #     JSON schemas, the speak GBNF grammar and speak-level lines, notification, and the Jarvis / web-search system
 #     addenda that must stay byte-identical to the training data.
 # ──────────────────────────────────────────────────────────────────────────────
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import Core.runtime.server_config as server_config
+
+_WEEKDAY_NAMES = ("월", "화", "수", "목", "금", "토", "일")  # loc-ignore — LLM 프롬프트
+
+
+def week_note(now: datetime) -> str:
+    """현재 시각 줄 아래에 붙이는 요일·날짜 한 줄(점검 2026-11-17 T4). 현재 시각 줄에는 요일이 없어 모델이 스스로 셌고,
+    "다음 주 금요일·토요일"을 이번 주나 2주 뒤로 잡았다(실측 0/9 — 월~목은 맞았다). 이번 주·다음 주의 날짜를 요일마다 그대로 적어
+    세지 않고 찾아 읽게 한다 — 주의 처음과 끝(월~일 범위)만 적었을 때는 금요일은 맞았지만 "다음 주 토요일·일요일"을 여전히 이번
+    주말로 잡았다(실측 0/5). 현재 시각 줄 자체(형식·문장)는 학습 데이터와 같은 모양이라 건드리지 않는다."""
+    today = now.date()
+    monday = today - timedelta(days=today.weekday())
+
+    def days(start):
+        return " ".join(f"{(start + timedelta(days=i)).isoformat()}({name})" for i, name in enumerate(_WEEKDAY_NAMES))
+
+    return (f"오늘은 {_WEEKDAY_NAMES[today.weekday()]}요일입니다. 이번 주: {days(monday)}. "  # loc-ignore
+            f"다음 주: {days(monday + timedelta(days=7))}.")  # loc-ignore
 
 
 def _user_info_block() -> str:
@@ -51,7 +68,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
     낀다 — 사진이 붙었고 이 턴에 web_search가 있을 때만 호출자가 켠다. system은 값과 무관하게 같다.
     """
     # 시스템 현지 시각 — 관찰·DB 기록·자비스 시각 도구와 같은 기준(서울 고정 제거, 보고서 D14). 형식은 그대로.
-    now = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    now_local = datetime.now().astimezone()
+    now = now_local.strftime("%Y-%m-%d %H:%M:%S")
 
     if emotion and emotion.strip():
         emotion_prompt = f" 현재 대화하는 사람의 감정 상태는 {emotion} 입니다. 이를 고려하여 반응하세요."
@@ -87,7 +105,8 @@ def _build_chat_messages(user_input, history_log, emotion, has_image=False, memo
         messages.extend(history_log)
 
     # 5. 턴마다 바뀌는 정보(시간/감정)는 system이 아니라 현재 사용자 메시지에 붙인다.
-    dynamic_notes = f"{time_prompt}{emotion_prompt}"
+    #    요일·주 범위는 현재 시각 줄 다음 줄에 따로 둔다(week_note) — 현재 시각 줄은 학습 데이터와 같은 모양으로 남는다.
+    dynamic_notes = f"{time_prompt}{emotion_prompt}\n{week_note(now_local)}"
 
     blk = (activity_block or "").strip()
     activity_part = f"[최근 화면 활동]\n{blk}\n\n" if blk else ""

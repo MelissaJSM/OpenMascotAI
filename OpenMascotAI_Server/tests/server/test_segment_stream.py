@@ -201,7 +201,30 @@ def test_stream_error_after_first_sentence_reports_error(env):
 
 
 def test_consumer_error_after_first_sentence_still_ends_turn(env, monkeypatch):
-    """소비자 측 오류(TTS 저장 등)도 stream_err로 흡수 — 방출 ≥1이면 chat_end(error)로 종결하고 세션을 닫는다."""
+    """소비자 측 오류(후처리·감정 분석 등)도 stream_err로 흡수 — 방출 ≥1이면 chat_end(error)로 종결하고 세션을 닫는다.
+    (음성 파일 저장 실패는 방출기가 스스로 삼킨다 — 아래 test_wav_store_failure_…)"""
+    calls = []
+
+    def flaky_post(sentence):
+        calls.append(sentence)
+        if len(calls) == 2:
+            raise OSError("disk full")
+        return sentence
+
+    ws = FakeWebSocket()
+    out = _run(ws, ["첫 문장. ", "둘째 문장. ", "셋째 문장."], postprocess=flaky_post)
+    assert len(ws.frames("chat_segment")) == 1
+    end = ws.frames("chat_end")[0]
+    assert "disk full" in end["error"] and end["segments"] == 1
+    assert isinstance(out.error, OSError) and out.emitted == ["첫 문장."]
+    assert not out.cancelled and not out.timed_out
+    assert bg_sessions.cancel("c1") is False                    # 세션이 정리됐다
+
+
+def test_wav_store_failure_sends_that_sentence_without_audio_and_the_turn_still_ends(env, monkeypatch):
+    """음성 파일을 쓰지 못해도(저장 공간·권한) 턴이 깨지지 않는다(점검 2026-11-17 S-15) — 그 문장만 소리 없이 나가고
+    (말할 글자가 없을 때와 같은 프레임) 다음 문장과 종결 프레임이 그대로 이어진다. 예전에는 예외가 방출기 밖으로 새어
+    채팅·자비스 턴이 앞 문장을 내보낸 채 chat_end 없이 끝났다."""
     calls = []
 
     def flaky_store(b, h):
@@ -213,12 +236,27 @@ def test_consumer_error_after_first_sentence_still_ends_turn(env, monkeypatch):
     monkeypatch.setattr(ss, "store_wav", flaky_store)
     ws = FakeWebSocket()
     out = _run(ws, ["첫 문장. ", "둘째 문장. ", "셋째 문장."])
-    assert len(ws.frames("chat_segment")) == 1
+    segs = ws.frames("chat_segment")
+    assert [s["seq"] for s in segs] == [0, 1, 2]
+    assert [s["audio_filename"] for s in segs] == ["seg.wav", "", "seg.wav"]
+    assert segs[1]["audio_url"] == "" and segs[1]["tts_enabled"] is True and segs[1]["text"] == "둘째 문장."
     end = ws.frames("chat_end")[0]
-    assert "disk full" in end["error"] and end["segments"] == 1
-    assert isinstance(out.error, OSError) and out.emitted == ["첫 문장."]
-    assert not out.cancelled and not out.timed_out
-    assert bg_sessions.cancel("c1") is False                    # 세션이 정리됐다
+    assert end["error"] == "" and end["segments"] == 3
+    assert out.error is None and out.emitted == ["첫 문장.", "둘째 문장.", "셋째 문장."]
+
+
+def test_emitter_swallows_a_wav_store_failure(env, monkeypatch):
+    """채팅·자비스 턴이 직접 쓰는 방출기 — 저장 실패가 emit 밖으로 새지 않는다(True를 돌려주고 문장은 나간다)."""
+    def broken_store(b, h):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(ss, "store_wav", broken_store)
+    ws = FakeWebSocket()
+    emitter = ss.SegmentEmitter(ws, "t1", threading.Event(), req_id="r1")
+    assert asyncio.run(emitter.emit("저장이 안 되는 문장입니다.")) is True
+    seg = ws.frames("chat_segment")[0]
+    assert seg["audio_filename"] == "" and seg["audio_url"] == "" and seg["req_id"] == "r1"
+    assert emitter.seq == 1 and emitter.emitted == ["저장이 안 되는 문장입니다."]
 
 
 def test_stream_error_before_any_sentence_sends_nothing(env):

@@ -6,7 +6,7 @@
 // control-panel-ui §3-1 — 정보 줄 "대화 모델 · 캐릭터 말투(LoRA) · 처리"), 그 안 "연결된 캐릭터 앱:" 줄(기기 이름·종류·주소·접속 시간 —
 // 표시 규칙은 client_list.js)과 자원 줄(그래픽카드 메모리·외부 서비스 요금 — monitoring/resources.js), '문제' 카드
 // (monitoring/problem_card.js — 상태 스냅샷의 구조화된 진단 status.diagnosis, §3-3 — [진단 정보 복사](monitoring/diag_copy.js — U19)·
-// [진단 묶음 저장](monitoring/diag_bundle.js — F12)), '켜는 방법' 카드(자동 시작 두 칸 — 바로 저장, monitoring/panel_prefs.js — F11).
+// [진단 묶음 저장](monitoring/diag_bundle.js — F12)), '자동 시작' 카드(예전 '켜는 방법' — 두 칸, 바로 저장, monitoring/panel_prefs.js — F11).
 // 실행 정보(GET /api/server/runtime — 연결 수·접속 기기)는 홈이 보이는 동안 몇 초마다 읽는다. 저장된 설정은 읽기만 한다(applyConfig —
 // 목소리·음성 인식을 끈 설정이면 부품 줄에 '사용 안 함', 정보 줄의 캐릭터 말투·외부 서비스 이름 — [설정 적용] 뒤 GET /api/config로
 // 다시 읽는다). 외부 서비스 이름표는 GET /api/llm/presets를 외부 서비스 모드일 때 한 번 읽는다.
@@ -69,6 +69,7 @@ let appsSeen = false;            // 이번 세션에 캐릭터 앱이 하나라�
 // (available)이 하나도 없으면 ②에 "직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다" 안내를 보인다.
 const MODEL_DOWNLOAD_PREFIX = "Gemma4_";
 const modelAvailability = new Map();   // 대화 모델 다운로드 키 → available(/api/state.downloads·ws download_progress)
+const modelInstalled = new Map();      // 대화 모델 다운로드 키 → installed(받아 두었는가 — 서버가 아는 줄만)
 
 // ── 실행 정보(보고서 U20) ─────────────────────────────────────────────────────
 const RUNTIME_REFRESH_MS = 5000;  // 홈이 보이는 동안 실행 정보(클라이언트 수·모델) 조회 주기
@@ -245,14 +246,24 @@ async function refreshSetup() {
 
 /** '처음 설정' 카드를 지금 점검 결과·상태로 다시 그린다(setup_card.js — 보이는 규칙도 그쪽). */
 function renderSetup() {
-  setupCard.render({ setup: setupData, voiceOn: savedCfg.voiceOn, started: setupStarted, running, appsSeen,
-                     modelsAvailable: modelsAvailable() });
+  setupCard.render({ setup: setupData, voiceOn: savedCfg.voiceOn, asrOn: savedCfg.asrOn, started: setupStarted, running, appsSeen,
+                     modelsAvailable: modelsAvailable(), modelsInstalled: modelsInstalled() });
 }
 
-/** 다운로드 줄 상태(/api/state.downloads 한 항목·ws download_progress)에서 대화 모델 줄이 받을 수 있는지 기억한다. */
+/** 다운로드 줄 상태(/api/state.downloads 한 항목·ws download_progress)에서 대화 모델 줄이 받을 수 있는지와 받아 두었는지(installed —
+ *  서버가 아는 때만 참·거짓, 모르면 그 키는 그대로 둔다)를 기억한다. */
 function trackModelDownload(p) {
-  if (!p || typeof p.key !== "string" || !p.key.startsWith(MODEL_DOWNLOAD_PREFIX) || p.available === undefined) return;
+  if (!p || typeof p.key !== "string" || !p.key.startsWith(MODEL_DOWNLOAD_PREFIX)) return;
+  if (typeof p.installed === "boolean") modelInstalled.set(p.key, p.installed);
+  if (p.available === undefined) return;
   modelAvailability.set(p.key, p.available !== false);
+}
+
+/** 다운로드 탭의 대화 모델 가운데 받아 둔 것이 있는가 — 하나라도 받았으면 true, 아는 줄이 모두 안 받았으면 false, 아는 줄이 없으면 null.
+ *  '처음 설정' ②가 받은 모델이 없을 때 다운로드 탭으로 바로 보내는 데 쓴다(점검 PU-01). 모델 폴더에 직접 넣은 모델은 여기서 모른다. */
+function modelsInstalled() {
+  if (!modelInstalled.size) return null;
+  return [...modelInstalled.values()].some(Boolean);
 }
 
 /** 다운로드 탭에 받을 수 있는 대화 모델이 있는가 — 모르면 null. */

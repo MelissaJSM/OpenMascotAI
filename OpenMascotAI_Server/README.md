@@ -136,10 +136,10 @@ OpenMascotAI_Server/
 - **API 키는 `data/secrets.json`에 Windows DPAPI로 암호화**되어 저장되며 DB·설정 백업에 들어가지 않습니다.
 - **llama.cpp 빌드는 고정 핀이 아닙니다.** `Lib/LlamaCpp/` 를 스캔해 가장 높은 빌드를 씁니다. CUDA는 드라이버 버전으로 12 / 13 줄을 고르고(`Core/hardware/nvidia_driver.py`), 그 줄의 소수 버전은 릴리스 자산에서 가장 높은 것을 받습니다(`Core/LlamaCpp/releases.py`). 설치본은 소수 버전과 무관하게 줄 단위로 찾습니다.
 - **다중 GPU**: Vulkan의 열거 순서는 CUDA(PCI_BUS_ID) 순서와 다를 수 있습니다. CUDA 경로는 UUID로 지정합니다.
-- **로그 파일은 기본으로 쓰지 않습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 **기록·진단** 탭('고급 설정 보기')의 '서버 기록'·'대화 모델 기록' 창(각 2000줄)에 남습니다. 그 탭의 '진단 로그 파일'(기본 꺼짐, `data/ui_prefs.json` 의 `diag_log_enabled`)을 켜면 서버 기록(system 채널)을 `data/logs/server.log`(1MB, 이전 파일 3개)에도 씁니다. 대화 모델 기록(llm 채널 — 대화)은 빼지만 TTS가 찍는 문장 같은 대화 조각은 섞일 수 있습니다(`Core/manager/diag_log.py`). 업데이트 적용 로그는 다음 기동 때 서버 폴더의 `update-last.log` 로 옮겨집니다.
-- **DB 자동 백업**: 관리 패널 기동 때 하루 1회, 그리고 대화 전체 삭제(관리 패널·클라이언트 로그 창 모두)·서버 설정 초기화 직전에 `data/backups/lucia-auto-YYYYMMDD-HHMMSS[-이유].db`. 최근 7개(1~60, `data/ui_prefs.json`). DB 복원 직전 사본은 `data/lucia-pre-restore-*.db` 로 늘 만들고 회전하지 않습니다(`Core/db/auto_backup.py`, `Core/manager/db_backup.py`).
+- **로그 파일은 기본으로 쓰지 않습니다.** 로그는 이벤트 버스를 거쳐 관리 패널 **기록·진단** 탭('고급 설정 보기')의 '서버 기록'·'대화 모델 기록' 창(각 2000줄)에 남습니다. 그 탭의 '진단 로그 파일'(기본 꺼짐, `data/ui_prefs.json` 의 `diag_log_enabled`)을 켜면 서버 기록(system 채널)을 `data/logs/server.log`(1MB, 이전 파일 3개)에도 씁니다. 대화 모델 기록(llm 채널 — 대화)은 빼지만 TTS가 찍는 문장 같은 대화 조각은 섞일 수 있습니다(`Core/manager/diag_log.py`). 업데이트 적용 로그는 다음 기동 때 서버 폴더의 `update-last.log` 로 옮겨집니다. 관리 패널 기동 실패(포트를 못 잡음·관리 서버가 안 뜸·새어 나온 예외)는 `data/logs/panel-launch.log`(256KB를 넘으면 새로 시작)에 남습니다 — 콘솔 없이 뜨는 로그인 시 실행의 실패 흔적입니다(`openmascotai.py`).
+- **DB 자동 백업**: 관리 패널 기동 때 하루 1회, 그리고 대화 전체 삭제(관리 패널·클라이언트 로그 창 모두)·서버 설정 초기화 직전에 `data/backups/lucia-auto-YYYYMMDD-HHMMSS[-이유].db`. 하루 1회 백업은 최근 7개(1~60, `data/ui_prefs.json`), 지우기 직전 백업(이유가 붙은 이름)은 따로 세어 최근 30일 안의 것을 30개까지 남깁니다(같은 초에 연달아 지우면 이름 끝에 `-2`, `-3`). DB 복원 직전 사본은 `data/lucia-pre-restore-*.db` 로 늘 만들고 회전하지 않습니다(복원에 실패하면 그 사본은 지웁니다)(`Core/db/auto_backup.py`, `Core/manager/db_backup.py`).
 - **`audio_files/`는 30분 뒤 자동 삭제**, `temp_images/`는 턴이 끝나면 정리되고 기동 때 남은 것도 지웁니다.
-- **자비스 도구 카탈로그**(`Core/jarvis/catalog.py`)는 96개입니다. `web_search`·`read_webpage`·`remember_fact`·`forget_fact` 는 서버가 실행하고, `view_file` 의 PDF·DOCX 읽기도 서버가 가로채 처리합니다(같은 PC에서 접속한 클라이언트일 때만). 나머지는 클라이언트 디스패처가 맡습니다.
+- **자비스 도구 카탈로그**(`Core/jarvis/catalog.py`)는 98개이고 그중 94개가 모델에게 보입니다(`offered=False` 4개는 다른 도구와 겹쳐 프롬프트에서 뺐고, 저장된 루틴을 위해 정의만 남깁니다). `web_search`·`read_webpage`·`remember_fact`·`forget_fact`·`calculate` 는 서버가 실행하고, `view_file` 의 PDF·DOCX 읽기도 서버가 가로채 처리합니다(같은 PC에서 접속한 클라이언트일 때만). 나머지는 클라이언트 디스패처가 맡습니다.
 
 ## 외부 라이브러리 / 라이선스
 
