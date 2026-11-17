@@ -223,8 +223,15 @@ namespace OpenMascotAI.EditorTools
             {
                 if (Order[i].Group == Order[i - 1].Group) continue;
                 var existing = navButtons.Find(DividerPrefix + Order[i].Group);
-                var divider = existing != null ? (RectTransform)existing : CreateDivider(navButtons, Order[i].Group);
+                var divider = (RectTransform)(existing != null ? existing : CreateDivider(navButtons, Order[i].Group));
                 divider.SetSiblingIndex(navs[i].GetSiblingIndex());
+                // 이미 있는 구분선도 지금 치수로(NavRailMetrics.DividerHeight — 2026-11-18 9 → 17px, 묶음 사이 여백). 선(Line)은 세로 가운데에
+                // 붙어 있어 따라온다. 구분선을 다시 만들지 않아 fileID는 그대로다(1)과 같은 까닭).
+                if (!Mathf.Approximately(divider.sizeDelta.y, DividerHeight))
+                {
+                    divider.sizeDelta = new Vector2(divider.sizeDelta.x, DividerHeight);
+                    MarkChanged(divider);
+                }
             }
 
             // 4) 레이아웃 값 — 간격과 컨테이너 높이를 실제 내용에 맞춘다.
@@ -340,6 +347,11 @@ namespace OpenMascotAI.EditorTools
             }
             Must(navButtons.childCount == Order.Length + DividerCount(),
                 $"NavButtons 자식 {navButtons.childCount}개 (기대 {Order.Length + DividerCount()}) — 잔재가 남았다");
+            // 구분선 높이 — 세로 예산(ContentHeight·RequiredRailHeight)이 이 값으로 셈한다
+            foreach (Transform child in navButtons)
+                if (child.name.StartsWith(DividerPrefix, StringComparison.Ordinal))
+                    Must(Mathf.Approximately(((RectTransform)child).sizeDelta.y, DividerHeight),
+                        $"{child.name} 높이 {((RectTransform)child).sizeDelta.y} (기대 {DividerHeight})");
 
             Must(selection.Markers.Length == Order.Length, "Markers 길이 불일치");
             for (int i = 0; i < Order.Length; i++)
