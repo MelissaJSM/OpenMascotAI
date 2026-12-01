@@ -38,7 +38,7 @@
 | LoRA | 자비스 턴 `use_lora` 기본 False(요청별 scale 0). 재학습 Qwen3.8 LoRA는 LoRA ON에서 도구 20/20(채택본) |
 | 데이터셋 | HF `MelissaJ/ProjectLucia_Hera`·`MelissaJ/SampleToHiyori`. `tools` config train 5,031 / eval 271 (양쪽 동일 구조). 행 = `messages`(JSON, system 포함)·`tools`(JSON, 행별 도구 부분집합)·`kind`·`judge_*`. 웹 행 594(`web_search` 347·`read_webpage` 95·둘 다 92·`web_search_open` 60). **tool_calls 앞 content는 711건 전부 빈 문자열** |
 | 데이터셋 system | 이미 현행 10줄 `[자비스 모드]`(2026-08-29 재푸시). `llm_prompts.py` L205-208의 "아직 6줄" 낡은 주석은 1단계에서 정정됨 |
-| 노트북 | `C:\Users\USERNAME\PycharmProjects\colab_finetune` 6종(Gemma4/Qwen38 × Lucia/Hiyori × colab/local). `JARVIS_SYSTEM_ADDENDUM` 상수 보유, `build_base_rows`가 default 행 50%에 무작위 도구 5~15개 + 자비스 문구를 얹음(잡담엔 호출 안 함 학습) |
+| 노트북 | `C:\Users\USERNAME\PycharmProjects\colab_finetune` 6종(모델별 × Lucia/Hiyori × colab/local). `JARVIS_SYSTEM_ADDENDUM` 상수 보유, `build_base_rows`가 default 행 50%에 무작위 도구 5~15개 + 자비스 문구를 얹음(잡담엔 호출 안 함 학습) |
 
 ## 2. 전체 구조
 
@@ -189,7 +189,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 - 후보를 사람이 읽을 수 있는 목록으로 남기고, 실제로 최신 정보를 지어낸 행만 삭제. 삭제 목록은 HF 커밋 메시지와
   구현 플랜 결과에 기록한다.
 
-### 5-5. 노트북 6종(`Gemma4_*`, `Qwen38_*`; `*_TEMP`는 제외)
+### 5-5. 노트북 6종(`Qwen38_*` 외; `*_TEMP`는 제외)
 
 - `WEB_SEARCH_SYSTEM_ADDENDUM` 상수 추가(서버와 바이트 일치, 주석에 출처).
 - `build_base_rows` 증강을 둘로 나눈다. 기존 `TOOLS_AUGMENT_FRACTION=0.5`를 **자비스형 0.35 + 웹형 0.15**로:
@@ -197,7 +197,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
   - 웹형: system = 페르소나 + WEB, tools = 웹 2개 고정. → 일반 채팅 추론 프롬프트와 같은 모양에서 "잡담엔 호출 안 함"을
     수천 행으로 학습한다(C의 부정 150행을 보강).
 - tools 행 system 검사 셀(§4-2).
-- **Gemma4 전용(재학습 전 점검에서 발견, 2026-09-02):** Gemma4 챗 템플릿은 assistant 메시지에 content와 tool_calls가 함께 있으면 `<|tool_call>…<tool_response>…` 뒤에 content를 붙여, 한마디가 도구 응답 뒤로 밀린다. Gemma 노트북 4종의 `build_tools_rows`는 한마디를 별도 assistant 메시지로 앞에 떼어 같은 model 턴 안에서 `한마디<|tool_call>…`(= 추론 시 출력 순서)로 렌더되게 한다(`patch_notebooks gemma-split`, 실제 템플릿으로 검증). Qwen3.8 ChatML은 content → `<tool_call>` 순서라 분리하지 않는다.
+- **이전 대화 모델 전용(재학습 전 점검에서 발견, 2026-09-02):** 그 모델의 챗 템플릿은 assistant 메시지에 content와 tool_calls가 함께 있으면 `<|tool_call>…<tool_response>…` 뒤에 content를 붙여, 한마디가 도구 응답 뒤로 밀린다. 그 모델 노트북 4종의 `build_tools_rows`는 한마디를 별도 assistant 메시지로 앞에 떼어 같은 model 턴 안에서 `한마디<|tool_call>…`(= 추론 시 출력 순서)로 렌더되게 한다(`patch_notebooks`의 분리 패치, 실제 템플릿으로 검증). Qwen3.8 ChatML은 content → `<tool_call>` 순서라 분리하지 않는다.
 - 백업: 기존 관례대로 `backup/*.20260902.*.bak.ipynb`.
 
 ## 6. 서버 코드 변경 목록
@@ -291,7 +291,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 
 1. 서버 코드 + 테스트(§6·§9). 이 시점부터 재학습 없이도 일반 채팅 자율 검색과 서버 문구 한마디가 동작한다.
 2. 데이터셋 A~D 생성·판정·백업·푸시(양쪽), 노트북 6종 갱신(§5).
-3. 재학습은 사용자가 코랩에서 실행(Qwen3.8·Gemma4 노트북 모두 갱신해 둠).
+3. 재학습은 사용자가 코랩에서 실행(Qwen3.8 등 노트북 모두 갱신해 둠).
 4. 실측 배터리(§7). 두 캐릭터 통과 → 라우터 삭제 커밋(§8).
 
 ## 11. 범위 밖
@@ -299,7 +299,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 - `web_search`에 카테고리(`kind`) 인자 추가, 이미지·영상 검색.
 - 검색 결과 UI 표시(출처 카드 등), 전용 "검색 중" op.
 - 레거시 비스트리밍 경로의 한마디.
-- Gemma4 재학습본 채택 여부 판단(데이터는 모델 무관하게 준비만 한다).
+- 이전 대화 모델 재학습본 채택 여부 판단(데이터는 모델 무관하게 준비만 한다).
 
 ## 부록 A. 데이터셋 변경 기록(2026-09-02)
 
@@ -313,7 +313,7 @@ system 끝에 WEB 추가. 검증: 모든 행의 system이 `JARVIS_SYSTEM_ADDENDU
 | D. `default` 충돌 행 | 7,273 → 7,269 (삭제 4: 내일 비 예보 단정·오늘 날씨 단정·"1시간 간격 기상청 확인" 기능 주장·공기청정기 필터 사용률 판독 주장) | 4,817 → 4,817 (삭제 0) |
 | validate | OK(7개 불변식, id 집합 양쪽 일치) | OK |
 
-노트북 6종(`Gemma4/Qwen38 × Lucia/Hiyori × colab/local`): `WEB_SEARCH_SYSTEM_ADDENDUM` 상수, 증강 분할 `TOOLS_AUGMENT_FRACTION=0.35`(자비스형, 무작위 도구 + JARVIS+WEB) / `WEB_AUGMENT_FRACTION=0.15`(웹형, 웹 도구 2개 + WEB), `web_pool` 도출, tools 행 system 접미 검사 셀. 백업 `backup/*.20260902.1001.bak.ipynb`, verify 6/6 OK. **재학습 전 최종 점검(원격 HF 데이터 + 노트북 조립 코드 스텁 실행 + 실제 Qwen3.8/Gemma4 챗 템플릿 렌더):** 검사 셀 통과, 증강 비율 루시아 35.8/14.7 %·히요리 35.5/14.8 %, 웹 풀 = 서버 정의, 빈 한마디 0, `{{PERSONA}}` 잔여 0, 최장 `wc-` 행 2,883(Qwen)/2,820(Gemma) 토큰 < 8,192. Gemma4에서 한마디가 도구 응답 뒤로 밀리는 렌더 문제를 발견해 `gemma-split` 패치로 해소(§5-5).
+노트북 6종(`모델별 × Lucia/Hiyori × colab/local`): `WEB_SEARCH_SYSTEM_ADDENDUM` 상수, 증강 분할 `TOOLS_AUGMENT_FRACTION=0.35`(자비스형, 무작위 도구 + JARVIS+WEB) / `WEB_AUGMENT_FRACTION=0.15`(웹형, 웹 도구 2개 + WEB), `web_pool` 도출, tools 행 system 접미 검사 셀. 백업 `backup/*.20260902.1001.bak.ipynb`, verify 6/6 OK. **재학습 전 최종 점검(원격 HF 데이터 + 노트북 조립 코드 스텁 실행 + 실제 Qwen3.8 등 챗 템플릿 렌더):** 검사 셀 통과, 증강 비율 루시아 35.8/14.7 %·히요리 35.5/14.8 %, 웹 풀 = 서버 정의, 빈 한마디 0, `{{PERSONA}}` 잔여 0, 최장 `wc-` 행 2,883(Qwen)/2,820(이전 대화 모델) 토큰 < 8,192. 이전 대화 모델에서 한마디가 도구 응답 뒤로 밀리는 렌더 문제를 발견해 분리 패치로 해소(§5-5).
 
 파이프라인·산출물: `OpenMascotAI_Server/devtools/dataset/`(`README.md` 참조). 작성 텍스트는 `authored/`에 커밋(한마디 `say_*.json`·중복 재작성 `dedupe_*.json`·시드 `webchat_seeds.json`·워크리스트 `webchat_work.json`·답변 `webchat_*.json`·D 판정 `default_conflicts_*.json`). 롤백은 `work/<persona>/backup/*.parquet` 재업로드 또는 HF 이전 리비전(루시아 `55b5c69c`, 히요리 `d363da79`).
 

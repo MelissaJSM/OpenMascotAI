@@ -25,7 +25,7 @@ def test_message_text_handles_none_list_and_tool_calls():
 def test_jarvis_stop_tokens_drop_user_prefix_only():
     assert "user:" in llm_handler.LLM_STOP_TOKENS
     assert "user:" not in llm_handler.JARVIS_STOP_TOKENS
-    assert "<|tool_response>" in llm_handler.JARVIS_STOP_TOKENS
+    assert "<|endoftext|>" in llm_handler.JARVIS_STOP_TOKENS
     assert set(llm_handler.JARVIS_STOP_TOKENS) == set(llm_handler.LLM_STOP_TOKENS) - {"user:"}
 
 
@@ -59,8 +59,9 @@ def test_execute_with_tools_sets_tools_choice_and_jarvis_stop(monkeypatch):
     assert msg["content"] == ""
 
 
-def test_raw_message_strips_reasoning_from_content(monkeypatch):
-    _capture_payload(monkeypatch, {"content": "<|channel>thought 생각중<channel|>결과"})
+def test_raw_message_keeps_content_and_trims_spaces(monkeypatch):
+    """생각 내용은 llama-server가 reasoning_content로 따로 돌려준다 — content는 앞뒤 공백만 정리해 그대로 싣는다."""
+    _capture_payload(monkeypatch, {"content": "  결과\n", "reasoning_content": "생각중"})
     msg = llm_handler._execute_llm_request([{"role": "user", "content": "hi"}], raw_message=True)
     assert msg["content"] == "결과"
 

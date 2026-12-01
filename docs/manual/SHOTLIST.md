@@ -74,9 +74,10 @@
 | `llm.png` | 대화 모델 — 이 컴퓨터 | server/llm.md | 새 화면 — 완료 |
 | `llm-api.png` | 대화 모델 — 외부 서비스 | server/api-mode.md | 새 화면 — 완료 |
 | `ttsfilter.png` | 목소리·듣기 | server/tts-filter-rag.md | 새 화면 — 완료 |
-| `library.png` | 다운로드 — 필수 파일 | server/library.md, getting-started/install-server.md | 새 화면 — 완료 |
-| `library-qat.png` | 다운로드 — 대화 모델 | server/library.md | 새 화면 — 완료 |
-| `library-lora.png` | 다운로드 — 캐릭터 말투(LoRA) | server/library.md | 새 화면 — 완료 |
+| `library.png` | 다운로드 — 필수 파일 | server/library.md, getting-started/install-server.md | 새 화면 — 완료(2026-12-01 다시 찍음 — 하위 탭 셋) |
+| `library-qat.png` | 옛 다운로드 — 대화 모델(옛 다섯 줄) | 쓰는 곳 없음 — 2026-12-01 사용자 결정으로 옛 대화 모델 하위 탭을 뺐다 | 지움 |
+| `library-qwen.png` | 다운로드 — Qwen3.8 27B(대화 모델 4·6·8·16비트, 2026-12-01 새 하위 탭) | server/library.md | 새 그림 — 완료(2026-12-01) |
+| `library-lora.png` | 다운로드 — 캐릭터 말투(LoRA, 히요리 × Qwen 크기) | server/library.md | 새 화면 — 완료(2026-12-02 다시 찍음 — 히요리만, 받을 수 있음) |
 | `devices.png` | 기기 연결 | server/devices.md | 새 그림 — 완료(페이지 첫 문단 아래 그림 줄) |
 | `sql.png` | 데이터 | server/maintenance.md | 새 화면 — 완료 |
 | `update.png` | 업데이트 | server/maintenance.md | 새 화면 — 완료 |
@@ -136,9 +137,6 @@
 | `monitoring.png` | 홈 카드 이름 '켜는 방법' → '자동 시작', 사이드바 [프로그램 종료] 모양 |
 | `server-home-setup.png` | '처음 설정' ①의 세는 기준 글, ② 버튼 [대화 모델 받으러 가기], ⑥ 버튼 [다른 기기 연결 설정] |
 | `server-home-start.png` | 카드 제목 '자동 시작' |
-| `library.png` | 상태어 `아직 올라오지 않음`, 사이드바 |
-| `library-qat.png` | 줄마다 한마디, E2B 필요한 메모리 `6~8GB`, 상태어 |
-| `library-lora.png` | 줄마다 짝이 되는 대화 모델을 받았는지 한 줄, 상태어 |
 | `llm.png` | '대화 모델' 카드 안내 두 줄, 사이드바 |
 | `llm-api.png` | [저사양]·[원래대로] 아래 안내 줄(영어 버튼 이름 [Undo Low spec]) |
 | `ttsfilter.png` · `server-tts-preview.png` | '읽을 언어' 옆 설명 |

@@ -36,7 +36,7 @@
 
 ## 제약사항: objectName 보존
 
-`Ui/controllers.py`는 `uic.loadUi`가 `objectName` 기준으로 자동 부여하는 속성에 직접 의존한다 (`self.w.Gemma3PrevButton`, `self.w.Gemma3StackedWidget` 등). `NavController.__init__`은 필수 위젯 이름이 없으면 예외 없이 조용히 네비게이션 연결을 건너뛴다 (`Ui/controllers.py:69-72`). 따라서 레이아웃 재구축 과정에서 **모든 objectName은 정확히 그대로 유지**해야 하며, 어쩔 수 없이 이름을 바꿔야 하는 경우(예: 제거되는 래퍼 위젯) `Ui/controllers.py`, `Ui/server_control.py`, `ui_main.py`의 참조도 함께 갱신한다.
+`Ui/controllers.py`는 `uic.loadUi`가 `objectName` 기준으로 자동 부여하는 속성에 직접 의존한다 (`self.w.<이름>PrevButton`, `self.w.<이름>StackedWidget` 등). `NavController.__init__`은 필수 위젯 이름이 없으면 예외 없이 조용히 네비게이션 연결을 건너뛴다 (`Ui/controllers.py:69-72`). 따라서 레이아웃 재구축 과정에서 **모든 objectName은 정확히 그대로 유지**해야 하며, 어쩔 수 없이 이름을 바꿔야 하는 경우(예: 제거되는 래퍼 위젯) `Ui/controllers.py`, `Ui/server_control.py`, `ui_main.py`의 참조도 함께 갱신한다.
 
 ## 작업 순서
 
@@ -46,7 +46,7 @@
 2. **모니터링** 탭
 3. **LLM** 탭
 4. **TTS** 탭
-5. **라이브러리** 하위탭 6개 — `Gemma3_Hiyori` → `Gemma3_Origin`(구조 거의 동일, 각 ~3,000줄) → `Gemma4_Hiyori` → `Gemma4_Origin`(구조 거의 동일, 각 ~1,250줄) → `TTS` → `Etc` 순. 같은 계열 쌍은 먼저 만든 레이아웃 패턴을 재사용해 작업 리스크를 줄인다.
+5. **라이브러리** 하위탭 6개 — 구형 모델 `Hiyori` → `Origin`(구조 거의 동일, 각 ~3,000줄) → 이전 대화 모델 `Hiyori` → `Origin`(구조 거의 동일, 각 ~1,250줄) → `TTS` → `Etc` 순. 같은 계열 쌍은 먼저 만든 레이아웃 패턴을 재사용해 작업 리스크를 줄인다.
 6. **캐릭터** 탭
 7. **SQL** 탭
 8. **About Me** 탭 — 이미 레이아웃 2개(`horizontalLayout`, `horizontalLayout_2`)가 존재하므로, 나머지 절대좌표 부분만 정리한다.
@@ -65,4 +65,4 @@
 ## 리스크
 
 - 대량의 `.ui` XML 수동/스크립트 편집이 필요하므로 objectName 오타나 시그널 연결 누락이 가장 큰 리스크다. 탭별 완료 직후 실행 테스트로 조기에 발견한다.
-- 라이브러리 하위탭처럼 구조가 유사한 탭이라도 완전히 동일하지는 않으므로(Gemma3 쌍과 Gemma4 쌍의 줄 수 차이 등), 패턴을 기계적으로 복사하지 않고 각 탭의 실제 위젯 구성을 확인하며 적용한다.
+- 라이브러리 하위탭처럼 구조가 유사한 탭이라도 완전히 동일하지는 않으므로(구형 모델 쌍과 이전 대화 모델 쌍의 줄 수 차이 등), 패턴을 기계적으로 복사하지 않고 각 탭의 실제 위젯 구성을 확인하며 적용한다.

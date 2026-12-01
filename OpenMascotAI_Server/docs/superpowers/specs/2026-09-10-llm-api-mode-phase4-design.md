@@ -113,12 +113,12 @@ API 모드에서도 컨셉 자동 생성이 되게 한다.
   bool/숫자/"true"/"1"/"yes"를 모두 참으로 본다.
 
 ### 3-2. 검증 앵커
-실측(`server_args.py` 상단 주석): gemma-4 31B, f16 KV, `-np 2 -c 20480` → 24.7GB; `-np 4 -c 40960` → 28.7GB
+실측(`server_args.py` 상단 주석): 31B 모델, f16 KV, `-np 2 -c 20480` → 24.7GB; `-np 4 -c 40960` → 28.7GB
 (둘 다 mmproj 포함 구성; 24.7GB는 24700MiB로 비교 — GB/GiB 차 ±3.5%는 허용 범위 안).
 테스트는 실제 GGUF 없이 합성 메타(실제 헤더 덤프: 60층, SWA 50층 16헤드×(256+256), 전역 10층 4헤드×(512+512),
 sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-c 20480` 총 추정이 ±15% 안인지, 그리고
 두 점(-np 2/c 20480 → -np 4/c 40960; -np도 다르므로 `n_slots` 인자로 재현)의 KV 증가가 실측 기울기 +4000MiB의
-±25% 안인지 본다. 개발 PC에 `Models/LLM/**/gemma-4*.gguf`가 있으면 실파일로도 같은 앵커를 돈다(없으면 skip).
+±25% 안인지 본다. 개발 PC에 31B 모델 GGUF가 있으면 실파일로도 같은 앵커를 돈다(없으면 skip).
 실기 검증은 §6 체크리스트.
 
 ### 3-3. 라우트 `POST /api/llm/vram-estimate`(관리 서버, 새 `Core/manager/routes/vram.py`(기존 `routes/llm_api.py`는 API 프리셋·키 전용이라 분리))
@@ -230,7 +230,7 @@ sliding_window 1024)와 파일 크기 상수(모델 16833·mmproj 1145MiB)로 `-
 d4cfb40 feat(providers): 1회성 completion 헬퍼 oneshot.complete_once(활성 프로바이더·retry_payload 사다리·own_transport 전환·llm_handler 미의존) + PURPOSE_CONCEPT
 b1d167e feat(hardware): 예상 VRAM 계산 모듈(GGUF 헤더 KV 공식·가중치·고정비·보조 모델 실측 상수·gpu_roles 배정별 합산)
 5bea21c fix(providers): oneshot 로컬 모드 가드·concept max_tokens 2048·headers 1회·length 경고·미닫힘 think 제거·비JSON 처리·temperature 인자(Task 5 리뷰 반영)
-58bacee fix(hardware): 예상 VRAM KV 공식에 헤더의 레이어 구조 반영(gemma4 SWA 패턴·레이어별 KV 헤드·key_length_swa, qwen35 full_attention_interval, iswa 캐시 토큰 수)
+58bacee fix(hardware): 예상 VRAM KV 공식에 헤더의 레이어 구조 반영(SWA 패턴·레이어별 KV 헤드·key_length_swa, qwen35 full_attention_interval, iswa 캐시 토큰 수)
 339e0fa fix(providers): oneshot 로컬 가드를 is_api_mode() 기준으로(Anthropic http_retry=False 오차단 수정) + Anthropic 실인스턴스 경로 테스트
 e880447 feat(concept): API 모드 컨셉 자동 생성(활성 프로바이더 1회 호출, 서버 실행 중에도 가능) + 라우트 409 제거 + 캐릭터 탭 안내
 dd60146 fix(hardware): 예상 VRAM non-unified SWA 셀 규칙·mmproj 컴퓨트 고정비·LLM GPU 미배정 폴백·합성/실파일 앵커(Task 1 리뷰 반영)
@@ -246,7 +246,7 @@ f31a2e8 fix(ui): 예상 VRAM 정적 계약 강화 + 모델 목록 도착 뒤 재
 (+ Task 7 문서 커밋이 이 다음에 이어진다.)
 
 전체 스위트: `venv\Scripts\python.exe -m pytest -q -p no:cacheprovider` → **2401 passed, 1 skipped, 1 warning in 49.91s**
-(warning = 기존 `pkg_resources` 사용 중단 경고, 이 브랜치와 무관. skipped 1건은 기존 항목. 실파일 앵커 `tests/hardware/test_vram_estimate.py`는 개발 PC에 gemma-4 GGUF가 있어 실제로
+(warning = 기존 `pkg_resources` 사용 중단 경고, 이 브랜치와 무관. skipped 1건은 기존 항목. 실파일 앵커 `tests/hardware/test_vram_estimate.py`는 개발 PC에 31B 모델 GGUF가 있어 실제로
 실행됐다 — 파일이 없는 환경에서는 그 항목이 skip으로 바뀐다.)
 
 ### 헤드리스 점검(Edge CDP, 세션 스크래치 하네스 — 저장소 미포함)
@@ -278,9 +278,9 @@ Anthropic(Claude Fable 5.1) API 모드 + 메인 서버 실행 중 → 캐릭터 
   로컬로 오인해 차단했다. `concept` 용도 max_tokens는 2048(`API_GEN_MAX_TOKENS`, 로컬 `GEN_MAX_TOKENS=1024`와 별개).
   own_transport 경로(Anthropic SDK)에도 timeout을 전달해 `client.with_options(timeout=…, max_retries=0)`로 1회만
   보낸다 — SDK 기본 60s·max_retries=2면 긴 생성이 60s를 넘길 때 최대 3회 재전송돼 중복 과금될 수 있어서.
-- **(b) KV 공식은 GGUF 헤더의 레이어 구조를 반영한다.** gemma4의 SWA 레이어 패턴·레이어별 KV 헤드 수·`key_length_swa`,
+- **(b) KV 공식은 GGUF 헤더의 레이어 구조를 반영한다.** SWA 모델의 레이어 패턴·레이어별 KV 헤드 수·`key_length_swa`,
   qwen35의 `full_attention_interval`을 읽고, non-unified iswa 캐시의 SWA 셀 수 규칙(슬롯별 창 크기)을 적용한다. mmproj가
-  있으면 clip 컴퓨트 버퍼 `MMPROJ_COMPUTE_MB = 1024`를 고정비에 더한다. 실파일 앵커(gemma-4 + mmproj, -np 2 -c 20480)
+  있으면 clip 컴퓨트 버퍼 `MMPROJ_COMPUTE_MB = 1024`를 고정비에 더한다. 실파일 앵커(31B 모델 + mmproj, -np 2 -c 20480)
   = 예상 23514 / 실측 24700MiB → 비율 0.952(허용 ±15% 안).
 - **(c) `/api/llm/vram-estimate`는 관리 서버의 GPU 스냅샷만 쓴다.** 라우트에서 GPU를 직접 열거하지 않는다(열거는
   모니터링 스레드 단일 계약 — NVML/PDH 동시 호출 회피). 스냅샷 조회에 실패한 틱에는 이전 값을 유지해 예상 줄이

@@ -2,7 +2,7 @@
 # scripts/ui/collect_panel.py
 # 관리 패널 기본 화면 글 모으기 — 사용자 중심 UI 덩어리 1 검증(스펙 2026-10-13 control-panel-ui §9-1).
 # 관리 서버(scripts/docs/run_manager.py)를 playwright 창으로 ?view=simple&lang=ko|en 주소로 열고, 상태 다섯(STATES 표 — 평소·처음 설치·
-# 문제 발생·외부 서비스·받는 중)마다 정한 탭과 하위 화면(SUB_VIEWS — 다운로드 탭의 '대화 모델'·'캐릭터 말투(LoRA)')을 돌며 화면에 보이는
+# 문제 발생·외부 서비스·받는 중)마다 정한 탭과 하위 화면(SUB_VIEWS — 다운로드 탭의 'Qwen3.8 27B'·'캐릭터 말투(LoRA)')을 돌며 화면에 보이는
 # 글·입력칸 안내 글·선택지 글을 모아 check_simple_view.py 형식([{"lang", "where", "text"}])으로 저장한 뒤 검사한다. 평소는 사이드바와 보이는
 # 탭 전부(where = sidebar·tab/<탭>·tab/library/<하위>), 가짜 상태는 그 상태의 탭만(where 앞에 '<상태>/').
 # 서버는 바꾸지 않는다(읽기 전용): /api/ 아래 GET이 아닌 요청은 서버로 보내지 않고 브라우저 안에서 답하고({"ok": true} — 예상 메모리
@@ -130,7 +130,7 @@ FRAME_POLL_MS = 100
 
 # 하위 화면(누르는 것은 이 버튼들뿐 — 화면만 바꾸고 아무것도 저장하지 않는다) — 탭 → ((이름, 버튼 선택자), …). 그 탭을 모은 뒤 차례로 눌러
 # 따로 모으고(where = tab/<탭>/<이름>), 끝나면 SUB_VIEW_HOME으로 되돌린다. 다운로드 탭 하위 탭 버튼 id는 tabs/library.js(lib-subtab-<이름>).
-SUB_VIEWS = {"library": (("qat", "#lib-subtab-qat"), ("lora", "#lib-subtab-lora"))}
+SUB_VIEWS = {"library": (("qwen", "#lib-subtab-qwen"), ("lora", "#lib-subtab-lora"))}
 SUB_VIEW_HOME = {"library": "#lib-subtab-essential"}
 
 # 클릭·부팅 뒤 기다리기 — 응답을 기다리는 /api 요청이 남아 있으면 이만큼씩, 모두 합해 이만큼까지 더 기다린다(늦은 응답은 다음 자리의 몫).
@@ -184,9 +184,9 @@ def _ui(name: str, text: str) -> dict:
     return {name: text, f"{name}_i18n": {"tpl": text, "args": []}}
 
 
-# 다운로드 줄 키 — tabs/library.js의 ESSENTIAL_KEYS·QAT_KEYS와 같은 순서(테스트가 대조한다)
+# 다운로드 줄 키 — tabs/library.js의 ESSENTIAL_KEYS·QWEN_KEYS와 같은 순서(테스트가 대조한다)
 ESSENTIAL_KEYS = ("LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker")
-MODEL_KEYS = ("Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b")
+MODEL_KEYS = ("Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16")
 DOWNLOADING_KEY = "Emotion"     # 받는 중 상태의 줄 — 감정 분석 모델(허깅페이스 저장소 — 파일마다 "받는 중 (i/n번째 파일)")
 
 # 꺼진 서버(감독자 Core/manager/supervisor.py snapshot — 처음 켠 패널, 이 컴퓨터 모드라 llm_backend는 결정 전)

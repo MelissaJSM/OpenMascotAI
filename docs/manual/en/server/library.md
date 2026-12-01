@@ -1,6 +1,6 @@
 # Downloads
 
-The tab for downloading the engines and model files the server uses (formerly 'Library'). You visit it once when installing, and again when a new version comes out. At the top are three sub-tabs: 'Required files · Chat models · Character style (LoRA)'.
+The tab for downloading the engines and model files the server uses (formerly 'Library'). You visit it once when installing, and again when a new version comes out. At the top are three sub-tabs: 'Required files · Qwen3.8 27B · Character style (LoRA)'. The 'Qwen3.8 27B' sub-tab is where you download the chat model.
 
 ![Downloads tab](../images/server/library.png)
 
@@ -35,8 +35,8 @@ Open '▸ Details' on a row for the original engine or model name, the installed
 
 | Item | Download again |
 |---|---|
-| Emotion analysis model, chat models | Skips files whose size and hash match and downloads only missing or broken files |
-| Speech recognition and my-voice recognition models, character styles | Ends as already installed if every file is there. To replace a broken file, delete it first |
+| Emotion analysis model | Skips files whose size and hash match and downloads only missing or broken files |
+| Speech recognition and my-voice recognition models, chat models (Qwen3.8 27B), character styles | Ends as already installed if every file is there. To replace a broken file, delete it first |
 | Voice engine, audio converter | Does not download if it is confirmed installed |
 | Both chat engines | Does not download if the newest build of the day is already there |
 
@@ -58,33 +58,39 @@ Where everything is downloaded from is listed in [Privacy and network](../privac
 
 ## Chat models
 
-![Chat models sub-tab](../images/server/library-qat.png)
+![Qwen3.8 27B sub-tab](../images/server/library-qwen.png)
 
-Where you download the model used for conversations. `Graphics memory on this computer:` at the top lets you compare with the 'Graphics memory needed' on each row and pick a size that fits.
+Where you download the model used for conversations (the 'Qwen3.8 27B' sub-tab). It is the Qwen3.8 27B model reduced to four sizes, so download **just one** that fits your graphics memory. A bigger number is closer to the original and a bigger file. `Graphics memory on this computer:` at the top lets you compare with the 'Graphics memory needed' on each row.
 
-| Model | Graphics memory needed | In a word |
+| Row | Graphics memory needed | In a word |
 |---|---|---|
-| Gemma4 E2B | 6~8GB | The smallest and lightest. Runs even on a 6GB-class graphics card, but replies are simpler and Jarvis Mode (having it do things on your computer) can be unreliable |
-| Gemma4 E4B | around 8GB | One step up from E2B. Light and fast |
-| Gemma4 12B | 12~16GB | The middle size of the five |
-| Gemma4 26B-A4B | around 24GB | Only part of it takes part in each calculation, so it is fast for its size |
-| Gemma4 31B | 24GB or more | The smartest and the heaviest |
+| Qwen3.8 27B 4-bit | around 24GB | The smallest of the four. Sized for a single 24GB graphics card |
+| Qwen3.8 27B 6-bit | around 32GB | Between 4-bit and 8-bit. Sized for a single 32GB graphics card |
+| Qwen3.8 27B 8-bit | 40GB or more | Quality close to the original. Sized to be split across two 24GB graphics cards |
+| Qwen3.8 27B 16-bit (original) | 64GB or more | The original, not reduced. It needs a very large amount of memory - 8-bit is enough for most people |
 
-Each row shows that line after the memory it needs, as in `Graphics memory needed: 6~8GB — The smallest and lightest…`.
+Each row shows that line after the memory it needs, as in `Graphics memory needed: around 24GB — The smallest of the four…`. Including the two files that come with the main file, the download is about 18.6GB for 4-bit, 25.7GB for 6-bit, 28.3GB for 8-bit and 53.0GB for 16-bit.
 
-The memory needed is a rough figure. Once downloaded, the [graphics memory estimate](llm.md#graphics-memory-estimate) on the Chat model tab is more accurate. It varies a lot with the context length and the voice and speech recognition settings, so treat the table as a starting point. If it does not fit, go one size down. A big model squeezed in until memory is full is actually slower than a smaller model with room to spare.
+The memory needed is a rough figure. Once downloaded, the [graphics memory estimate](llm.md#graphics-memory-estimate) on the Chat model tab is more accurate. It varies a lot with the context length and the voice and speech recognition settings, so treat the table as a starting point. If it does not fit, go one size down. A big model squeezed in until memory is full is actually slower than a smaller model with room to spare. With a graphics card smaller than 24GB, [add a smaller model yourself](llm.md#adding-a-model-yourself) or use [Chat model - external service](api-mode.md).
 
-A downloaded model goes into `Models/LLM/<model name>/` together with the file used to see pictures. After downloading, choose it on the Chat model tab and press [Apply settings].
+Each row downloads two files into the same folder along with the main file.
 
-Rows marked `Not uploaded yet` have no files uploaded yet and cannot be downloaded. When no chat model can be downloaded at all, `No chat model can be downloaded yet - you can add a model you downloaded yourself or use an external service` appears with a [See how ↗] link. See [Adding a model yourself](llm.md#adding-a-model-yourself) or [Chat model - external service](api-mode.md).
+| File | What it does |
+|---|---|
+| Picture file (`mmproj-F16.gguf`) | Used to look at photos and the screen. **Without it the server will not start** |
+| Faster-replies file (`mtp-Qwen3.8-27B-Q4_0.gguf`) | Used when you turn on 'Show advanced' and set [Fast generation (MTP)](llm.md#performance--memory) to `Yes` under 'Performance & memory' on the Chat model tab. It starts off, and chatting works without it |
+
+Each size goes into its own folder (such as `Models/LLM/Qwen38_27b_q4/` - the row's '▸ Details' shows the location and the original name). After downloading, choose that folder on the Chat model tab and press [Apply settings]. When the [model file summary](llm.md#model-file-summary) line (shown with 'Show advanced' on) has a check mark on all of `Core · mmproj · MTP`, everything is there.
+
+The 16-bit main file is split into two parts (`…-00001-of-00002.gguf` and `…-00002-of-00002.gguf`). Both must be in the same folder for it to start, and the Chat model tab shows the first part as the main file. The graphics memory estimate counts both parts.
 
 ## Character style (LoRA)
 
 ![Character style sub-tab](../images/server/library-lora.png)
 
-Files that give the character its way of talking. They are grouped by character (Lucia and Hiyori, shown with their Korean names `루시아` and `히요리`), and each row is named after the chat model it pairs with (such as `For Gemma4 31B`).
+Files that give the character its way of talking. There is currently one, Hiyori's (the group heading shows the Korean name `히요리`), and each row is named after the chat model size it pairs with (such as `For Qwen3.8 27B 8-bit`). There is one style file per character and it fits all four sizes - each size has its own row because the file has to go into that size's model folder.
 
-A character style must match its chat model. **Download the chat model you want first, then the style made for the same size.** It is saved inside that chat model's folder and can then be chosen under 'Character style (LoRA)' on the Chat model tab. Under its name, each row says whether you have its chat model: `Matches a chat model you have downloaded`, or `Its chat model is not downloaded yet - you need that model to use this`. The save location and the file naming rules for files you add yourself are under the row's '▸ Details'. Like chat models, rows marked `Not uploaded yet` cannot be downloaded yet, and when there are none at all it says `No character style (LoRA) can be downloaded yet - without one, the character talks in its original style`.
+A character style must match its chat model. **Download the chat model you want first, then the row for the same size.** It is saved inside that chat model's folder and can then be chosen under 'Character style (LoRA)' on the Chat model tab. Under its name, each row says whether you have its chat model: `Matches a chat model you have downloaded`, or `Its chat model is not downloaded yet - you need that model to use this`. The save location and the file naming rules for files you add yourself are under the row's '▸ Details'. Without a character style, the character talks in its original style.
 
 A character style changes only how the character talks. Its name, personality and relationship are set on the [Character](character.md) tab.
 
@@ -101,3 +107,4 @@ When the control panel opens, it checks once for a new chat engine version. If t
 | Step ① of 'First-time setup' on Home lists missing files | Click [Download all] on this tab |
 | The NVIDIA-only engine cannot be downloaded | Read the reason under '▸ Details'. If the driver is too old, update the NVIDIA driver; if your card is not NVIDIA, you do not need it |
 | A downloaded model does not show on the Chat model tab | Click [Refresh list] on the Chat model tab |
+| Qwen3.8 27B 16-bit does not start | Check that both parts of the main file are in its folder. If either is missing, the row goes back to `Not downloaded` - clicking [Download] only checks the size and hash of the files already there and downloads just the missing one |

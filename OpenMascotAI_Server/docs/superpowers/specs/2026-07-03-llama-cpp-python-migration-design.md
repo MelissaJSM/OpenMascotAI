@@ -2,7 +2,7 @@
 
 ## 배경 및 목적
 
-Project Lucia Server의 LLM 추론 백엔드는 현재 `exllamav3`를 사용한다. exllamav3는 업스트림 라이브러리의 개발/버그수정 속도가 느려 최신 모델 아키텍처(Gemma4 등) 대응이 늦어지는 문제가 있다. 이를 `llama-cpp-python`(GGUF 포맷) 기반으로 완전히 교체한다.
+Project Lucia Server의 LLM 추론 백엔드는 현재 `exllamav3`를 사용한다. exllamav3는 업스트림 라이브러리의 개발/버그수정 속도가 느려 최신 모델 아키텍처 대응이 늦어지는 문제가 있다. 이를 `llama-cpp-python`(GGUF 포맷) 기반으로 완전히 교체한다.
 
 - GGUF 모델 변환/HuggingFace 업로드는 사용자가 별도로 진행한다. 이 작업 범위는 **코드/UI/설정 계층 교체**로 한정한다.
 - 기존 `Core/ExLlamaV3/` 백엔드는 완전히 제거하고, 전환 스위치나 폴백은 두지 않는다.

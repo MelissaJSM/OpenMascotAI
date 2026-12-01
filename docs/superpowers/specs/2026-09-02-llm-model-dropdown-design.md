@@ -9,7 +9,7 @@
 LLM 탭의 "폴더 찾기 → 자동 선택 → mmproj/LoRA/MTP 각각 찾기/해제" 흐름을 없애고,
 `Models/LLM/` 하위 폴더를 드롭다운으로 골라 코어·mmproj·MTP를 자동 배정한다.
 LoRA는 선택한 모델 폴더 안의 `*lora*.gguf`를 두 번째 드롭다운으로 고른다("(없음)" = 순정).
-라이브러리 탭에 "LoRA" 하위 탭을 신설해 캐릭터(루시아·히요리) × Gemma4 5사이즈 = 10항목을
+라이브러리 탭에 "LoRA" 하위 탭을 신설해 캐릭터(루시아·히요리) × 모델 5사이즈 = 10항목을
 `hf_files` 방식으로 받되, 저장 위치는 해당 모델 폴더다. 파일명 규칙은
 `{캐릭터}-{모델키 소문자}.lora.gguf`이며 UI 툴팁이 이 규칙을 안내한다.
 
@@ -28,9 +28,9 @@ LoRA는 선택한 모델 폴더 안의 `*lora*.gguf`를 두 번째 드롭다운�
 - 기동 검증 `Core/LlamaCpp/server_args.resolve_model_files(model_dir, mmproj_override, lora_path, stock_mode, mtp_path)`:
   mmproj는 지정값 우선·없으면 폴더 자동 탐색(필수), LoRA/MTP는 지정 시 존재 검사. 감독자
   `supervisor_launch._resolve_llm_models`가 호출. `concept_gen._spawn_llama`는 `stock_mode=True` 고정.
-- 다운로드: `HfRepoJob`은 `Gemma`/`Phi4` 키를 `Models/LLM/<키>/`에 저장. `HfFilesJob`(Asr)은
+- 다운로드: `HfRepoJob`은 `Model`/`Phi4` 키를 `Models/LLM/<키>/`에 저장. `HfFilesJob`(Asr)은
   지정 파일만 받고 `installed()`(파일 전부 존재)로 설치 판정. 등록부 `build_default_registry()`의
-  Gemma4 QAT 5종은 리포 ID가 전부 빈 문자열(미업로드) — 클릭 시 안내만 표시.
+  QAT 모델 5종은 리포 ID가 전부 빈 문자열(미업로드) — 클릭 시 안내만 표시.
 - 설정: `LLM.LOCATION`(폴더)·`LOCATION_MODEL`(코어 파일명)·`MMPROJ_PATH`·`LORA_PATH`·`MTP_PATH`
   (절대경로)·`MTP_ENABLED`·`STOCK_MODE`·`SWA_FULL`. DB 컬럼 `llm_location`·`llm_model_file`·
   `llm_mmproj_path`·`llm_lora_path`·`llm_mtp_path`·`llm_mtp_enabled`·`llm_stock_mode`·`llm_swa_full`.
@@ -48,10 +48,10 @@ LoRA는 선택한 모델 폴더 안의 `*lora*.gguf`를 두 번째 드롭다운�
 {
   "root": "C:/.../Models/LLM",
   "models": [
-    {"id": "Gemma4_31b", "folder": "C:/.../Models/LLM/Gemma4_31b",
-     "model_file": "gemma-4-31b-it-qat-q4_0.gguf",
+    {"id": "Model_31b", "folder": "C:/.../Models/LLM/Model_31b",
+     "model_file": "model-31b-it-qat-q4_0.gguf",
      "mmproj": "C:/.../mmproj-....gguf", "mtp": null,
-     "loras": [{"name": "lucia-gemma4_31b.lora.gguf", "path": "C:/.../lucia-gemma4_31b.lora.gguf"}],
+     "loras": [{"name": "lucia-model_31b.lora.gguf", "path": "C:/.../lucia-model_31b.lora.gguf"}],
      "status": "ok", "problem": ""},
     {"id": "Broken", "folder": "...", "model_file": null, "mmproj": null, "mtp": null,
      "loras": [], "status": "invalid", "problem": "코어 GGUF 없음"}
@@ -98,8 +98,8 @@ LoRA 경로 또는 "". `resolve_model_files`·감독자·`build_server_args`는 
 "모델 지정" 카드:
 
 ```
-모델   [드롭다운: Gemma4_31b ▾]   [새로고침]
-       코어: gemma-4-31b-it-qat-q4_0.gguf · mmproj ✓ · MTP 없음
+모델   [드롭다운: Model_31b ▾]   [새로고침]
+       코어: model-31b-it-qat-q4_0.gguf · mmproj ✓ · MTP 없음
 LoRA   [드롭다운: (없음) ▾]                        ← title 툴팁: 파일명 규칙
 MTP 사용  (네)(아니오)   ← MTP 파일 없으면 비활성 + 아니오
 SWA 전체 캐시  (네)(아니오)   ← 그대로
@@ -110,7 +110,7 @@ SWA 전체 캐시  (네)(아니오)   ← 그대로
 - 요약 줄은 선택 항목의 `model_file`·`mmproj`·`mtp` 유무로 그린다(경로는 노출하지 않는다 — 폴더 안이므로).
 - LoRA 드롭다운: `"(없음)"` + 선택 폴더의 `loras[].name`. 모델을 바꾸면 목록을 다시 채우고, 이전에
   저장된 `LORA_PATH`가 새 목록에 있으면 유지, 없으면 "(없음)". `title`:
-  `"모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다."`
+  `"모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-model_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다."`
   모델 드롭다운의 `title`: `"Models/LLM/ 바로 아래 폴더를 나열합니다. 직접 넣은 모델도 폴더째 두면 보입니다(코어 GGUF + mmproj GGUF 필수, MTP·LoRA 선택)."`
 - `applyConfig(data)`: 드롭다운 값을 `data.LOCATION`으로 맞춘다(목록 로드 전에 오면 보류해 두었다가
   목록 도착 후 적용). `LORA_PATH`·`MTP_ENABLED`도 같은 방식.
@@ -123,8 +123,8 @@ SWA 전체 캐시  (네)(아니오)   ← 그대로
 ## 5. 라이브러리 탭 "LoRA" 하위 탭
 
 - 등록부(`Core/manager/registry.py`): `LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))`,
-  `LORA_REPOS = {"lucia": "", "hiyori": ""}`(미업로드 = 빈 문자열, 업로드 후 `MelissaJ/lucia-gemma4-lora-gguf` 형태로 채움),
-  `lora_filename(character, size_key) -> f"{character}-{size_key.lower()}.lora.gguf"`(예: `lucia-gemma4_31b.lora.gguf`),
+  `LORA_REPOS = {"lucia": "", "hiyori": ""}`(미업로드 = 빈 문자열, 업로드 후 리포 ID로 채움),
+  `lora_filename(character, size_key) -> f"{character}-{size_key.lower()}.lora.gguf"`(예: `lucia-model_31b.lora.gguf`),
   `build_lora_items() -> list[EssentialItem]`: 캐릭터 × `_QAT_SIZE_KEYS` 순으로 10개,
   `key=f"Lora_{character}_{size_key}"`, `kind="hf_files"`, `source=LORA_REPOS[character]`,
   `save_dir=os.path.join(DOWNLOAD_DIR, "LLM", size_key)`, `files=(lora_filename(...),)`.
@@ -133,8 +133,8 @@ SWA 전체 캐시  (네)(아니오)   ← 그대로
   `"상태: 미업로드 (아직 다운로드할 수 없습니다)"`를 보고하고 끝낸다(현재는 빈 리포로 HfApi를 부른다 — 이 가드를 추가).
   `save_dir`이 없으면 만든다(모델보다 LoRA를 먼저 받아도 된다).
 - UI(`library.js`): 하위 탭 버튼 `LoRA` 추가, `LORA_KEYS` 10개를 `rowHtml`로 그린다.
-  제목 `"루시아 LoRA — Gemma4 31B"`(캐릭터 라벨 + `ROW_TITLES`의 사이즈 라벨에서 "(QAT)" 제외).
-  카드 `title` 툴팁: `"저장 위치: Models/LLM/Gemma4_31b/ · 파일명: lucia-gemma4_31b.lora.gguf · 리포: (미업로드)"`.
+  제목 `"루시아 LoRA — 31B 모델"`(캐릭터 라벨 + `ROW_TITLES`의 사이즈 라벨에서 "(QAT)" 제외).
+  카드 `title` 툴팁: `"저장 위치: Models/LLM/Model_31b/ · 파일명: lucia-model_31b.lora.gguf · 리포: (미업로드)"`.
   키·라벨·파일명은 `state.lora_items`(관리 서버 `/api/state`가 등록부에서 내려줌)로 받아 그린다 —
   JS에 규칙을 중복 기재하지 않는다.
 - 다운로드 완료 시 LLM 탭 목록 자동 갱신(§4)으로 LoRA 드롭다운에 바로 나타난다.
@@ -157,5 +157,5 @@ SWA 전체 캐시  (네)(아니오)   ← 그대로
 
 - LoRA GGUF 메타데이터(아키텍처)로 모델 호환 검증 — 폴더 안에 있으면 호환으로 간주.
 - 외부 경로 "사용자 지정 폴더" 예외 항목(B안) — 채택하지 않음.
-- Gemma4 QAT·LoRA HF 리포 실제 업로드와 리포 ID 채우기 — 업로드 후 등록부 상수만 갱신.
+- QAT 모델·LoRA HF 리포 실제 업로드와 리포 ID 채우기 — 업로드 후 등록부 상수만 갱신.
 - 클라이언트(Unity) 변경 없음.

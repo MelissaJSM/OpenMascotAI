@@ -26,7 +26,7 @@ logger = logging.getLogger("server.llm")
 # 로컬 llama-server 주소·모델 별칭 — supervisor가 기동 시 환경변수로 넘긴다(없으면 기본 포트 3982).
 # 로컬 전용 엔드포인트(/health·/lora-adapters·/apply-template·/tokenize)는 이 URL을 직접 쓴다.
 LLAMA_SERVER_URL = os.environ.get("LLAMA_SERVER_URL", "http://127.0.0.1:3982")
-LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "lucia_gemma-4_31b_8_0")
+LLAMA_SERVER_MODEL = os.environ.get("LLAMA_SERVER_MODEL", "local-llm")
 
 # 로컬 LLM 호출 직렬화 락 — 단일 GPU에 채팅·관찰·기억 추출이 겹치지 않게. 스트리밍 제너레이터는 소진/close까지 보유한다.
 model_lock = threading.Lock()

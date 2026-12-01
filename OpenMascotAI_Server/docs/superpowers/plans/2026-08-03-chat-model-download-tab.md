@@ -1,20 +1,20 @@
-# Gemma4_QAT 다운로드 탭 재구성 구현 계획
+# 대화 모델 다운로드 탭 재구성 구현 계획
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 라이브러리 탭의 모델 다운로드를 [필수 파일, Gemma4_QAT] 2개 탭으로 줄이고, Gemma4_QAT 탭에 E2B/E4B/12B/26B(A4B)/31B 사이즈당 단일 다운로드 행 5개만 둔다.
+**Goal:** 라이브러리 탭의 모델 다운로드를 [필수 파일, Model_QAT] 2개 탭으로 줄이고, Model_QAT 탭에 E2B/E4B/12B/26B(A4B)/31B 사이즈당 단일 다운로드 행 5개만 둔다.
 
-**Architecture:** 위젯 이름 규약(`{key}DownloadButton` 등 7종) 기반 자동 바인딩 구조는 그대로 두고, (1) 레지스트리를 5키로 축소, (2) NavController에서 Gemma 스택 네비게이션 제거, (3) `Ui/untitled.ui`에서 Gemma 탭 4개(tab_7/tab_14/tab_8/tab_15, 약 12,000줄)를 스크립트로 삭제하고 새 Gemma4_QAT 탭 XML을 삽입한다.
+**Architecture:** 위젯 이름 규약(`{key}DownloadButton` 등 7종) 기반 자동 바인딩 구조는 그대로 두고, (1) 레지스트리를 5키로 축소, (2) NavController에서 모델 스택 네비게이션 제거, (3) `Ui/untitled.ui`에서 옛 모델 탭 4개(tab_7/tab_14/tab_8/tab_15, 약 12,000줄)를 스크립트로 삭제하고 새 Model_QAT 탭 XML을 삽입한다.
 
 **Tech Stack:** Python 3.13(시스템 python, PyQt5 설치됨), PyQt5(.ui는 `uic.loadUi`로 로드), pytest (`pytest.ini`: testpaths=tests, pythonpath=.)
 
-**스펙:** `docs/superpowers/specs/2026-08-03-gemma4-qat-download-tab-design.md`
+**스펙:** `docs/superpowers/specs/2026-08-03-chat-model-download-tab-design.md`
 
 **주의(git):** 이 저장소는 홈 디렉터리가 리포 루트다. `git add`는 반드시 프로젝트 상대 경로만 지정하고, git 명령은 느릴 수 있으니 타임아웃을 5~10분으로 잡는다. 커밋이 타임아웃돼도 실제로는 완료됐을 수 있으니 재시도 전에 `git log --oneline -1 -- <파일>`로 확인한다.
 
 **확정 키/이름:**
-- 레지스트리·위젯 접두어: `Gemma4_e2b`, `Gemma4_e4b`, `Gemma4_12b`, `Gemma4_26b_a4b`, `Gemma4_31b`
-- 탭 이름: `Gemma4_QAT`, url_map은 전부 빈 문자열(미업로드 → 클릭 시 안내)
+- 레지스트리·위젯 접두어: `Model_e2b`, `Model_e4b`, `Model_12b`, `Model_26b_a4b`, `Model_31b`
+- 탭 이름: `Model_QAT`, url_map은 전부 빈 문자열(미업로드 → 클릭 시 안내)
 
 ---
 
@@ -29,11 +29,11 @@
 `tests/test_model_registrys.py`에서 `test_gguf_quant_levels_present`(27-30행)를 삭제하고, 그 자리에 아래 두 테스트를 추가한다:
 
 ```python
-_QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"]
+_QAT_KEYS = ["Model_e2b", "Model_e4b", "Model_12b", "Model_26b_a4b", "Model_31b"]
 
 
 def test_registry_is_exactly_the_five_qat_sizes():
-    """다운로드 탭 축소: Gemma4 QAT 단일본 5종만 남긴다 (양자화 조합·Origin 제거)."""
+    """다운로드 탭 축소: QAT 단일본 5종만 남긴다 (양자화 조합·Origin 제거)."""
     registry = build_default_registry()
     assert registry.items == _QAT_KEYS
 
@@ -53,16 +53,16 @@ Expected: `test_registry_is_exactly_the_five_qat_sizes` FAIL (items가 옛 조�
 
 - [ ] **Step 3: 최소 구현**
 
-`Ui/model_registrys.py`의 24-48행(`_QUANT_LEVELS`, `_SIZE_TIERS`, `_GEMMA4_TIERS`, `_build_size_items`, `build_default_registry`)을 아래로 교체한다:
+`Ui/model_registrys.py`의 24-48행(`_QUANT_LEVELS`, `_SIZE_TIERS`, `_MODEL_TIERS`, `_build_size_items`, `build_default_registry`)을 아래로 교체한다:
 
 ```python
-# Gemma4 QAT 단일본 — 사이즈당 1항목 (양자화 선택·Hiyori/Origin 구분 없음)
+# QAT 단일본 — 사이즈당 1항목 (양자화 선택·Hiyori/Origin 구분 없음)
 _QAT_SIZE_KEYS = [
-    "Gemma4_e2b",
-    "Gemma4_e4b",
-    "Gemma4_12b",
-    "Gemma4_26b_a4b",
-    "Gemma4_31b",
+    "Model_e2b",
+    "Model_e4b",
+    "Model_12b",
+    "Model_26b_a4b",
+    "Model_31b",
 ]
 
 
@@ -74,7 +74,7 @@ def build_default_registry() -> ModelRegistry:
                          url_map={key: "" for key in _QAT_SIZE_KEYS})
 ```
 
-파일 상단 주석(4-5행)의 "GGUF 양자화 레벨(Q4_K_M/...)로 구성" 문구를 "Gemma4 QAT 단일본(사이즈당 1항목)으로 구성"으로 고친다. `import` 중 더 이상 안 쓰는 것은 없다(`os`/`platform`/`server_config`는 필수 파일 레지스트리가 사용).
+파일 상단 주석(4-5행)의 "GGUF 양자화 레벨(Q4_K_M/...)로 구성" 문구를 "QAT 단일본(사이즈당 1항목)으로 구성"으로 고친다. `import` 중 더 이상 안 쓰는 것은 없다(`os`/`platform`/`server_config`는 필수 파일 레지스트리가 사용).
 
 - [ ] **Step 4: 통과 확인**
 
@@ -90,12 +90,12 @@ Expected: 전부 PASS (컨트롤러는 items를 순회하며 위젯 없는 키�
 
 ```bash
 git add Ui/model_registrys.py tests/test_model_registrys.py
-git commit -m "feat: 모델 레지스트리를 Gemma4 QAT 5키로 축소"
+git commit -m "feat: 모델 레지스트리를 QAT 5키로 축소"
 ```
 
 ---
 
-### Task 2: NavController에서 Gemma 스택 네비게이션 제거
+### Task 2: NavController에서 모델 스택 네비게이션 제거
 
 **Files:**
 - Modify: `Ui/nav_controller.py` (전체 교체)
@@ -129,11 +129,11 @@ def _make_root(qapp):
     return root
 
 
-def test_llm_page_toggle_works_without_gemma_widgets(qapp):
-    """Gemma 탭 삭제 후에도 LLM 일반/고급 전환은 동작해야 한다.
+def test_llm_page_toggle_works_without_model_widgets(qapp):
+    """모델 탭 삭제 후에도 LLM 일반/고급 전환은 동작해야 한다.
 
-    회귀 재현: 과거 required_widgets 검사에 Gemma 위젯 12종이 들어 있어,
-    Gemma 위젯이 없으면 조기 반환으로 LLM 버튼 연결까지 통째로 건너뛰었다."""
+    회귀 재현: 과거 required_widgets 검사에 모델 위젯 12종이 들어 있어,
+    모델 위젯이 없으면 조기 반환으로 LLM 버튼 연결까지 통째로 건너뛰었다."""
     root = _make_root(qapp)
     NavController(root)
     assert root.LLMstackedWidget.currentIndex() == 0
@@ -151,7 +151,7 @@ def test_missing_llm_widgets_do_not_crash(qapp):
 - [ ] **Step 2: 실패 확인**
 
 Run: `python -m pytest tests/test_nav_controller.py -q`
-Expected: `test_llm_page_toggle_works_without_gemma_widgets` FAIL — 현재 구현은 Gemma 위젯이 없으면 조기 반환하므로 클릭해도 인덱스가 0에 머문다. `test_missing_llm_widgets_do_not_crash`는 PASS.
+Expected: `test_llm_page_toggle_works_without_model_widgets` FAIL — 현재 구현은 모델 위젯이 없으면 조기 반환하므로 클릭해도 인덱스가 0에 머문다. `test_missing_llm_widgets_do_not_crash`는 PASS.
 
 - [ ] **Step 3: 구현 (파일 전체 교체)**
 
@@ -161,7 +161,7 @@ Expected: `test_llm_page_toggle_works_without_gemma_widgets` FAIL — 현재 구
 # ──────────────────────────────────────────────────────────────────────────────
 # Ui/nav_controller.py
 # StackedWidget 페이지 전환(네비게이션) 컨트롤러.
-# 현재는 LLM 탭의 일반/고급 전환만 담당한다 (모델 다운로드 탭은 Gemma4_QAT
+# 현재는 LLM 탭의 일반/고급 전환만 담당한다 (모델 다운로드 탭은 Model_QAT
 # 단일 페이지 구성이라 페이지 이동이 없다).
 # ──────────────────────────────────────────────────────────────────────────────
 import logging
@@ -210,12 +210,12 @@ Expected: 2 PASS
 
 ```bash
 git add Ui/nav_controller.py tests/test_nav_controller.py
-git commit -m "refactor: NavController에서 Gemma 스택 네비게이션 제거 — LLM 전환만 유지"
+git commit -m "refactor: NavController에서 모델 스택 네비게이션 제거 — LLM 전환만 유지"
 ```
 
 ---
 
-### Task 3: untitled.ui 수술 — Gemma 탭 4개 삭제 + Gemma4_QAT 탭 삽입
+### Task 3: untitled.ui 수술 — 옛 모델 탭 4개 삭제 + Model_QAT 탭 삽입
 
 **Files:**
 - Modify: `Ui/untitled.ui` (tab_7/tab_14/tab_8/tab_15 삭제, 새 탭 삽입, groupBox_2 툴팁 갱신)
@@ -227,32 +227,32 @@ git commit -m "refactor: NavController에서 Gemma 스택 네비게이션 제거
 `tests/test_ui_layout.py` 끝에 추가한다:
 
 ```python
-_QAT_KEYS = ("Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b")
+_QAT_KEYS = ("Model_e2b", "Model_e4b", "Model_12b", "Model_26b_a4b", "Model_31b")
 
 
 def test_model_tab_list_is_essential_plus_qat_only(main_ui):
-    """모델 다운로드 내부 탭은 [필수 파일, Gemma4_QAT] 정확히 2개여야 한다."""
+    """모델 다운로드 내부 탭은 [필수 파일, Model_QAT] 정확히 2개여야 한다."""
     titles = [main_ui.ModelTabList.tabText(i) for i in range(main_ui.ModelTabList.count())]
-    assert titles == ["필수 파일", "Gemma4_QAT"]
+    assert titles == ["필수 파일", "Model_QAT"]
 
 
-def test_gemma4_qat_tab_has_all_download_rows(main_ui):
+def test_model_qat_tab_has_all_download_rows(main_ui):
     """QAT 5종 각각에 다운로드 위젯 7종 세트가 있어야 바인딩 규약이 성립한다."""
     qat_page = main_ui.ModelTabList.widget(1)
     for key in _QAT_KEYS:
         for suffix in _DL_WIDGET_SUFFIXES:
             assert hasattr(main_ui, key + suffix), f"{key}{suffix} 누락"
             widget = getattr(main_ui, key + suffix)
-            assert qat_page.isAncestorOf(widget), f"{key}{suffix}가 Gemma4_QAT 탭 밖에 있음"
+            assert qat_page.isAncestorOf(widget), f"{key}{suffix}가 Model_QAT 탭 밖에 있음"
 
 
-def test_legacy_gemma_tabs_and_nav_widgets_removed(main_ui):
-    """옛 Gemma 탭의 스택/이전·다음 버튼 잔재가 없어야 한다 (죽은 위젯 방지)."""
-    for name in ("Gemma3StackedWidget", "Gemma4StackedWidget",
-                 "Gemma3OriginStackedWidget", "Gemma4OriginStackedWidget",
-                 "Gemma3PrevButton", "Gemma3NextButton",
-                 "Gemma4PrevButton", "Gemma4NextButton",
-                 "Gemma3_27b_2_0DownloadButton", "Gemma4_31b_2_0DownloadButton"):
+def test_legacy_model_tabs_and_nav_widgets_removed(main_ui):
+    """옛 모델 탭의 스택/이전·다음 버튼 잔재가 없어야 한다 (죽은 위젯 방지)."""
+    for name in ("OldModelStackedWidget", "ModelStackedWidget",
+                 "OldModelOriginStackedWidget", "ModelOriginStackedWidget",
+                 "OldModelPrevButton", "OldModelNextButton",
+                 "ModelPrevButton", "ModelNextButton",
+                 "OldModel_27b_2_0DownloadButton", "Model_31b_2_0DownloadButton"):
         assert not hasattr(main_ui, name), f"{name} 잔재 존재"
 ```
 
@@ -267,16 +267,16 @@ Expected: 새 테스트 3개 FAIL (탭이 5개, QAT 위젯 없음, 옛 위젯 �
 
 ```python
 # -*- coding: utf-8 -*-
-"""untitled.ui에서 Gemma 탭 4개(tab_7/tab_14/tab_8/tab_15)를 삭제하고
-그 자리에 Gemma4_QAT 탭을 삽입한다. 프로젝트 루트에서 실행."""
+"""untitled.ui에서 옛 모델 탭 4개(tab_7/tab_14/tab_8/tab_15)를 삭제하고
+그 자리에 Model_QAT 탭을 삽입한다. 프로젝트 루트에서 실행."""
 import re
 from pathlib import Path
 
 UI = Path("Ui/untitled.ui")
 lines = UI.read_text(encoding="utf-8").splitlines(keepends=True)
 
-TITLES = {"tab_7": "Gemma3_Hiyori", "tab_14": "Gemma3_Origin",
-          "tab_8": "Gemma4_Hiyori", "tab_15": "Gemma4_Origin"}
+TITLES = {"tab_7": "OldModel_Hiyori", "tab_14": "OldModel_Origin",
+          "tab_8": "Model_Hiyori", "tab_15": "Model_Origin"}
 
 
 def find_widget_block(name):
@@ -305,11 +305,11 @@ for (s1, e1), (s2, e2) in zip(spans, spans[1:]):
     assert e1 < s2, "탭 블록이 겹침"
 
 SIZES = [
-    ("Gemma4_e2b", "Gemma4 E2B (QAT)"),
-    ("Gemma4_e4b", "Gemma4 E4B (QAT)"),
-    ("Gemma4_12b", "Gemma4 12B (QAT)"),
-    ("Gemma4_26b_a4b", "Gemma4 26B-A4B (QAT)"),
-    ("Gemma4_31b", "Gemma4 31B (QAT)"),
+    ("Model_e2b", "E2B 모델 (QAT)"),
+    ("Model_e4b", "E4B 모델 (QAT)"),
+    ("Model_12b", "12B 모델 (QAT)"),
+    ("Model_26b_a4b", "26B-A4B 모델 (QAT)"),
+    ("Model_31b", "31B 모델 (QAT)"),
 ]
 
 GROUP_TMPL = """<item>
@@ -451,13 +451,13 @@ GROUP_TMPL = """<item>
 
 groups = "".join(GROUP_TMPL.format(key=key, title=title) for key, title in SIZES)
 
-NEW_TAB = ("""          <widget class="QWidget" name="Gemma4QatTab">
+NEW_TAB = ("""          <widget class="QWidget" name="ModelQatTab">
            <attribute name="title">
-            <string>Gemma4_QAT</string>
+            <string>Model_QAT</string>
            </attribute>
-           <layout class="QVBoxLayout" name="gemma4QatTabLayout">
+           <layout class="QVBoxLayout" name="modelQatTabLayout">
 """ + groups + """<item>
- <spacer name="gemma4QatSpacer">
+ <spacer name="modelQatSpacer">
   <property name="orientation">
    <enum>Qt::Vertical</enum>
   </property>
@@ -485,7 +485,7 @@ print(f"done — 새 파일 줄 수: {len(lines)}")
 Run: `python <scratchpad>/rebuild_qat_tab.py`
 Expected: `done — 새 파일 줄 수: ...` (기존 17,829줄에서 약 12,000줄 감소)
 
-Run: `python -c "import sys; from PyQt5 import uic; from PyQt5.QtWidgets import QApplication; app=QApplication(sys.argv[:1]); ui=uic.loadUi('Ui/untitled.ui'); print('load ok', ui.Gemma4_31bDownloadButton is not None)"`
+Run: `python -c "import sys; from PyQt5 import uic; from PyQt5.QtWidgets import QApplication; app=QApplication(sys.argv[:1]); ui=uic.loadUi('Ui/untitled.ui'); print('load ok', ui.Model_31bDownloadButton is not None)"`
 Expected: `load ok True` (XML이 깨졌으면 여기서 예외)
 
 - [ ] **Step 5: groupBox_2 툴팁에서 Hiyori/Origin 설명 제거**
@@ -499,7 +499,7 @@ Expected: `load ok True` (XML이 깨졌으면 여기서 예외)
 
 교체:
 ```
-<string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;모델을 다운로드합니다&lt;/p&gt;&lt;p&gt;필수 파일: llama.cpp·GptSoVits·ffmpeg(윈도우)·감정분석·검색분류 (구동 필수)&lt;/p&gt;&lt;p&gt;Gemma4_QAT: 사이즈별 QAT 단일본 (E2B/E4B/12B/26B-A4B/31B)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+<string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;모델을 다운로드합니다&lt;/p&gt;&lt;p&gt;필수 파일: llama.cpp·GptSoVits·ffmpeg(윈도우)·감정분석·검색분류 (구동 필수)&lt;/p&gt;&lt;p&gt;Model_QAT: 사이즈별 QAT 단일본 (E2B/E4B/12B/26B-A4B/31B)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
 ```
 
 - [ ] **Step 6: 통과 확인**
@@ -511,7 +511,7 @@ Expected: 전부 PASS
 
 ```bash
 git add Ui/untitled.ui tests/test_ui_layout.py
-git commit -m "feat: 다운로드 탭을 필수 파일 + Gemma4_QAT 2개로 축소 — QAT 5행 신설"
+git commit -m "feat: 다운로드 탭을 필수 파일 + Model_QAT 2개로 축소 — QAT 5행 신설"
 ```
 
 ---

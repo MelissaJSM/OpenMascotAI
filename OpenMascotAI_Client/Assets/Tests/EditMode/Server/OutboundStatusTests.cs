@@ -6,7 +6,7 @@ namespace OpenMascotAI.Server.Protocol.Tests
     /// <summary>외부 전송 표시(보고서 F5) — /health의 llm_mode·api_preset·web_tools 해석과 상태 줄 꼬리·상태등 표시·라벨 줄.</summary>
     public class OutboundStatusTests
     {
-        const string OldServer = "{\"status\":\"ok\",\"version\":\"1.2.0\",\"model_name\":\"gemma\",\"character_name\":\"x\"}";
+        const string OldServer = "{\"status\":\"ok\",\"version\":\"1.2.0\",\"model_name\":\"old\",\"character_name\":\"x\"}";
         const string Local = "{\"status\":\"ok\",\"model_name\":\"m\",\"character_name\":\"c\",\"llm_mode\":\"local\",\"api_preset\":\"\",\"web_tools\":false,\"tts_enabled\":true}";
         const string LocalWeb = "{\"status\":\"ok\",\"llm_mode\":\"local\",\"api_preset\":\"\",\"web_tools\":true,\"tts_enabled\":true}";
         const string ApiWeb = "{\"status\":\"ok\",\"llm_mode\":\"api\",\"api_preset\":\"openai\",\"web_tools\":true,\"tts_enabled\":false}";

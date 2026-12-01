@@ -16,11 +16,11 @@ from Core.runtime.ui_text import ui_text
 
 # llama-server 슬롯 수 — Core/llm/payload의 SLOT_*(요청 종류별 id_slot) 계약의 상한.
 # 슬롯 0 = 채팅 단독, 슬롯 1 = 관찰·요약·알림 공유.
-# 실측(2026-08-21, gemma-4 31B): kv_unified(자동 기본)에서는 다른 슬롯의 요청(텍스트든
+# 실측(2026-08-21, 31B 모델): kv_unified(자동 기본)에서는 다른 슬롯의 요청(텍스트든
 # 이미지든)이 끝나면 채팅 슬롯의 KV 캐시가 통째로 사라져(cache_n=0) 슬롯 고정이
 # 무의미했다. --no-kv-unified(슬롯별 독립 KV)에서만 보존된다. 슬롯별 컨텍스트는
 # -c를 슬롯 수로 균등 분할하므로 -c = LLM_N_SLOTS × CONTEXT로 넘긴다(llm_total_context).
-# 실측(gemma-4 31B, f16 KV): -np 2 -c 2×10240 → VRAM 24.7GB(unified 14336의 25.4GB보다 낮음),
+# 실측(31B 모델, f16 KV): -np 2 -c 2×10240 → VRAM 24.7GB(unified 14336의 25.4GB보다 낮음),
 # -np 4 -c 4×10240 → 28.7GB. 두 점의 기울기 = 총 컨텍스트 1024토큰당 약 0.2GB.
 # CONTEXT 기본값이 12288로 오른 뒤(2026-08-27) 추정: -np 2 → 약 25.5GB, -np 4 → 약 30.3GB.
 # 13312로 오른 뒤(2026-09-11) 추정: -np 2 → 약 25.9GB, -np 4 → 약 31.1GB.
@@ -69,8 +69,8 @@ def build_server_args(
     콜론**에서 잘라내므로 Windows 절대경로(`C:\\...`)를 그대로 넣으면 드라이브 문자에서
     깨진다. 호출자가 LoRA 파일이 있는 폴더로 작업 디렉터리를 옮기고 파일명만 넘겨야 한다.
 
-    mtp_enabled=True면 --spec-type draft-mtp를 전달한다. mtp_path가 있으면(분리형,
-    Gemma4류) --spec-draft-model로 함께 전달하고, 없으면(통합형, Qwen류) 타입만 켠다.
+    mtp_enabled=True면 --spec-type draft-mtp를 전달한다. mtp_path가 있으면(분리형 — Qwen3.8 27B의
+    mtp-*.gguf) --spec-draft-model로 함께 전달하고, 없으면(통합형) 타입만 켠다.
     --spec-draft-model은 일반 단일 인자라 --lora-scaled의 콜론 결합 문제가 없다.
     mtp_enabled=False면 mtp_path가 있어도 무시한다.
 

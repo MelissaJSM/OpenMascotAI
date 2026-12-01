@@ -288,7 +288,8 @@
 
 ### 그 밖의 자산
 
-- [ ] 대화 모델·LoRA: `registry.py` 의 Gemma4 QAT 리포 ID와 `LORA_REPOS` 가 비어 있어 라이브러리 탭에 `준비 중` 으로 나옵니다. 받게 하려면 올린 뒤 채웁니다(LoRA는 리포 안 `*.lora.gguf` 중 가장 가까운 것을 고릅니다)
+- [x] 대화 모델: 다운로드 탭은 Qwen3.8 27B(4·6·8·16비트)를 `unsloth/Qwen3.8-27B-GGUF` 에서 본체·mmproj·MTP만 골라 받습니다(2026-12-01 — 사용자 결정으로 이 모델 하나만 둔다). 릴리스 직전에 리포 파일 이름이 그대로인지 확인합니다(`registry.py` `_QWEN38_CORES`)
+- [x] 캐릭터 말투(LoRA): 다운로드 탭은 히요리 LoRA 하나만 `MelissaJ/hiyori_qwen38_27b_gguf-GGUF` 에서 받습니다(2026-12-01 — 사용자 결정). Qwen 네 크기 줄이 리포 안 `hiyori_qwen38_27b_gguf.lora.gguf` 를 각자 모델 폴더에 받습니다. 릴리스 직전에 리포 파일 이름이 그대로인지 확인합니다
 - [ ] llama.cpp: 받는 날의 최신 릴리스를 씁니다. 릴리스 직전에 최신 빌드로 서버 인자가 거부되지 않는지 확인합니다
 - [ ] CUDA 줄: `Core/LlamaCpp/backends.py` 는 12·13 두 줄만 압니다. 릴리스 자산에 `cuda-14.*` 가 나오면 줄을 더하고 `Core/hardware/nvidia_driver.py` 의 드라이버 기준도 함께 확인합니다
 - [ ] 클라이언트 음성 구간 감지 모델 주소는 Hugging Face 커밋 고정 주소입니다(`Server/Downloads/DownloadInfo.cs`)

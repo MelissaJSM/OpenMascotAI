@@ -317,7 +317,7 @@ def test_classify_warning_lines():
     "srv  update_slots: all slots are idle",
     "INFO:     Uvicorn running on http://0.0.0.0:3545 (Press CTRL+C to quit)",
     "INFO:     Application startup complete.",
-    "load_model: loading model 'Models/LLM/gemma.gguf'",
+    "load_model: loading model 'Models/LLM/model.gguf'",
     "TTS 모델 로드 완료",
     "",
 ])
@@ -333,7 +333,7 @@ def test_classify_never_raises():
     # b10186 실측 출력 형식: 타임스탬프 + 레벨 문자(E/W/I) 접두사
     ("0.00.108.394 E srv llama_server: exiting due to model loading error", logging.ERROR),
     ("0.00.045.120 W srv log_server_r: CORS 관련 경고", logging.WARNING),
-    ("0.00.114.901 I srv    load_model: loading model 'Models/LLM/gemma.gguf'", None),
+    ("0.00.114.901 I srv    load_model: loading model 'Models/LLM/model.gguf'", None),
 ])
 def test_classify_llama_server_level_prefix(line, expected):
     """llama-server 자체 로그 레벨 문자(E/W)를 신뢰해 분류한다 (I는 평상)."""

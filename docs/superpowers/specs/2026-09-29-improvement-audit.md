@@ -53,7 +53,7 @@
 
 ### R3. 대화 모델·LoRA 다운로드가 "미업로드" — 확인 · S(업로드는 별도)
 - 근거: `Core/manager/registry.py:57-58`(QAT 5종 URL 빈 값), `:180`(`LORA_REPOS` 빈 값). 설명서는 받을 수 있다고 안내합니다(`install-server.md:78`, `server/library.md:35`).
-- 함께 볼 것: 관리 패널 About이 가리키는 LoRA 리포의 파일명(`lucia_gemma4_31B_qat_gguf.lora.gguf`)이 등록부 규칙(`lucia-gemma4_31b.lora.gguf`, `registry.py:186`)과 달라, 리포 ID만 채우면 "리포에 없는 파일"로 실패합니다.
+- 함께 볼 것: 관리 패널 About이 가리키는 LoRA 리포의 파일명(`lucia_31B_qat_gguf.lora.gguf`)이 등록부 규칙(`lucia-model_31b.lora.gguf`, `registry.py:186`)과 달라, 리포 ID만 채우면 "리포에 없는 파일"로 실패합니다.
 - 순서 주의: 리포 ID를 채우면 D2(취소 시 폴더 삭제)의 범위가 대화 모델 폴더까지 넓어지므로 D2를 먼저 고칩니다.
 
 ### R4. CUDA 13.3 고정 — 업스트림 자산은 13.4 — 실측 · S~M

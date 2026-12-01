@@ -137,7 +137,7 @@ def test_emotion_key_resolves_to_lib_emotion_path(qapp, tmp_path, monkeypatch):
     assert task.save_dir == os.path.join(str(tmp_path / "Lib"), "Emotion")
 ```
 
-(`test_gemma_key_still_routes_to_llm_subfolder`와 `test_tts_branch_is_dead_code_removed`는
+(`test_model_key_still_routes_to_llm_subfolder`와 `test_tts_branch_is_dead_code_removed`는
 LLM/기타 키 동작이 불변임을 보증하므로 그대로 둔다.)
 
 - [ ] **Step 2: 실패 확인**
@@ -164,7 +164,7 @@ import Core.server_config as server_config
             self.save_dir = os.path.join(server_config.LIB_DIR, "Emotion")
         elif "Router" in key:
             self.save_dir = os.path.join(server_config.LIB_DIR, "Search")
-        elif "Gemma" in key or "Phi4" in key:
+        elif "Model" in key or "Phi4" in key:
             self.save_dir = os.path.join(save_dir, "LLM", key)
         else:
             self.save_dir = os.path.join(save_dir, key)

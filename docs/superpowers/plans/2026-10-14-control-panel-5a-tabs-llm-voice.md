@@ -358,13 +358,13 @@ model_select.js — import 줄:
 
 바꾸기 전:
 ```js
-  "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다."; // loc-key
+  "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-model_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다."; // loc-key
 const EMPTY_TEXT = "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)"; // loc-key
 const NONE_TEXT = "(없음)"; // loc-key
 ```
 바꾼 뒤:
 ```js
-  "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)"; // loc-key
+  "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-model_31b.lora.gguf)"; // loc-key
 // 기본 화면에 보이는 드롭다운 글(웹 계약 테스트가 금지어를 본다) — 모델이 없을 때·말투 없음·고를 수 없는 폴더
 const EMPTY_TEXT = "(받은 대화 모델이 없습니다 — 다운로드 탭에서 받거나 [모델 폴더 열기]로 연 폴더에 넣으세요)"; // loc-key
 const NONE_TEXT = "없음 (원래 말투)"; // loc-key
@@ -836,7 +836,7 @@ Run(저장소 루트): `$PY scripts/i18n/i18n_scan.py sync`
   "그래픽카드 세부": "Graphics card details",
   "다운로드 탭에서 '{0}'을 받으세요 — 받은 뒤 서버를 다시 시작하면 반영됩니다": "Get '{0}' on the Downloads tab - it takes effect after you restart the server",
   "답을 미리 짐작해 말하는 속도를 올립니다. 모델 폴더에 빠른 생성용 파일(파일 이름에 mtp)이 있을 때만 켤 수 있습니다.": "Guesses ahead to answer faster. Can only be turned on when the model folder has the fast-generation file (mtp in its name).",
-  "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-gemma4_31b.lora.gguf)": "Only character style (LoRA) files inside the model folder are shown. Downloads from the Downloads tab's character style (LoRA) list are saved to this folder. Name rule for files you add yourself: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-gemma4_31b.lora.gguf)",
+  "모델 폴더 안의 캐릭터 말투(LoRA) 파일만 보입니다. 다운로드 탭의 캐릭터 말투(LoRA)에서 받으면 이 폴더에 저장됩니다. 직접 넣는 파일의 이름 규칙: {캐릭터}-{모델키 소문자}.lora.gguf (예: lucia-model_31b.lora.gguf)": "Only character style (LoRA) files inside the model folder are shown. Downloads from the Downloads tab's character style (LoRA) list are saved to this folder. Name rule for files you add yourself: {character}-{model key in lowercase}.lora.gguf (e.g. lucia-model_31b.lora.gguf)",
   "모델 폴더 열기": "Open model folder",
   "빠른 생성 (MTP)": "Fast generation (MTP)",
   "빠른 생성(MTP)은 답을 미리 짐작해 속도를 올립니다(모델 폴더에 그 파일이 있을 때만). SWA 전체 캐시는 요청마다 붙는 지연을 줄이지만 그래픽카드 메모리를 크게 더 씁니다 — 메모리가 아주 넉넉할 때만 켜세요.": "Fast generation (MTP) guesses ahead to speed up answers (only when the model folder has that file). Full SWA cache cuts the delay added to every request but uses far more graphics memory - turn it on only when memory is very plentiful.",
@@ -1721,7 +1721,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ### Task 4: 받은 캐릭터 말투(LoRA)는 캐릭터 이름으로 — 등록부 `character`·`file`, 공용 도우미 `lora_names.js`
 
-캐릭터 말투(LoRA) 드롭다운과 홈 정보 줄은 지금 파일 이름(`lucia-gemma4_31b.lora.gguf`, 홈은 `.lora.gguf`를 뺀 `lucia-gemma4_31b`)을 보인다. 스펙 §4-1·§8대로 다운로드 탭에서 받은 파일은 캐릭터 이름("루시아")으로, 직접 넣은 파일은 확장자를 뺀 파일 이름으로, 원래 파일 이름은 풍선 도움말로 보인다. 받은 파일의 규칙 이름과 캐릭터 이름은 다운로드 등록부가 안다 — 서버 `registry.lora_items_payload`(`GET /api/state`의 `lora_items`)에 읽기 전용 두 칸 `character`(캐릭터 이름)·`file`(받으면 저장되는 규칙 이름)을 싣고, 새 웹 도우미 `js/lora_names.js`(`setLoraItems`·`loraLabel`·`loraFileName`)를 대화 모델 탭과 홈이 같이 쓴다. `main.js`가 탭을 그리기 전에 등록부를 넘긴다(탭 모듈끼리는 import하지 않는다).
+캐릭터 말투(LoRA) 드롭다운과 홈 정보 줄은 지금 파일 이름(`lucia-model_31b.lora.gguf`, 홈은 `.lora.gguf`를 뺀 `lucia-model_31b`)을 보인다. 스펙 §4-1·§8대로 다운로드 탭에서 받은 파일은 캐릭터 이름("루시아")으로, 직접 넣은 파일은 확장자를 뺀 파일 이름으로, 원래 파일 이름은 풍선 도움말로 보인다. 받은 파일의 규칙 이름과 캐릭터 이름은 다운로드 등록부가 안다 — 서버 `registry.lora_items_payload`(`GET /api/state`의 `lora_items`)에 읽기 전용 두 칸 `character`(캐릭터 이름)·`file`(받으면 저장되는 규칙 이름)을 싣고, 새 웹 도우미 `js/lora_names.js`(`setLoraItems`·`loraLabel`·`loraFileName`)를 대화 모델 탭과 홈이 같이 쓴다. `main.js`가 탭을 그리기 전에 등록부를 넘긴다(탭 모듈끼리는 import하지 않는다).
 
 **Files:**
 - Modify: `OpenMascotAI_Server/Core/manager/registry.py` (`lora_items_payload` — `character`·`file`)
@@ -1745,8 +1745,8 @@ test_model_registrys.py — `test_lora_items_payload_has_title_and_tooltip_from_
 ```python
     assert set(payload[0]) == {"key", "title", "title_i18n", "tooltip", "tooltip_i18n", "character", "file"}
     # 받은 파일을 캐릭터 이름으로 보이는 재료(웹 js/lora_names.js — 스펙 2026-10-13 control-panel-ui §4-1·§8): 규칙 이름과 캐릭터 이름
-    assert (payload[0]["character"], payload[0]["file"]) == ("루시아", "lucia-gemma4_e2b.lora.gguf")
-    assert (last["character"], last["file"]) == ("히요리", "hiyori-gemma4_31b.lora.gguf")
+    assert (payload[0]["character"], payload[0]["file"]) == ("루시아", "lucia-model_e2b.lora.gguf")
+    assert (last["character"], last["file"]) == ("히요리", "hiyori-model_31b.lora.gguf")
     assert all(p["file"] == lora_filename(p["key"].split("_", 2)[1], p["key"].split("_", 2)[2]) for p in payload)
 ```
 
@@ -5353,6 +5353,6 @@ PID를 잃었으면 명령 줄에 **자기 스크래치 폴더 경로**와 `--po
 - 시작 상태: `3be41f84` + 홈 계획 Task 2~8을 적용한 복사본(홈 단계 끝 — 웹 계약 118·문구 게이트 5·번역 게이트 44, 수집기 756개 중 위반 194건). 코드는 스크래치 git 저장소에 Task마다 커밋하며 먼저 쓰고, 계획의 편집은 그 커밋 차이에서 만들었다(같은 파일의 편집은 위에서 아래로, '바꾸기 전'은 그 시점에 정확히 한 번 나올 때까지 앞뒤 줄을 붙였다. 파일 끝에 붙는 것은 덧붙이기, 번역 표는 도구로).
 - 재생(`verify_plan.py --node --redfull`): 시작 상태 복사본에 Task 1~10을 차례로 적용 — 편집 154곳(Task 10의 일부러 넣었다가 되돌리는 2곳 포함) 모두 그 시점에 줄 단위로 정확히 한 번. 빨간 단계는 적힌 수만큼 실패하고 파일 전체를 돌려도 실패하는 테스트가 같다(Task 1·2 각 3개, Task 3 1개, Task 4 2개, Task 5 5개, Task 6~9 각 1개, Task 10은 일부러 넣은 금지어로 1개). 초록 단계 통과 — 웹 계약 118 → 119 → 121 → 122 → 123 → 124 → 125 → 126 → 127 → 128, 문구 게이트 5 → 6, 번역 게이트 44(매 Task, `missing web` = `[]`), 등록부 34(Task 4), 미리 듣기 35 + 1 건너뜀(Task 7), 관련 서버 테스트 273 + 1(Task 10), `scripts/i18n`·`scripts/ui` 135 + 1. Task마다 고친 JS의 Node ESM 문법 검사 통과(28번). 끝 상태는 스크래치 저장소의 Task 10 커밋과 파일 단위로 같다(`diff -r`).
 - 브라우저(Task마다 — 스크래치 복사본의 관리 서버 하나(포트 3985, 기동 점검 끔·새 설치 데이터) + 헤드리스 크로미움 하나): `?view=simple|advanced` × `ko|en`에서 페이지 오류 0, 보이는 탭(기본 10·고급 11) 모두 열림, 실패 카드 0, 대화 모델 탭 카드는 기본 맨 위·대화 모델·대화 기능, 고급은 성능·메모리·그래픽카드 세부·샘플링까지(Task 1부터). API 응답·WS 상태 프레임을 브라우저에서 바꾼 가짜 상태 11가지(새 설치·외부 서비스 xAI·사용자 정의·메모리 예상 카드 하나/둘/부족/조회 실패/네트워크 끊김·목소리 그래픽카드/CPU·고급 값 바꿈)에서 대화 모델 탭 글의 금지어 — Task 1~4 58건·Task 5 56건(옛 외부 서비스 화면 — Task 6이 고친다), Task 6부터 0건. 숨긴 값 알림은 Task 9부터(대화 모델 탭 "(대화 기억 길이, 창의성)"). 콘솔 오류는 일부러 끊은 메모리 예상 조회(`net::ERR_FAILED` 4)와 미리 듣기 거절(503 4 — 끝 상태 동작 확인)뿐. Task 6 스모크는 다른 작업이 같은 이름의 확인 서버를 끄면서 끊겨 한 번 다시 돌렸다(그래서 Task 10의 끄기는 PID로 한다).
-- 동작 확인(끝 상태, 가짜 모델 폴더 — 받은 말투 `lucia-gemma4_31b.lora.gguf`·직접 넣은 `my-style.lora.gguf`): 고급 칸 진단(분할 방식) 바로 가기 → 버튼 이름 "'고급 설정 보기'를 켜고 대화 모델로 가기", 누르면 고급이 켜지고 그 칸(선택 칸이 꺼져 있어 칸 묶음)에 초점·강조·화면 안. 탭만 가리키는 진단·'처음 설정' ② → 대화 모델 탭 첫 제목 "어디서 대화를 처리할까요?"에 초점. 말투 드롭다운 "없음 (원래 말투)"·"루시아"(풍선 `lucia-gemma4_31b.lora.gguf`)·"my-style", 홈 정보 줄 "캐릭터 말투(LoRA): 루시아". [연결 확인] 실패 → "실패: 서비스가 API 키를 받아들이지 않았습니다 — …"와 '▸ 자세히'(`RuntimeError: HTTP 401`), 성공 → 모델 고르기에 대화용 3개가 앞, 고르면 고급 '모델 ID 직접 입력' 칸에 들어간다. 키 받는 곳 링크(xAI), 사용자 정의는 링크 숨김·주소 칸 기본 화면. 목소리: CPU 저장값 → 예·CPU, 아니오 → `TTS_MODE` 0(처리 장치 잠김, 고른 값 유지), 다시 예 → 2, 그래픽카드 → 1. 접기 펼침, 언어 이름(자동·한국어·일본어·중국어·영어 / Auto·Korean·Japanese·Chinese·English), [미리 듣기] → 서버 꺼짐 사유, 목소리 꺼짐 거절은 새 문구, 저장 경고 → 접기가 펼쳐진다. '듣기' — 설치 안 된 정확한 모델 저장값이면 기본 화면에 경고, 고급에 '음성 인식 세부'(정확한 모델 항목 잠김). 숨긴 값 알림 — 두 탭에 하나씩(대화 기억 길이·창의성 / 감정 분석 처리 장치·음성 인식 모델 크기 — 캐시 양자화 `f16`과 그래픽카드 구성 키는 세지 않는다), 고급 화면에서는 없음, [보기] → 고급이 켜지고 감정 분석 처리 장치 칸에 초점·강조, 외부 서비스 xAI + 주소를 바꾼 저장값 → "외부 서비스 주소" 하나(숨은 이 컴퓨터 화면의 대화 기억 길이는 세지 않음), 사용자 정의 → 없음. 실제 저장(스크래치 서버에 PUT): 처음 그대로 적용 → 알림 없음, 창의성 0.5로 적용 → 같은 페이지에서 고급을 끄자마자·새로 읽은 뒤 모두 "(창의성)", 0.8로 되돌려 적용 → 없음.
+- 동작 확인(끝 상태, 가짜 모델 폴더 — 받은 말투 `lucia-model_31b.lora.gguf`·직접 넣은 `my-style.lora.gguf`): 고급 칸 진단(분할 방식) 바로 가기 → 버튼 이름 "'고급 설정 보기'를 켜고 대화 모델로 가기", 누르면 고급이 켜지고 그 칸(선택 칸이 꺼져 있어 칸 묶음)에 초점·강조·화면 안. 탭만 가리키는 진단·'처음 설정' ② → 대화 모델 탭 첫 제목 "어디서 대화를 처리할까요?"에 초점. 말투 드롭다운 "없음 (원래 말투)"·"루시아"(풍선 `lucia-model_31b.lora.gguf`)·"my-style", 홈 정보 줄 "캐릭터 말투(LoRA): 루시아". [연결 확인] 실패 → "실패: 서비스가 API 키를 받아들이지 않았습니다 — …"와 '▸ 자세히'(`RuntimeError: HTTP 401`), 성공 → 모델 고르기에 대화용 3개가 앞, 고르면 고급 '모델 ID 직접 입력' 칸에 들어간다. 키 받는 곳 링크(xAI), 사용자 정의는 링크 숨김·주소 칸 기본 화면. 목소리: CPU 저장값 → 예·CPU, 아니오 → `TTS_MODE` 0(처리 장치 잠김, 고른 값 유지), 다시 예 → 2, 그래픽카드 → 1. 접기 펼침, 언어 이름(자동·한국어·일본어·중국어·영어 / Auto·Korean·Japanese·Chinese·English), [미리 듣기] → 서버 꺼짐 사유, 목소리 꺼짐 거절은 새 문구, 저장 경고 → 접기가 펼쳐진다. '듣기' — 설치 안 된 정확한 모델 저장값이면 기본 화면에 경고, 고급에 '음성 인식 세부'(정확한 모델 항목 잠김). 숨긴 값 알림 — 두 탭에 하나씩(대화 기억 길이·창의성 / 감정 분석 처리 장치·음성 인식 모델 크기 — 캐시 양자화 `f16`과 그래픽카드 구성 키는 세지 않는다), 고급 화면에서는 없음, [보기] → 고급이 켜지고 감정 분석 처리 장치 칸에 초점·강조, 외부 서비스 xAI + 주소를 바꾼 저장값 → "외부 서비스 주소" 하나(숨은 이 컴퓨터 화면의 대화 기억 길이는 세지 않음), 사용자 정의 → 없음. 실제 저장(스크래치 서버에 PUT): 처음 그대로 적용 → 알림 없음, 창의성 0.5로 적용 → 같은 페이지에서 고급을 끄자마자·새로 읽은 뒤 모두 "(창의성)", 0.8로 되돌려 적용 → 없음.
 - 수집기(`scripts/ui/collect_panel.py`, 끝 상태 — 새 설치 데이터): 검사 682개 · 위반 143건(홈 단계 끝 756개 · 194건). `tab/llm` 0건(한국어 17·영어 17개 — 홈 단계 끝 34·34개에 13·13건), `tab/ttsfilter` 0건(25·25개 — 홈 단계 끝 45·45개에 14·11건), 홈·사이드바 0건. 남은 143건은 다음 탭별 단계의 탭 안 문구(정보 80·다운로드 22·기기 연결 19·데이터 14·기억 6·캐릭터 2). 가짜 상태·동작 확인 중 두 탭에서 모은 글 764개(외부 서비스 화면·연결 확인 결과·접기 안·듣기 경고·숨긴 값 알림 포함)도 금지어 0건.
 - 다시 돌려 보는 도구(검토용, 저장소 밖): 스크래치 `p5aplan/`(`HOWTO.txt`) — `dev/`(Task별 커밋 `t0`~`t10`)·`gen_ops.py`(커밋 차이 → 편집)·`tmpl/`·`make_parts.py`·`build.py` → `plan_src.md`·`plan_final.md`, `verify_plan.py <plan_src.md> base <작업 폴더> [--from=N] [--upto=N] [--node] [--redfull] [--snap=snap]`, `base/`(= 홈 단계 끝), 브라우저 `smoke_driver.py <첫 Task> <끝 Task>`(포트 3985)·`run_smoke.py <트리> <이름> [--collect]`·`smoke_tabs.py`, 결과 `smoke_t1~9.json`·`smoke_end.json`·`collected_end.json`·`shots_end/`.

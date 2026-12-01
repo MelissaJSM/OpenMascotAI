@@ -240,7 +240,7 @@ def test_fake_rows_use_the_library_tab_keys():
     src = read("OpenMascotAI_Server/Ui/web/js/tabs/library.js")
     keys = lambda name: re.findall(r'"(\w+)"', re.search(rf"const {name} = \[(.*?)\];", src).group(1))  # noqa: E731
     assert list(cp.ESSENTIAL_KEYS) == keys("ESSENTIAL_KEYS")
-    assert list(cp.MODEL_KEYS) == keys("QAT_KEYS")
+    assert list(cp.MODEL_KEYS) == keys("QWEN_KEYS")
     assert cp.DOWNLOADING_KEY in cp.ESSENTIAL_KEYS
     assert set(cp.FIRST_RUN_SETUP["essentials"]["missing"]) <= set(cp.ESSENTIAL_KEYS)
 
@@ -261,7 +261,7 @@ def test_fake_texts_are_the_servers_own_sentences():
 # ── 하위 화면·자리 이름 ──────────────────────────────────────────────────────
 def test_sub_views_exist_in_library_js():
     src = read("OpenMascotAI_Server/Ui/web/js/tabs/library.js")
-    assert cp.SUB_VIEWS == {"library": (("qat", "#lib-subtab-qat"), ("lora", "#lib-subtab-lora"))}
+    assert cp.SUB_VIEWS == {"library": (("qwen", "#lib-subtab-qwen"), ("lora", "#lib-subtab-lora"))}
     assert set(cp.SUB_VIEW_HOME) == set(cp.SUB_VIEWS)
     for tab, subs in cp.SUB_VIEWS.items():
         for _name, selector in subs + (("home", cp.SUB_VIEW_HOME[tab]),):
@@ -271,7 +271,7 @@ def test_sub_views_exist_in_library_js():
 @pytest.mark.parametrize("state, tab, sub, expected", [
     ("normal", None, None, "sidebar"),
     ("normal", "llm", None, "tab/llm"),
-    ("normal", "library", "qat", "tab/library/qat"),
+    ("normal", "library", "qwen", "tab/library/qwen"),
     ("first_run", "monitoring", None, "first_run/tab/monitoring"),
     ("downloading", "library", "lora", "downloading/tab/library/lora"),
     ("problem", None, None, "problem/sidebar"),
@@ -531,10 +531,10 @@ def test_collect_spot_visits_tabs_sub_views_and_folds():
     page = FakePage(["monitoring", "library", "about"])
     browser = FakeBrowser(page)
     items = cp._collect_spot(browser, "http://127.0.0.1:3986", "normal", "ko", 0, cp.Collected())
-    assert [i["where"] for i in items] == ["sidebar", "tab/monitoring", "tab/library", "tab/library/qat", "tab/library/lora",
+    assert [i["where"] for i in items] == ["sidebar", "tab/monitoring", "tab/library", "tab/library/qwen", "tab/library/lora",
                                            "tab/about"]
     assert [c[1] for c in page.calls if c[0] == "click"] == [
-        '#sidebar .nav-btn[data-tab="monitoring"]', '#sidebar .nav-btn[data-tab="library"]', "#lib-subtab-qat",
+        '#sidebar .nav-btn[data-tab="monitoring"]', '#sidebar .nav-btn[data-tab="library"]', "#lib-subtab-qwen",
         "#lib-subtab-lora", "#lib-subtab-essential", '#sidebar .nav-btn[data-tab="about"]']
     assert page.calls[:3] == [("route", "**/api/**"), ("ws", "**/ws"), ("goto", "http://127.0.0.1:3986/?view=simple&lang=ko")]
     texts = [i for i, c in enumerate(page.calls) if c[0] == "texts" and c[1] != "#sidebar"]

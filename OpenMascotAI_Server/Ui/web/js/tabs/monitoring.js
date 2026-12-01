@@ -64,10 +64,10 @@ let setupSeq = 0;                // 응답 순번 — 늦게 온 옛 응답이 �
 let setupStarted = false;        // 이번 세션에 서버가 준비(running(ready))까지 갔거나 처음부터 실행 중이었다 — ⑤ 서버 시작 ✓
 let starting = false;            // [시작] 전 점검·창·시작 요청이 도는 중(startServer) — 점검 응답 전에 두 번 눌러도 창이 두 번 줄을 서지 않게
 let appsSeen = false;            // 이번 세션에 캐릭터 앱이 하나라도 연결됐다 — ⑥ 캐릭터 앱 켜기 ✓
-// 다운로드 탭 '대화 모델' 줄의 키 — 서버 등록부(Core/manager/registry.py build_default_registry)의 키는 모두 이 접두사다
+// 다운로드 탭 대화 모델 줄('Qwen3.8 27B' 하위 탭)의 키 — 서버 등록부(Core/manager/registry.py build_qwen38_items)의 키는 모두 이 접두사다
 // (tests/manager/test_registry.py가 고정한다 — 캐릭터 말투(LoRA) 줄은 "Lora_"로 시작해 섞이지 않는다). 받을 곳이 정해진 것
 // (available)이 하나도 없으면 ②에 "직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다" 안내를 보인다.
-const MODEL_DOWNLOAD_PREFIX = "Gemma4_";
+const MODEL_DOWNLOAD_PREFIX = "Qwen38_";
 const modelAvailability = new Map();   // 대화 모델 다운로드 키 → available(/api/state.downloads·ws download_progress)
 const modelInstalled = new Map();      // 대화 모델 다운로드 키 → installed(받아 두었는가 — 서버가 아는 줄만)
 

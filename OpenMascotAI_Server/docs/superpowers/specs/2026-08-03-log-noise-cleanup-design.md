@@ -10,10 +10,10 @@ MTP 지원 후 실앱 스모크에서 로그 창의 소음이 두드러졌다:
 1. **ANSI 깨짐**: ONNX Runtime 경고가 `← [ 0 ; 9 3 m ...`처럼 표시됨 — ANSI 색상
    코드가 제거되지 않고, UTF-16 혼입(NUL 바이트)으로 글자가 벌어져 보인다.
 2. **무해하지만 강조되는 소음**: llama-server 메모리 피팅의 예정된 실패 줄
-   (`Gemma4Assistant requires ctx_other to be set (this warning is normal during
+   (`… requires ctx_other to be set (this warning is normal during
    memory fitting)` — llama.cpp #24343), 그 직접 결과인 `[spec] failed to measure
    draft model memory`, ORT의 EP 배정 안내(`VerifyEachNodeIsAssignedToAnEp`),
-   Gemma 토크나이저 소음(`control-looking token`, `special_eog_ids contains`).
+   모델 토크나이저 소음(`control-looking token`, `special_eog_ids contains`).
 
 기반 구조: `Ui/server_control.py::_on_output`은 프로세스 출력을
 "진단 링버퍼 저장 → `NOISY_KEYWORDS` 표시 필터 → classify_line 강조 → 로거"
@@ -73,7 +73,7 @@ def sanitize_process_output(raw: bytes) -> str
 | `normal during memory fitting` | llama-server 메모리 피팅 | 메시지의 자기식별 괄호 문구를 키워드로 사용 (llama.cpp #24343) — 괄호 없는 진짜 ctx_other 실패는 표시된다 (구현 중 변경) |
 | `[spec] failed to measure` | 〃 (draft/MTP 메모리 측정) | 위 실패의 직접 결과 — 측정만 건너뜀 |
 | `VerifyEachNodeIsAssignedToAnEp` | onnxruntime | ORT의 의도된 EP 배정 안내 |
-| `control-looking token` | llama-server (Gemma 토크나이저) | 모델 메타데이터 알려진 소음 |
+| `control-looking token` | llama-server (모델 토크나이저) | 모델 메타데이터 알려진 소음 |
 | `special_eog_ids contains` | 〃 | 〃 |
 
 기존 substring `in` 매칭 방식 그대로. 링버퍼 저장 뒷단이라 진단 **입력**에는

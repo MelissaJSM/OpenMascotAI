@@ -34,18 +34,18 @@ def test_read_gguf_meta_kv_heads_default_to_heads_and_array_average(tmp_path):
 
 
 def test_read_gguf_meta_reads_sliding_window(tmp_path):
-    m = _meta(arch="gemma3", extra={"gemma3.attention.sliding_window": (_T_UINT32, 1024)})
+    m = _meta(arch="swa3", extra={"swa3.attention.sliding_window": (_T_UINT32, 1024)})
     assert ve.read_gguf_meta(write_gguf(tmp_path / "g.gguf", m)).sliding_window == 1024
 
 
 def test_read_gguf_meta_reads_swa_pattern_and_per_group_kv_heads(tmp_path):
-    """gemma-4 실제 헤더 모양: 레이어별 head_count_kv(SWA 16·전역 4)·sliding_window_pattern(bool)·key_length_swa."""
-    m = _meta(arch="gemma4", layers=6, kv_heads=16, key_len=512, val_len=512, extra={
-        "gemma4.attention.head_count_kv": (_T_ARRAY, (_T_UINT32, [16, 16, 16, 16, 16, 4])),
-        "gemma4.attention.sliding_window": (_T_UINT32, 1024),
-        "gemma4.attention.sliding_window_pattern": (_T_ARRAY, (_T_BOOL, [True, True, True, True, True, False])),
-        "gemma4.attention.key_length_swa": (_T_UINT32, 256),
-        "gemma4.attention.value_length_swa": (_T_UINT32, 256),
+    """SWA 모델 실제 헤더 모양: 레이어별 head_count_kv(SWA 16·전역 4)·sliding_window_pattern(bool)·key_length_swa."""
+    m = _meta(arch="swa4", layers=6, kv_heads=16, key_len=512, val_len=512, extra={
+        "swa4.attention.head_count_kv": (_T_ARRAY, (_T_UINT32, [16, 16, 16, 16, 16, 4])),
+        "swa4.attention.sliding_window": (_T_UINT32, 1024),
+        "swa4.attention.sliding_window_pattern": (_T_ARRAY, (_T_BOOL, [True, True, True, True, True, False])),
+        "swa4.attention.key_length_swa": (_T_UINT32, 256),
+        "swa4.attention.value_length_swa": (_T_UINT32, 256),
     })
     meta = ve.read_gguf_meta(write_gguf(tmp_path / "g4.gguf", m))
     assert (meta.swa_layers, meta.head_count_kv_swa, meta.head_count_kv_full) == (5, 16, 4)
@@ -61,9 +61,9 @@ def test_read_gguf_meta_reads_full_attention_interval(tmp_path):
 
 
 def test_read_gguf_meta_integer_sliding_window_pattern(tmp_path):
-    # gemma-embedding류: 정수 N = N층마다 1층이 전역 → SWA 레이어 = layers - layers//N
-    m = _meta(arch="gemma3", layers=12, extra={"gemma3.attention.sliding_window": (_T_UINT32, 512),
-                                                "gemma3.attention.sliding_window_pattern": (_T_UINT32, 6)})
+    # 정수 패턴: N층마다 1층이 전역 → SWA 레이어 = layers - layers//N
+    m = _meta(arch="swa3", layers=12, extra={"swa3.attention.sliding_window": (_T_UINT32, 512),
+                                                "swa3.attention.sliding_window_pattern": (_T_UINT32, 6)})
     assert ve.read_gguf_meta(write_gguf(tmp_path / "ge.gguf", m)).swa_layers == 10
 
 
@@ -155,8 +155,8 @@ def test_kv_total_limits_swa_layers_unless_swa_full():
 
 
 def test_kv_uses_header_swa_pattern_and_per_group_heads():
-    # gemma-4 31B 실제 값: 60층 중 SWA 50(16헤드×(256+256))·전역 10(4헤드×(512+512))
-    meta = ve.GgufMeta(arch="gemma4", block_count=60, head_count=32, head_count_kv=14, key_length=512, value_length=512,
+    # 31B SWA 모델 실제 값: 60층 중 SWA 50(16헤드×(256+256))·전역 10(4헤드×(512+512))
+    meta = ve.GgufMeta(arch="swa4", block_count=60, head_count=32, head_count_kv=14, key_length=512, value_length=512,
                        sliding_window=1024, swa_layers=50, head_count_kv_swa=16, head_count_kv_full=4,
                        key_length_swa=256, value_length_swa=256)
     full_per_tok = 10 * 4 * 1024 * 2
@@ -176,21 +176,21 @@ def test_kv_hybrid_counts_only_attention_layers():
 
 
 # ── 합성 앵커(스펙 §3-2) ─────────────────────────────────────────────────────
-# gemma-4 31B 실제 헤더값(2026-09-10 덤프)과 파일 크기 상수로 실측 두 점을 재현한다.
-GEMMA4_META = ve.GgufMeta(arch="gemma4", block_count=60, head_count=32, head_count_kv=14, key_length=512, value_length=512,
+# 31B SWA 모델 실제 헤더값(2026-09-10 덤프)과 파일 크기 상수로 실측 두 점을 재현한다.
+SWA31B_META = ve.GgufMeta(arch="swa4", block_count=60, head_count=32, head_count_kv=14, key_length=512, value_length=512,
                           sliding_window=1024, swa_layers=50, head_count_kv_swa=16, head_count_kv_full=4,
                           key_length_swa=256, value_length_swa=256)
-GEMMA4_MODEL_MB, GEMMA4_MMPROJ_MB = 16833, 1145      # gemma-4-31B_q4_0-it.gguf · gemma-4-31B-it-mmproj.gguf
+SWA31B_MODEL_MB, SWA31B_MMPROJ_MB = 16833, 1145      # 31B q4_0 본체 · mmproj
 ANCHOR_A_MB = 24700                                  # 실측 -np 2 -c 20480 (mmproj 포함 구성) → 24.7GB
 ANCHOR_SLOPE_MB = 4000                               # 실측 -np 2/c 20480 → -np 4/c 40960: +4.0GB
 
 
-def test_synthetic_anchor_gemma4_total_and_slope():
-    kv_a = ve.kv_total_bytes(GEMMA4_META, "f16", n_ctx_total=20480, swa_full=False, n_slots=2) / 1024 ** 2
-    total_a = GEMMA4_MODEL_MB + GEMMA4_MMPROJ_MB + kv_a + ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB
+def test_synthetic_anchor_swa_31b_total_and_slope():
+    kv_a = ve.kv_total_bytes(SWA31B_META, "f16", n_ctx_total=20480, swa_full=False, n_slots=2) / 1024 ** 2
+    total_a = SWA31B_MODEL_MB + SWA31B_MMPROJ_MB + kv_a + ve.COMPUTE_OVERHEAD_MB + ve.MMPROJ_COMPUTE_MB
     assert ANCHOR_A_MB * 0.85 <= total_a <= ANCHOR_A_MB * 1.15
     # 두 실측점은 -np도 다르다(2 → 4): 슬롯 2 고정이면 전역 레이어분 +1600MiB만 늘어 기울기를 재현하지 못한다.
-    kv_b = ve.kv_total_bytes(GEMMA4_META, "f16", n_ctx_total=40960, swa_full=False, n_slots=4) / 1024 ** 2
+    kv_b = ve.kv_total_bytes(SWA31B_META, "f16", n_ctx_total=40960, swa_full=False, n_slots=4) / 1024 ** 2
     assert ANCHOR_SLOPE_MB * 0.75 <= kv_b - kv_a <= ANCHOR_SLOPE_MB * 1.25
 
 
@@ -227,6 +227,21 @@ def test_estimate_llm_mb_partial_offload_scales_model_and_kv_only(tmp_path):
     assert full["weights"] == pytest.approx(36, abs=1)
     assert half["weights"] == pytest.approx(16 + 4, abs=1)
     assert half["kv"] == pytest.approx(full["kv"] / 2, abs=1)
+
+
+def test_estimate_llm_mb_sums_every_shard_of_a_split_model(tmp_path):
+    """나뉜 본체(…-00001-of-00002.gguf — Qwen3.8 27B 16비트)는 조각을 모두 더한다. 메타데이터는 첫 조각에서 읽는다."""
+    first = write_gguf(tmp_path / "Big-BF16-00001-of-00002.gguf", _meta(), pad_bytes=10 * 1024 * 1024)   # ≈10MB
+    (tmp_path / "Big-BF16-00002-of-00002.gguf").write_bytes(b"\0" * (6 * 1024 * 1024))                   # 6MB
+    est = ve.estimate_llm_mb(model_path=first, mmproj_path="", mtp_path="", lora_path="",
+                             n_ctx_total=4096, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
+    assert est["weights"] == pytest.approx(16, abs=1) and est["kv"] is not None
+    # 둘째 조각이 빠졌으면 있는 것만 센다(기동도 실패한다 — 예상이 부풀지 않게)
+    os.remove(tmp_path / "Big-BF16-00002-of-00002.gguf")
+    assert ve._model_file_mb(first) == pytest.approx(10, abs=1)
+    # 조각 규칙이 아닌 이름은 그 파일 하나
+    plain = write_gguf(tmp_path / "Plain-00001.gguf", _meta(), pad_bytes=2 * 1024 * 1024)
+    assert ve._model_file_mb(plain) == pytest.approx(2, abs=1)
 
 
 def test_estimate_llm_mb_without_meta_reports_kv_none(tmp_path):
@@ -352,23 +367,3 @@ def test_estimate_per_gpu_normalizes_string_booleans(tmp_path):
     assert out["gpus"][0]["items"]["emotion"] is None and out["gpus"][1]["items"]["asr"] == ve.ASR_MB["0.6b"]
 
 
-def _find_gemma4_model():
-    import glob
-    root = os.path.join(os.path.dirname(ve.__file__), "..", "..", "Models", "LLM")
-    hits = sorted(p for p in glob.glob(os.path.join(root, "**", "gemma-4*.gguf"), recursive=True)
-                  if "mmproj" not in os.path.basename(p).lower())
-    return hits[0] if hits else None
-
-
-def test_anchor_real_model_if_present():
-    """실측 앵커(server_args.py 주석): gemma-4 31B f16 KV, -np 2 -c 20480, mmproj 포함 구성 → 24.7GB.
-    단위: 실측 24.7GB를 24700MiB로 본다(GB/GiB 차 ±3.5%는 ±15% 허용 범위 안). 개발 PC에 모델이 없으면 skip."""
-    from Core.LlamaCpp.mmproj import find_mmproj_file
-    path = _find_gemma4_model()
-    if not path:
-        pytest.skip("gemma-4 GGUF 없음")
-    mmproj = find_mmproj_file(os.path.dirname(path)) or ""
-    est = ve.estimate_llm_mb(model_path=path, mmproj_path=mmproj, mtp_path="", lora_path="",
-                             n_ctx_total=20480, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
-    assert est["kv"] is not None
-    assert ANCHOR_A_MB * 0.85 <= est["total"] <= ANCHOR_A_MB * 1.15, est

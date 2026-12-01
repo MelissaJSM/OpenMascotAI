@@ -87,20 +87,11 @@ def test_stream_cancel_stops_early(monkeypatch):
     assert out == ["첫"]
 
 
-def test_stream_think_held_until_close(monkeypatch):
-    """use_think=True면 사고 블록(<|channel>thought...<channel|>)이 닫힐 때까지 방출 보류."""
-    _patch_stream(monkeypatch, [_sse("<|channel>thought 궁리중"),
-                                _sse(" 계속<channel|>진짜 "), _sse("답변."), _DONE])
+def test_stream_think_emits_content_pieces_right_away(monkeypatch):
+    """use_think=True여도 content 조각을 붙잡지 않고 바로 방출한다 — 생각 내용은 llama-server가 reasoning으로 따로 돌려준다."""
+    _patch_stream(monkeypatch, [_sse("진짜 "), _sse("답변."), _DONE])
     out = list(llm_handler.generate_chat_response_stream("hi", [], "", use_think=True))
-    assert "".join(out) == "진짜 답변."
-    assert all("thought" not in p for p in out)
-
-
-def test_stream_think_flush_when_no_close(monkeypatch):
-    """닫힘 마커가 끝내 안 오면 스트림 종료 시 태그를 벗겨 잔여를 방출한다."""
-    _patch_stream(monkeypatch, [_sse("그냥 답변만 왔다."), _DONE])
-    out = list(llm_handler.generate_chat_response_stream("hi", [], "", use_think=True))
-    assert out == ["그냥 답변만 왔다."]
+    assert out == ["진짜 ", "답변."]
 
 
 def test_stream_ends_without_done_raises(monkeypatch):

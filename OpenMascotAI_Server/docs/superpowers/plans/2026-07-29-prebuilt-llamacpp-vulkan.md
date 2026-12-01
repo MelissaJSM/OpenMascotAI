@@ -399,7 +399,7 @@ def test_resolve_uses_explicit_mmproj(tmp_path):
 
 def test_resolve_autodiscovers_mmproj_from_model_dir(tmp_path):
     """UI 미지정 시 모델 폴더에서 *mmproj*.gguf를 자동 탐색한다 (구 server.py 동작 이관)."""
-    auto = _touch(tmp_path / "gemma-mmproj-f16.gguf")
+    auto = _touch(tmp_path / "model-mmproj-f16.gguf")
     got_mmproj, _ = resolve_model_files(str(tmp_path), "", "", stock_mode=False)
     assert got_mmproj == auto
 
@@ -926,7 +926,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         message = choice["message"]
         result = (message.get("content") or "").strip()
         if not result:
-            # Gemma4는 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
+            # 이전 대화 모델은 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
             print(f"⚠️ content가 비어 있습니다 (finish_reason={choice.get('finish_reason')}) "
                   f"— reasoning이 응답 토큰을 소진했을 수 있습니다.")
         result = _strip_reasoning_tags(result)

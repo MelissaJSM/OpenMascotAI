@@ -248,7 +248,7 @@ def test_load_skips_missing_lora_and_reference_audio_with_warnings(client, tmp_p
 
 
 @pytest.mark.parametrize("path, label", [
-    ("C:\\Models\\LLM\\Gemma4_e2b\\lucia-gemma4_e2b.lora.gguf", "lucia-gemma4_e2b"),
+    ("C:\\Models\\LLM\\Qwen38_27b_q4\\hiyori-qwen38_27b_q4.lora.gguf", "hiyori-qwen38_27b_q4"),
     ("D:/loras/example-style.LORA.GGUF", "example-style"),
     ("/home/me/style.gguf", "style"),
     ("adapter.bin", "adapter"),

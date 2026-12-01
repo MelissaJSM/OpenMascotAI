@@ -1,65 +1,31 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # Core/manager/registry.py
-# 모델 다운로드에 필요한 정보(Hugging Face 리포지토리 ID)를 관리하는 레지스트리입니다.
-# Gemma4 QAT 단일본(사이즈당 1항목: E2B/E4B/12B/26B-A4B/31B)으로 구성되어 있습니다.
-# url_map 값은 GGUF 변환/업로드가 완료되는 대로 채워집니다 (빈 문자열 = 미업로드).
-# 필수 파일(llama.cpp Vulkan·CUDA/GptSoVits/감정분석/음성인식/화자인식) 레지스트리도
+# 모델 다운로드에 필요한 정보(Hugging Face 리포지토리 ID·파일)를 관리하는 레지스트리입니다.
+# 대화 모델은 Qwen3.8 27B 하나(unsloth GGUF 리포 — 4비트·6비트·8비트·16비트, 본체·mmproj·MTP를 골라 받음)입니다(2026-12-01).
+# 필수 파일(llama.cpp Vulkan·CUDA/GptSoVits/감정분석/음성인식/화자인식)과 캐릭터 말투(LoRA) 레지스트리도
 # 이 파일이 담당합니다.
 # llama.cpp는 고정 URL 대신 kind="latest_release"로 표시되며, 실제 최신 릴리즈
 # 조회·다운로드는 Core/LlamaCpp/releases.py가 클릭 시점에 수행합니다.
 # downloads.DownloadManager가 기동 시 build_*_registry/items로 잡 목록을 만들고, startup_checks가
 # build_essential_registry로 필수 파일 점검을 돌리며, routes/system.py가 lora_items_payload로 UI 행을 그린다.
 # 고정 URL 자산(GptSoVits·ffmpeg)은 sha256·크기를 여기 고정해 받은 뒤 대조한다(보안 S12).
-# EN: Static registry of downloadable assets — Gemma4 QAT model repos, essential files (llama.cpp
-#     Vulkan/CUDA, GptSoVits, ffmpeg, emotion/ASR/speaker models) and per-character LoRA items.
-#     Fixed-URL archives carry a pinned sha256/size; LoRA items pick the closest *.lora.gguf in their repo.
+# EN: Static registry of downloadable assets — the Qwen3.8 27B sizes (core + mmproj + MTP picked from one unsloth repo),
+#     essential files (llama.cpp Vulkan/CUDA, GptSoVits, ffmpeg, emotion/ASR/speaker models) and the character-style LoRA
+#     rows (Hiyori × Qwen size). Fixed-URL archives carry a pinned sha256/size; LoRA rows pick the character's Qwen
+#     *.lora.gguf in its repo.
 #     Consumed by DownloadManager (job construction), startup_checks (essential-file check) and routes/system.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import difflib
 import os
 import platform
+import posixpath
 import re
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 import Core.runtime.server_config as server_config
 from Core.hardware import nvidia_driver
 from Core.runtime.ui_text import ui_fields, ui_text
-
-
-@dataclass(frozen=True)
-class ModelRegistry:
-    """LLM 모델 다운로드 목록 — 키 순서(items)와 키→HF 리포 ID(url_map). DownloadManager가 HfRepoJob을 만든다."""
-    items: List[str]  # 모델 식별자 목록
-    url_map: Dict[str, str]  # 허깅페이스 원본 리포지토리 ID (미업로드 시 빈 문자열)
-
-
-# Gemma4 QAT 단일본 — 사이즈당 1항목 (양자화 선택·Hiyori/Origin 구분 없음)
-_QAT_SIZE_KEYS = [
-    "Gemma4_e2b",
-    "Gemma4_e4b",
-    "Gemma4_12b",
-    "Gemma4_26b_a4b",
-    "Gemma4_31b",
-]
-
-# 사이즈 키 → 표시 라벨 (library.js ROW_TITLES의 "(QAT)" 접미 제외 부분과 같다)
-_QAT_SIZE_LABELS = {
-    "Gemma4_e2b": "Gemma4 E2B",
-    "Gemma4_e4b": "Gemma4 E4B",
-    "Gemma4_12b": "Gemma4 12B",
-    "Gemma4_26b_a4b": "Gemma4 26B-A4B",
-    "Gemma4_31b": "Gemma4 31B",
-}
-
-
-def build_default_registry() -> ModelRegistry:
-    """Gemma4 QAT 5종의 기본 모델 레지스트리를 돌려준다 (현재는 리포 ID가 전부 빈 문자열 = 미업로드)."""
-    # GGUF 리포지토리 ID는 사용자가 변환/업로드하는 대로 채운다.
-    # 지금은 전부 미업로드 상태(빈 문자열)이며, 다운로드 버튼은 값이 채워지기
-    # 전까지 클릭 시 안내만 표시한다.
-    return ModelRegistry(items=list(_QAT_SIZE_KEYS),
-                         url_map={key: "" for key in _QAT_SIZE_KEYS})
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -103,6 +69,7 @@ class EssentialItem:
     enabled: bool = True       # False면 다운로드 불가 — UI는 버튼 비활성 + 사유 표시
     disabled_reason: str = ""  # 비활성 사유 (상태 라벨에 표시) — ui_text(UiText)면 받는 쪽이 번역
     files: tuple = ()   # kind="hf_files": 저장 이름 목록(보통 source 리포의 파일 이름 그대로)
+    remote_files: tuple = ()   # kind="hf_files": files와 같은 순서의 리포 안 경로(하위 폴더 포함) — 비면 files와 같은 이름을 찾는다
     cuda_version: str = ""     # kind="latest_release"의 CUDA 항목: 받을 CUDA 줄 ("12"/"13") — 소수 버전은 클릭 때 릴리스 자산에서 가장 높은 것
     sha256: str = ""    # kind="direct_archive": 받은 파일이 맞아야 할 sha256(보안 S12) — 빈 값이면 대조 안 함
     size: int = 0       # 위 sha256과 짝인 파일 크기(바이트) — 공간 확인·상태 size_bytes에도 쓴다
@@ -191,25 +158,72 @@ def build_asr_optional_item() -> EssentialItem:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# LoRA 등록부 (다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5
-# 캐릭터당 HF 리포 1개, 그 안에 Gemma4 사이즈별 파일 1개. 저장 위치는 해당 모델 폴더
-# (Models/LLM/<사이즈 키>/)라 대화 모델 탭의 캐릭터 말투(LoRA) 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
-# 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고하고 상태 available=False(웹은 "준비 중").
-# 리포 안의 파일 이름은 규칙과 달라도 된다 — pick_lora_file이 *.lora.gguf 중 가장 가까운 것을 골라
-# 저장은 규칙 이름(lora_filename)으로 한다(R3: About이 가리키는 리포의 파일은 lucia_gemma4_31B_qat_gguf.lora.gguf).
+# Qwen3.8 27B (다운로드 탭 "Qwen3.8 27B" 하위 탭, 2026-12-01)
+# 한 리포(unsloth GGUF)에서 크기마다 본체 + 그림을 보는 파일(mmproj, 필수) + 답을 빨리 뽑는 파일(MTP draft, 선택)을 골라 받는다.
+# 리포 안에서는 MTP/·BF16/ 하위 폴더에 있지만 저장은 모델 폴더(Models/LLM/<키>/) 바로 아래 평평하게 둔다 — autoselect가 폴더 바로
+# 안의 *.gguf만 보고, 본체는 폴더당 하나여야 하므로 크기마다 폴더를 따로 쓴다(키 = 폴더 이름).
+# 고른 파일(2026-12-01 리포 기준, 크기는 소수점 둘째 자리 GB):
+#   · 4비트  UD-Q4_K_XL 17.66 — Unsloth 동적 양자화(UD)의 4비트 가운데 가장 큰 파일(24GB 카드 한 장에 대화 길이 몫을 남기는 크기)
+#   · 6비트  UD-Q6_K_XL 25.30 — 4비트와 같은 기준(UD 6비트 가운데 가장 큰 파일, 32GB 카드 한 장에 맞춘 크기)
+#   · 8비트  UD-Q8_K_L  28.05 — 개발 실측 조건(2026-11-17 점검·루시아 LoRA)과 같은 파일
+#   · 16비트 BF16 두 조각 49.99 + 4.67 — 리포에 F16 본체는 없고 BF16만 있다. 첫 조각이 본체로 잡히고 llama-server가 같은 폴더의
+#     나머지 조각을 읽는다(그래픽카드 메모리 예상도 조각을 모두 더한다 — hardware/vram_estimate).
+#   · mmproj-F16 0.93 — 리포에는 BF16·F16 두 가지가 있다. F16은 모든 백엔드(Vulkan·CUDA·CPU)가 받는 형식이라 세 크기 모두 이것.
+#   · MTP/mtp-Qwen3.8-27B-Q4_0 1.37 — 리포에 하나뿐이다. 본체 양자화와 상관없이 같은 모델이면 짝이 맞는다.
+# 이 MTP 파일은 대화 모델 탭의 'MTP' 칸에 잡히지만 켜고 끄기(MTP_ENABLED)는 사용자 몫이다(기본 꺼짐).
 # ──────────────────────────────────────────────────────────────────────────────
-LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))   # loc-ignore — 캐릭터 이름(번역 대상 아님, 스펙 §2)
-LORA_REPOS = {"lucia": "", "hiyori": ""}   # 업로드 후 "MelissaJ/lucia-gemma4-lora-gguf" 형태로 채운다
+QWEN38_REPO = "unsloth/Qwen3.8-27B-GGUF"
+_QWEN38_MMPROJ = "mmproj-F16.gguf"
+_QWEN38_MTP = "MTP/mtp-Qwen3.8-27B-Q4_0.gguf"
+# 다운로드 키(= Models/LLM 아래 폴더 이름) → 리포 안 본체 경로(조각이면 순서대로 전부). 순서가 다운로드 탭 줄 순서다(작은 것 → 큰 것)
+_QWEN38_CORES = {
+    "Qwen38_27b_q4": ("Qwen3.8-27B-UD-Q4_K_XL.gguf",),
+    "Qwen38_27b_q6": ("Qwen3.8-27B-UD-Q6_K_XL.gguf",),
+    "Qwen38_27b_q8": ("Qwen3.8-27B-UD-Q8_K_L.gguf",),
+    "Qwen38_27b_bf16": ("BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf",
+                        "BF16/Qwen3.8-27B-BF16-00002-of-00002.gguf"),
+}
+QWEN38_KEYS = tuple(_QWEN38_CORES)
+# 크기 키 → 쉬운 이름(웹 catalog.js QWEN_MODELS의 name과 같다 — 캐릭터 말투 줄 제목 "{캐릭터} LoRA — {이 이름}"에 쓴다)
+_QWEN38_LABELS = {
+    "Qwen38_27b_q4": ui_text("Qwen3.8 27B 4비트"),
+    "Qwen38_27b_q6": ui_text("Qwen3.8 27B 6비트"),
+    "Qwen38_27b_q8": ui_text("Qwen3.8 27B 8비트"),
+    "Qwen38_27b_bf16": ui_text("Qwen3.8 27B 16비트 (원본)"),
+}
+
+
+def build_qwen38_items(download_dir: Optional[str] = None) -> List[EssentialItem]:
+    """Qwen3.8 27B 네 크기(4비트 → 6비트 → 8비트 → 16비트)의 선택 다운로드 항목 — 각각 본체·mmproj·MTP를 Models/LLM/<키>/에 평평하게 받는다.
+    download_dir: 저장 루트(기본 server_config.DOWNLOAD_DIR) — DownloadManager가 자기 save_dir을 넘긴다."""
+    base = download_dir or server_config.DOWNLOAD_DIR
+    items: List[EssentialItem] = []
+    for key, cores in _QWEN38_CORES.items():
+        remote = cores + (_QWEN38_MMPROJ, _QWEN38_MTP)
+        items.append(EssentialItem(
+            key=key, kind="hf_files", source=QWEN38_REPO,
+            save_dir=os.path.join(base, "LLM", key),
+            files=tuple(posixpath.basename(path) for path in remote),
+            remote_files=remote,
+        ))
+    return items
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# LoRA 등록부 (다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5, 2026-12-01 Qwen3.8 27B로 바꿈
+# 줄은 캐릭터(히요리 — 2026-12-01 사용자 결정으로 히요리만) × Qwen3.8 27B 크기(4·6·8·16비트). LoRA는 본체를 얼마나 줄였든 같은
+# 모델이면 맞으므로 캐릭터 리포의 Qwen용 파일
+# 하나를 네 크기 줄이 함께 받는다 — 저장 위치가 그 크기의 모델 폴더(Models/LLM/<크기 키>/)라 대화 모델 탭의 캐릭터 말투(LoRA)
+# 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다. 쓰는 크기의 줄만 받으면 된다.
+# 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고하고 상태 available=False(웹은 "준비 중").
+# 리포 안의 파일 이름은 규칙과 달라도 된다 — pick_lora_file이 이 캐릭터의 Qwen용 *.lora.gguf를 골라 저장은 규칙 이름(lora_filename)으로
+# 한다(히요리 리포의 파일은 hiyori_qwen38_27b_gguf.lora.gguf — 2026-12-01 확인).
+# ──────────────────────────────────────────────────────────────────────────────
+LORA_CHARACTERS = (("hiyori", "히요리"),)   # loc-ignore — 캐릭터 이름(번역 대상 아님, 스펙 §2)
+LORA_REPOS = {"hiyori": "MelissaJ/hiyori_qwen38_27b_gguf-GGUF"}   # 빈 문자열이면 미업로드(웹은 "준비 중")
 LORA_FILENAME_RULE = "{캐릭터}-{모델키 소문자}.lora.gguf"   # loc-ignore — 툴팁은 영어 표기 규칙을 템플릿에 따로 둔다
 _LORA_SUFFIX = ".lora.gguf"
-# 사이즈 키 → 파일 이름 안의 크기 표기(영숫자만 남긴 소문자) — 다른 크기 파일을 고르지 않게 가른다.
-_LORA_SIZE_TOKENS = {
-    "Gemma4_e2b": "e2b",
-    "Gemma4_e4b": "e4b",
-    "Gemma4_12b": "12b",
-    "Gemma4_26b_a4b": "26ba4b",
-    "Gemma4_31b": "31b",
-}
+_LORA_MODEL_TOKEN = "qwen"                 # 이 모델용 LoRA 표지(비교용 이름 안) — 있으면 그 파일을 고른다
 
 
 def lora_filename(character: str, size_key: str) -> str:
@@ -225,13 +239,12 @@ def _lora_norm(name: str) -> str:
     return re.sub(r"[^0-9a-z]", "", low)
 
 
-def pick_lora_file(names, character: str, size_key: str, shared_rows: int = 1):
-    """리포 파일 이름 목록에서 이 캐릭터·크기의 LoRA(*.lora.gguf)를 고른다 — 없으면 None(받지 않는다).
+def pick_lora_file(names, character: str, size_key: str):
+    """리포 파일 이름 목록에서 이 캐릭터의 Qwen3.8 27B용 LoRA(*.lora.gguf)를 고른다 — 없으면 None(받지 않는다).
 
-    1) 등록 이름(lora_filename)과 같으면(대소문자 무시) 그것. 그 밖의 후보는 파일 이름에 캐릭터(예: lucia)가 든 것만이다 —
-    같은 크기라도 다른 캐릭터 LoRA를 고르지 않는다. 2) 후보 중 이 크기 표기(_LORA_SIZE_TOKENS)가 든 것 — 여럿이면 등록
-    이름과 가장 비슷한 것. 3) 크기 표기가 하나도 없는 후보가 리포에 하나뿐이면 그것 — 단 그 리포를 쓰는 행이 이것 하나일
-    때만(shared_rows == 1, 크기별 리포). 여러 크기 행이 같은 리포를 쓰면 모든 행이 같은 파일을 받게 되므로 고르지 않는다.
+    1) 등록 이름(lora_filename — 이 크기 줄의 이름)과 같으면(대소문자 무시) 그것. 그 밖의 후보는 파일 이름에 캐릭터(예: hiyori)가 든
+    것만이다 — 다른 캐릭터 LoRA를 고르지 않는다. 2) 후보 중 모델 표지(qwen)가 든 것 — 여럿이면 등록 이름과 가장 비슷한 것.
+    3) 표지가 없는 후보가 하나뿐이면 그것. 크기는 가리지 않는다 — 한 파일을 네 크기 줄이 함께 쓴다.
     """
     loras = [n for n in names if n.lower().endswith(_LORA_SUFFIX)]
     want = lora_filename(character, size_key)
@@ -239,27 +252,23 @@ def pick_lora_file(names, character: str, size_key: str, shared_rows: int = 1):
         if name.lower() == want.lower():
             return name
     mine = [n for n in loras if _lora_norm(character) in _lora_norm(n)]
-    token = _LORA_SIZE_TOKENS.get(size_key, _lora_norm(size_key))
-    sized = [n for n in mine if token in _lora_norm(n)]
-    if len(sized) == 1:
-        return sized[0]
-    if sized:
-        return max(sized, key=lambda n: difflib.SequenceMatcher(None, _lora_norm(n), _lora_norm(want)).ratio())
-    unsized = [n for n in mine if not any(t in _lora_norm(n) for t in _LORA_SIZE_TOKENS.values())]
-    if shared_rows == 1 and len(loras) == 1 and unsized == loras:
-        return unsized[0]
+    marked = [n for n in mine if _LORA_MODEL_TOKEN in _lora_norm(n)]
+    if marked:
+        return max(marked, key=lambda n: difflib.SequenceMatcher(None, _lora_norm(n), _lora_norm(want)).ratio())
+    if len(mine) == 1:
+        return mine[0]
     return None
 
 
 def _lora_pairs():
-    """LoRA 항목 순서의 단일 출처 — 캐릭터 × 사이즈 (루시아 5 → 히요리 5)."""
+    """LoRA 항목 순서의 단일 출처 — 캐릭터 × Qwen3.8 27B 크기 (히요리 4)."""
     for character, label in LORA_CHARACTERS:
-        for size_key in _QAT_SIZE_KEYS:
+        for size_key in QWEN38_KEYS:
             yield character, label, size_key
 
 
 def build_lora_items(download_dir: Optional[str] = None) -> List[EssentialItem]:
-    """캐릭터 × 사이즈 순(루시아 5 → 히요리 5)의 선택 다운로드 항목 10개.
+    """캐릭터 × 크기 순(히요리 4)의 선택 다운로드 항목 4개.
     download_dir: 저장 루트(기본 server_config.DOWNLOAD_DIR) — DownloadManager가 자기 save_dir을 넘긴다."""
     base = download_dir or server_config.DOWNLOAD_DIR
     items: List[EssentialItem] = []
@@ -279,14 +288,14 @@ def lora_items_payload() -> list:
     (JS에 파일명 규칙을 중복 기재하지 않는다). 순서는 build_lora_items와 같다.
     character(캐릭터 이름 — 번역하지 않는 값)·file(받으면 저장되는 규칙 이름)은 읽기 전용 덧붙임 — 대화 모델 탭의 캐릭터 말투(LoRA)
     드롭다운과 홈 정보 줄이 받은 파일을 캐릭터 이름으로 보인다(웹 js/lora_names.js, 스펙 2026-10-13 control-panel-ui §4-1·§8).
-    model(짝이 되는 대화 모델의 다운로드 키 — Gemma4_31b 등)도 읽기 전용 — 다운로드 탭이 캐릭터별로 묶은 줄에 그 모델의 쉬운 이름을
+    model(짝이 되는 대화 모델의 다운로드 키 — Qwen38_27b_q8 등)도 읽기 전용 — 다운로드 탭이 캐릭터별로 묶은 줄에 그 모델의 쉬운 이름을
     붙인다(웹 tabs/library/catalog.js, 같은 스펙 §4-3)."""
     out = []
     for (character, label, size_key), item in zip(_lora_pairs(), build_lora_items()):
         repo = item.source or ui_text("(미업로드)")
         out.append({
             "key": item.key,
-            **ui_fields("title", "{0} LoRA — {1}", label, _QAT_SIZE_LABELS[size_key]),
+            **ui_fields("title", "{0} LoRA — {1}", label, _QWEN38_LABELS[size_key]),
             **ui_fields("tooltip", "저장 위치: Models/LLM/{0}/ · 파일명: {1} · 리포: {2} · 규칙: {3}",
                         size_key, item.files[0], repo, ui_text("{캐릭터}-{모델키 소문자}.lora.gguf")),
             "character": label,

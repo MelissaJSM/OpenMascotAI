@@ -76,8 +76,6 @@ from Core.llm.payload import (      # noqa: F401 — 재수출
     _lora_off_adapters,
     build_warmup_payload,
     warmup_llm,
-    _strip_reasoning_tags,
-    _ThinkFilter,
     _jpeg_image_part,
     _encode_image_part,
     _message_text,
@@ -103,8 +101,7 @@ __all__ = [
     "InputTypeValue", "SLOT_CHAT", "SLOT_OBSERVE", "SLOT_MEMORY", "SLOT_MISC",
     "LLM_STOP_TOKENS", "JARVIS_STOP_TOKENS",
     "init_tokenizer", "reset_lora_override_cache", "_configured_lora_ids", "_lora_off_adapters",
-    "build_warmup_payload", "warmup_llm", "_strip_reasoning_tags",
-    "_ThinkFilter", "_jpeg_image_part", "_encode_image_part",
+    "build_warmup_payload", "warmup_llm", "_jpeg_image_part", "_encode_image_part",
     "_message_text", "_attach_images", "_warmup_jpeg_bytes", "_prepare_llm_payload",
     "generate_llm_response", "generate_chat_response_stream", "stream_plain_response",
     "run_memory_request", "run_jarvis_turn", "stream_jarvis_turn",
@@ -117,7 +114,7 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
     모든 비스트리밍 진입점(generate_llm_response·run_memory_request·run_jarvis_turn)이 이 함수로 모인다.
     raw_message=True면 content를 정리한 message dict(tool_calls 포함)를, 아니면 정리된 content 문자열을 돌려준다.
     cancel(threading.Event 호환)이 있으면 락 대기 중·스트림 중 취소 시 LLMCancelled — 결과 없이 조용히 끝내는 계약.
-    reasoning 태그는 _strip_reasoning_tags로 벗긴다. 응답 모양이 예상과 다르면(KeyError 등) 로그 뒤 그대로 올린다.
+    content는 앞뒤 공백만 정리한다. 응답 모양이 예상과 다르면(KeyError 등) 로그 뒤 그대로 올린다.
     """
     req_payload = payload._prepare_llm_payload(messages, image_paths, use_think=use_think,
                                    json_schema=json_schema, temperature=temperature,
@@ -168,10 +165,9 @@ def _execute_llm_request(messages, image_paths: Optional[List[str]] = None, use_
         message = choice["message"]
         result = (message.get("content") or "").strip()
         if not result and not message.get("tool_calls"):
-            # Gemma4는 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
+            # 생각 모드에서는 reasoning이 max_tokens를 먼저 소진해 content가 빌 수 있다
             print(f"⚠️ content가 비어 있습니다 (finish_reason={choice.get('finish_reason')}) "
                   f"— reasoning이 응답 토큰을 소진했을 수 있습니다.")
-        result = payload._strip_reasoning_tags(result)
 
         if raw_message:
             out = dict(message)
@@ -262,8 +258,7 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
     - 프롬프트 조립·RAG·토큰 예산은 비스트리밍 채팅 경로와 동일(_build_chat_messages
       + _prepare_llm_payload, 슬롯 0).
     - cancel(threading.Event)이 세트되면 다음 조각 경계에서 중단한다.
-    - use_think=True면 사고 블록이 닫힐 때까지(<channel|>) 방출을 보류하고,
-      끝내 닫히지 않으면 종료 시 _strip_reasoning_tags로 벗겨 방출한다.
+    - use_think=True여도 생각 내용은 llama-server가 reasoning으로 따로 돌려주므로 content 조각만 그대로 방출한다.
     - model_lock은 제너레이터 소진(또는 close)까지 보유한다 — 호출자는 반드시
       끝까지 소비하거나 gen.close()를 불러야 한다.
     """
@@ -276,17 +271,12 @@ def generate_chat_response_stream(user_input, recent_conversation, emotion,
     req_payload["stream"] = True
     print(f"🚀 LLM 스트리밍 요청 시작 (Model: {req_payload.get('model')} | Think 모드: {'켜짐' if use_think else '꺼짐'})")
 
-    think = payload._ThinkFilter(use_think)
     with client._execution_lock():
         for piece in client._stream_llm_sse(req_payload, cancel=cancel):
             if cancel is not None and cancel.is_set():
                 return
-            out = think.feed(piece)
-            if out:
-                yield out
-    tail = think.flush()
-    if tail:
-        yield tail
+            if piece:
+                yield piece
 
 
 def stream_plain_response(messages, *, id_slot: int, max_response_tokens: int, cancel=None,
@@ -383,7 +373,6 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
     req_payload["stream"] = True
     print(f"🚀 자비스 스트리밍 턴 시작 (tools={len(tools or [])})")
 
-    think = payload._ThinkFilter(use_think)
     assembler = client._ToolCallAssembler()
     content_parts = []      # 방어 이전의 전체 content — message.content 재료(폴백 파서용)
     hold = ""               # <tool_call 부분 걸침 방지 홀드백
@@ -396,9 +385,6 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
             if delta.get("tool_calls"):
                 assembler.feed(delta["tool_calls"])
             piece = delta.get("content") or ""
-            if not piece:
-                continue
-            piece = think.feed(piece)
             if not piece:
                 continue
             content_parts.append(piece)
@@ -416,22 +402,10 @@ def stream_jarvis_turn(messages: list, tools: list, use_think: bool = False,
             if out:
                 yield ("content", out)
 
-    tail = think.flush()
-    if tail:
-        content_parts.append(tail)
-        if not suppress:
-            hold += tail
-            # flush 경로도 루프와 동일한 센티널 방어 — 미종결 사고 블록의 tail에
-            # <tool_call> 텍스트가 통째로 실려 올 수 있다 (품질 리뷰 재현 2026-08-31).
-            cut = _sentinel_at(hold)
-            if cut != -1:
-                suppress = True
-                hold = hold[:cut]
     if not suppress and hold:
         yield ("content", hold)
 
-    msg = {"role": "assistant",
-           "content": payload._strip_reasoning_tags("".join(content_parts))}
+    msg = {"role": "assistant", "content": "".join(content_parts).strip()}
     tool_calls = assembler.result()
     if tool_calls:
         msg["tool_calls"] = tool_calls

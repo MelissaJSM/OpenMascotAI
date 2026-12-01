@@ -6,7 +6,7 @@
 ## 1. 배경 (실측)
 
 2026-08-21 서버 응답 지연 조사(실제 `handle_chat`/`handle_observe` 계측, llama.cpp
-win-vulkan-b10509, gemma-4 31B q4_0 + LoRA + MTP, RTX A6000)에서 다음을 확인했다.
+win-vulkan-b10509, 31B 모델 q4_0 + LoRA + MTP, RTX A6000)에서 다음을 확인했다.
 
 - llama-server는 `-np` 미지정 → **자동 4슬롯 + kv_unified**(로그: `n_slots = 4,
   n_ctx_slot = 10240, kv_unified = 'true'`). 요청에 슬롯을 지정하지 않으면 서버가

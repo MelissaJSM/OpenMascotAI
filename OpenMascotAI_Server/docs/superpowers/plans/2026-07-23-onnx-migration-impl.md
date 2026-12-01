@@ -1669,7 +1669,7 @@ git commit -m "refactor: 다운로드 레지스트리에서 TTS1 제거 (ONNX �
 ```bash
 python -m venv "$SCRATCHPAD/venv_notorch"
 "$SCRATCHPAD/venv_notorch/Scripts/pip" install "transformers==5.12.1" gguf numpy sentencepiece protobuf
-"$SCRATCHPAD/venv_notorch/Scripts/python" -c "import transformers; assert not transformers.is_torch_available(); from transformers import AutoTokenizer; t = AutoTokenizer.from_pretrained(r'Models/LLM/lucia_gemma4_31B_qat_gguf-GGUF', gguf_file='gemma-4-31B_q4_0-it.gguf', fix_mistral_regex=True); print('OK', type(t).__name__, t.encode('안녕하세요')[:5])"
+"$SCRATCHPAD/venv_notorch/Scripts/python" -c "import transformers; assert not transformers.is_torch_available(); from transformers import AutoTokenizer; t = AutoTokenizer.from_pretrained(r'Models/LLM/lucia_31B_qat_gguf-GGUF', gguf_file='model-31B_q4_0-it.gguf', fix_mistral_regex=True); print('OK', type(t).__name__, t.encode('안녕하세요')[:5])"
 ```
 
 Expected: `OK ...` 출력.

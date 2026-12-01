@@ -74,7 +74,7 @@ def test_all_known_benign_noise_lines_hidden_but_kept_in_ring():
     p, sys_h, _ = make_pipeline()
     lines = (
         b"0.01.140.996 E llama_init_from_model: failed to initialize the context: "
-        b"Gemma4Assistant requires ctx_other to be set "
+        b"ModelAssistant requires ctx_other to be set "
         b"(this warning is normal during memory fitting)",
         b"W srv load_model: [spec] failed to measure draft model memory: x",
         b"[W:onnxruntime:, session_state.cc:1367 onnxruntime::VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned",

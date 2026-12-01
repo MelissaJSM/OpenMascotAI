@@ -1,61 +1,33 @@
 import os
-import re
 
 import Core.runtime.server_config as server_config
+from Core.manager import registry as registry_module
 from Core.manager.registry import (
-    build_default_registry, build_essential_registry, build_lora_items,
+    QWEN38_KEYS, build_essential_registry, build_lora_items, build_qwen38_items,
     lora_filename, lora_items_payload, LORA_CHARACTERS, LORA_FILENAME_RULE,
 )
 
-# Legacy exllamav3 bpw naming looked like "..._2_0", "..._4_0", "..._6_0", "..._8_0"
-# (a single digit, then "_0"). GGUF quant names like "Q8_0" also contain the
-# substring "_0" but are not legacy naming, so match on the bpw-specific shape
-# (digit immediately preceded by "_", followed by "_0") instead of a bare "_0" check.
-_LEGACY_BPW_PATTERN = re.compile(r"_\d_0(_|$)")
+_QWEN_KEYS = ["Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"]
 
 
-def test_every_item_has_a_url_map_entry():
-    registry = build_default_registry()
-    for key in registry.items:
-        assert key in registry.url_map, f"{key} missing from url_map"
+def test_chat_models_are_exactly_the_four_qwen_sizes():
+    """다운로드 탭 대화 모델은 Qwen3.8 27B 네 크기뿐이다(2026-12-01 사용자 결정)."""
+    assert list(QWEN38_KEYS) == _QWEN_KEYS
+    assert [i.key for i in build_qwen38_items()] == _QWEN_KEYS
+    assert all(i.source == "unsloth/Qwen3.8-27B-GGUF" for i in build_qwen38_items())
 
 
-def test_no_legacy_exllama_bpw_naming():
-    registry = build_default_registry()
-    for key in registry.items:
-        assert not _LEGACY_BPW_PATTERN.search(key) or key == "Emotion", \
-            f"{key} still uses bpw-style naming"
+def test_old_whole_repo_model_registry_is_gone():
+    """옛 대화 모델 등록부(리포 통째로 받기 — build_default_registry·ModelRegistry)가 다시 생기면 실패한다."""
+    for name in ("build_default_registry", "ModelRegistry", "_QAT_SIZE_KEYS", "_QAT_SIZE_LABELS"):
+        assert not hasattr(registry_module, name), name
 
 
-_QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"]
-
-
-def test_registry_is_exactly_the_five_qat_sizes():
-    """다운로드 탭 축소: Gemma4 QAT 단일본 5종만 남긴다 (양자화 조합·Origin 제거)."""
-    registry = build_default_registry()
-    assert registry.items == _QAT_KEYS
-
-
-def test_qat_urls_start_empty_so_buttons_stay_disabled():
-    """리포 ID 미업로드 상태 — 클릭 시 '미업로드' 안내만 나와야 한다."""
-    registry = build_default_registry()
-    assert all(registry.url_map[k] == "" for k in registry.items)
-
-
-def test_tts1_removed_from_registry():
-    """TTS 모델은 Lib/GptSoVits ONNX에 내장 — 다운로드 레지스트리에서 제거됨.
-    (추후 통합 원클릭 다운로드로 이관 예정)"""
-    registry = build_default_registry()
-    assert "TTS1" not in registry.items
-    assert "TTS1" not in registry.url_map
-
-
-def test_emotion_moved_out_of_model_registry():
-    """Emotion은 필수 파일 레지스트리로 이관 — LLM 레지스트리에서 제거됨(이중 바인딩 방지).
+def test_emotion_and_router_are_not_chat_model_rows():
+    """Emotion은 필수 파일 레지스트리에만 — 대화 모델 줄과 겹치지 않는다(이중 바인딩 방지).
     Router(검색분류)는 2026-09-02 퇴역 — 어느 레지스트리에도 없어야 한다."""
-    registry = build_default_registry()
-    assert "Emotion" not in registry.items
-    assert "Router" not in registry.items
+    assert "Emotion" not in QWEN38_KEYS
+    assert "Router" not in QWEN38_KEYS
 
 
 def test_essential_registry_has_seven_items_in_order():
@@ -137,11 +109,10 @@ def test_hf_items_use_server_load_paths():
 
 def test_lora_items_cover_characters_times_sizes_in_order():
     items = build_lora_items()
-    sizes = build_default_registry().items
-    assert [c for c, _ in LORA_CHARACTERS] == ["lucia", "hiyori"]
-    assert len(items) == 10
-    assert [i.key for i in items][:5] == [f"Lora_lucia_{s}" for s in sizes]
-    assert [i.key for i in items][5:] == [f"Lora_hiyori_{s}" for s in sizes]
+    sizes = _QWEN_KEYS
+    assert [c for c, _ in LORA_CHARACTERS] == ["hiyori"]          # 2026-12-01 사용자 결정 — 히요리만
+    assert len(items) == 4
+    assert [i.key for i in items] == [f"Lora_hiyori_{s}" for s in sizes]
     for item in items:
         _, character, size_key = item.key.split("_", 2)
         assert item.kind == "hf_files"
@@ -153,12 +124,12 @@ def test_lora_items_cover_characters_times_sizes_in_order():
 def test_lora_items_take_explicit_download_dir():
     """DownloadManager는 자기 save_dir을 넘긴다 — 전역 DOWNLOAD_DIR 대신 그 루트 아래 LLM/<사이즈>."""
     items = build_lora_items("X:/Models")
-    assert items[0].save_dir == os.path.join("X:/Models", "LLM", "Gemma4_e2b")
+    assert items[0].save_dir == os.path.join("X:/Models", "LLM", "Qwen38_27b_q4")
 
 
 def test_lora_filename_rule_is_character_dash_lowercase_size():
-    assert lora_filename("lucia", "Gemma4_31b") == "lucia-gemma4_31b.lora.gguf"
-    assert lora_filename("hiyori", "Gemma4_26b_a4b") == "hiyori-gemma4_26b_a4b.lora.gguf"
+    assert lora_filename("hiyori", "Qwen38_27b_q8") == "hiyori-qwen38_27b_q8.lora.gguf"
+    assert lora_filename("hiyori", "Qwen38_27b_bf16") == "hiyori-qwen38_27b_bf16.lora.gguf"
     assert LORA_FILENAME_RULE == "{캐릭터}-{모델키 소문자}.lora.gguf"
 
 
@@ -170,22 +141,22 @@ def test_lora_items_are_not_in_essential_registry():
 
 def test_lora_items_payload_has_title_and_tooltip_from_rule():
     payload = lora_items_payload()
-    assert [p["key"] for p in payload][0] == "Lora_lucia_Gemma4_e2b"
+    assert [p["key"] for p in payload][0] == "Lora_hiyori_Qwen38_27b_q4"
     last = payload[-1]
-    assert last["key"] == "Lora_hiyori_Gemma4_31b"
-    assert last["title"] == "히요리 LoRA — Gemma4 31B"
-    assert "Models/LLM/Gemma4_31b/" in last["tooltip"]
-    assert "hiyori-gemma4_31b.lora.gguf" in last["tooltip"]
-    assert "(미업로드)" in last["tooltip"]            # LORA_REPOS가 비어 있는 동안
+    assert last["key"] == "Lora_hiyori_Qwen38_27b_bf16"
+    assert last["title"] == "히요리 LoRA — Qwen3.8 27B 16비트 (원본)"
+    assert "Models/LLM/Qwen38_27b_bf16/" in last["tooltip"]
+    assert "hiyori-qwen38_27b_bf16.lora.gguf" in last["tooltip"]
+    assert "MelissaJ/hiyori_qwen38_27b_gguf-GGUF" in last["tooltip"] and "(미업로드)" not in last["tooltip"]
     assert "{캐릭터}-{모델키 소문자}.lora.gguf" in last["tooltip"]
     assert set(payload[0]) == {"key", "title", "title_i18n", "tooltip", "tooltip_i18n", "character", "file", "model"}
     # 짝이 되는 대화 모델의 다운로드 키 — 다운로드 탭이 캐릭터별로 묶은 줄에 그 모델의 쉬운 이름을 붙인다(스펙 2026-10-13 control-panel-ui §4-3)
-    assert [p["model"] for p in payload[:5]] == _QAT_KEYS and [p["model"] for p in payload[5:]] == _QAT_KEYS
+    assert [p["model"] for p in payload] == _QWEN_KEYS
     # 받은 파일을 캐릭터 이름으로 보이는 재료(웹 js/lora_names.js — 스펙 2026-10-13 control-panel-ui §4-1·§8): 규칙 이름과 캐릭터 이름
-    assert (payload[0]["character"], payload[0]["file"]) == ("루시아", "lucia-gemma4_e2b.lora.gguf")
-    assert (last["character"], last["file"]) == ("히요리", "hiyori-gemma4_31b.lora.gguf")
+    assert (payload[0]["character"], payload[0]["file"]) == ("히요리", "hiyori-qwen38_27b_q4.lora.gguf")
+    assert (last["character"], last["file"]) == ("히요리", "hiyori-qwen38_27b_bf16.lora.gguf")
     assert all(p["file"] == lora_filename(p["key"].split("_", 2)[1], p["key"].split("_", 2)[2]) for p in payload)
-    # 번역 템플릿 — 캐릭터 이름·모델 라벨·파일명은 값(번역 안 함), 미업로드·규칙 표기는 중첩 템플릿(웹 tMsg)
-    assert last["title_i18n"] == {"tpl": "{0} LoRA — {1}", "args": ["히요리", "Gemma4 31B"]}
-    assert last["tooltip_i18n"]["args"][2] == {"tpl": "(미업로드)", "args": []}
+    # 번역 템플릿 — 캐릭터 이름·파일명·리포는 값(번역 안 함), 모델 이름('16비트'가 든다)·규칙 표기는 중첩 템플릿(웹 tMsg)
+    assert last["title_i18n"] == {"tpl": "{0} LoRA — {1}", "args": ["히요리", {"tpl": "Qwen3.8 27B 16비트 (원본)", "args": []}]}
+    assert last["tooltip_i18n"]["args"][2] == "MelissaJ/hiyori_qwen38_27b_gguf-GGUF"
     assert last["tooltip_i18n"]["args"][3] == {"tpl": "{캐릭터}-{모델키 소문자}.lora.gguf", "args": []}

@@ -1,10 +1,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # devtools/dataset/patch_notebooks.py
-# 학습 노트북 6종에 (1) WEB_SEARCH_SYSTEM_ADDENDUM 상수 (2) 증강 분할(자비스형 0.35 + 웹형 0.15)
+# 학습 노트북 2종에 (1) WEB_SEARCH_SYSTEM_ADDENDUM 상수 (2) 증강 분할(자비스형 0.35 + 웹형 0.15)
 # (3) 웹 도구 풀 + tools 행 system 접미 검사 — 를 넣는다(스펙 §5-5).
 #
-# 6종의 대상 셀은 Gemma4 4종 / Qwen38 2종으로 두 변종이지만, 아래 5개 앵커 구간은 전부 바이트 동일이라
-# 같은 문자열 치환이 여섯 노트북 모두에 적용된다(앵커별 출현 횟수 1회를 매번 확인한다).
+# 대상은 Qwen38 노트북 2종이다(2026-12-01 — 다른 모델 노트북은 뺐다). 아래 5개 앵커 구간은 두 노트북에서 바이트 동일이라
+# 같은 문자열 치환이 둘 다에 적용된다(앵커별 출현 횟수 1회를 매번 확인한다).
 # 실행 전 backup/<이름>.<YYYYMMDD>.<HHMM>.bak.ipynb 를 남기며, 치환이 하나라도 어긋나면 아무 것도 쓰지 않는다.
 #
 #   실행: python -m devtools.dataset.patch_notebooks [--dir <노트북 폴더>] [--dry-run]
@@ -23,8 +23,6 @@ from pathlib import Path
 from devtools.dataset import common
 
 NOTEBOOKS = [
-    "Gemma4_Hiyori_unsloth_gguf.ipynb", "Gemma4_Hiyori_unsloth_gguf_local.ipynb",
-    "Gemma4_Lucia_jarvis_unsloth_gguf.ipynb", "Gemma4_Lucia_unsloth_gguf_local.ipynb",
     "Qwen38_Hiyori_unsloth_gguf.ipynb", "Qwen38_Lucia_jarvis_unsloth_gguf.ipynb",
 ]
 DEFAULT_DIR = Path(r"C:\Users\USERNAME\PycharmProjects\colab_finetune")
@@ -186,53 +184,7 @@ def verify_notebook(path: Path) -> str:
                    "elif tool_pool and _r < TOOLS_AUGMENT_FRACTION + WEB_AUGMENT_FRACTION:"):
         if needed not in src:
             raise RuntimeError(f"{path.name}: 기대 코드 누락 — {needed!r}")
-    if path.name.startswith("Gemma4_") and GEMMA_SPLIT_GUARD not in src:
-        raise RuntimeError(f"{path.name}: Gemma 한마디/tool_calls 분리 패치가 없습니다 (gemma-split 실행 필요)")
-    return "OK (문법·JARVIS·WEB 상수·증강 분할·웹 풀" + ("·gemma-split)" if path.name.startswith("Gemma4_") else ")")
-
-
-# ── Gemma4 전용 2차 패치: 한마디(content)와 tool_calls 분리 ─────────────────────────────
-# 실측(2026-09-02, unsloth/gemma-4-31B-it-qat-q4_0-unquantized 챗 템플릿): assistant 메시지에
-# content와 tool_calls가 함께 있으면 "<|tool_call>…<tool_call|><|tool_response>…<tool_response|>content"
-# 순으로 렌더돼 실행 전 한마디가 도구 응답 **뒤**에 붙는다. 같은 model 턴 안에서 연속 assistant
-# 메시지는 헤더 없이 이어지므로, 한마디를 별도 assistant 메시지로 앞에 떼면
-# "한마디<|tool_call>…" 순서(= 추론 시 모델 출력 순서)가 된다. Qwen3.8 ChatML은 content → <tool_call>
-# 순으로 이미 올바르게 렌더하므로 적용하지 않는다.
-GEMMA_NOTEBOOKS = [n for n in NOTEBOOKS if n.startswith("Gemma4_")]
-GEMMA_SPLIT_GUARD = "Gemma4 템플릿은 content+tool_calls"
-GEMMA_SPLIT_OLD = """                    for tc in m["tool_calls"]]
-            conv.append(m)
-"""
-GEMMA_SPLIT_NEW = """                    for tc in m["tool_calls"]]
-                # Gemma4 템플릿은 content+tool_calls 메시지를 "tool_call → content" 순으로 렌더해
-                # 실행 전 한마디가 도구 응답 뒤에 붙는다(2026-09-02 실측). 한마디를 별도 assistant
-                # 메시지로 앞에 떼어 놓으면 같은 model 턴 안에서 "한마디<|tool_call>…"로 이어진다 —
-                # 추론 시 모델이 내는 순서(content → tool_call)와 같다. (Qwen ChatML은 분리 불필요)
-                if (m.get("content") or "").strip():
-                    conv.append({"role": "assistant", "content": m["content"]})
-                    m["content"] = ""
-            conv.append(m)
-"""
-
-
-def patch_gemma_split(path: Path, backup_dir: Path, *, dry_run: bool = False) -> str:
-    nb, crlf, trailing_nl = _read_nb(path)
-    cell = _target_cell(nb)
-    src = "".join(cell["source"])
-    if GEMMA_SPLIT_GUARD in src:
-        return "이미 패치됨(gemma-split)"
-    if src.count(GEMMA_SPLIT_OLD) != 1:
-        raise RuntimeError(f"{path.name}: build_tools_rows 앵커가 {src.count(GEMMA_SPLIT_OLD)}회 — 예상과 다르다")
-    new_src = src.replace(GEMMA_SPLIT_OLD, GEMMA_SPLIT_NEW, 1)
-    ast.parse(new_src)
-    if dry_run:
-        return "치환 예정 gemma-split"
-    cell["source"] = new_src.splitlines(keepends=True)
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d.%H%M")
-    shutil.copy2(path, backup_dir / f"{path.stem}.{stamp}.bak.ipynb")
-    _write_nb(path, nb, crlf, trailing_nl)
-    return "치환 1건 gemma-split"
+    return "OK (문법·JARVIS·WEB 상수·증강 분할·웹 풀)"
 
 
 def main() -> None:
@@ -240,8 +192,8 @@ def main() -> None:
     assert ast.literal_eval(WEB_CONST_LITERAL.split(" = ", 1)[1].strip()) == common.WEB, \
         "WEB 상수 리터럴이 서버 상수와 다르다"
 
-    ap = argparse.ArgumentParser(description="학습 노트북 6종에 웹 검색 증강 패치를 적용한다(스펙 §5-5)")
-    ap.add_argument("command", nargs="?", default="patch", choices=("patch", "verify", "gemma-split"))
+    ap = argparse.ArgumentParser(description="학습 노트북 2종에 웹 검색 증강 패치를 적용한다(스펙 §5-5)")
+    ap.add_argument("command", nargs="?", default="patch", choices=("patch", "verify"))
     ap.add_argument("--dir", default=str(DEFAULT_DIR), help="노트북 폴더")
     ap.add_argument("--dry-run", action="store_true", help="적용 대상만 보고하고 파일은 쓰지 않는다")
     a = ap.parse_args()
@@ -250,12 +202,6 @@ def main() -> None:
     if a.command == "verify":
         for name in NOTEBOOKS:
             print(f"{name}: {verify_notebook(root / name)}")
-        return
-    if a.command == "gemma-split":
-        if a.dry_run:
-            print("[dry-run] 파일을 쓰지 않습니다.")
-        for name in GEMMA_NOTEBOOKS:
-            print(f"{name}: {patch_gemma_split(root / name, root / 'backup', dry_run=a.dry_run)}")
         return
 
     if a.dry_run:

@@ -127,10 +127,10 @@ namespace OpenMascotAI.Server
         }
 
         /// <summary>
-        /// 헬스 OK(모델 판정·버튼 활성화를 마친 뒤) — 기억해 둔 기능을 되살린다. 리얼톡은 소형 모델·잠금 중이면, 생각 모드는 모델에 없으면 건너뛴다.
+        /// 헬스 OK(버튼 활성화를 마친 뒤) — 기억해 둔 기능을 되살린다. 리얼톡은 잠금 중이면 건너뛴다(대화 모델은 그림·생각 모드를 늘 지원한다).
         /// 마이크는 서버 ASR 준비를 확인하며 켠다(MicRestoreRoutine). 창(설정·로그·잠금) 때문에 멈춰 둔 마이크는 이미 켜진 것으로 본다.
         /// </summary>
-        private void ApplyFeatureRestore(string modelName)
+        private void ApplyFeatureRestore()
         {
             if (_settingController == null || _toggleManager == null || _streamingSampleMic == null) return;
             var now = new FeatureState
@@ -142,8 +142,8 @@ namespace OpenMascotAI.Server
             };
             var ctx = new FeatureRestoreContext
             {
-                ImagesSupported = ServerModelRules.SupportsImages(modelName),
-                ThinkSupported = ServerModelRules.SupportsThink(modelName),
+                ImagesSupported = true,     // 2026-12-01: 모델 이름으로 막던 규칙을 뺐다 — 대화 모델(Qwen3.8 27B)은 그림·생각 모드를 지원한다
+                ThinkSupported = true,
                 Locked = S.Current != null && S.Current.locking.lockingOn,
                 MicOn = now.MicOn,   // 창 때문에 멈춰 둔 마이크는 창이 닫히면 게이트가 다시 켠다 — 이미 켜진 것으로 본다
                 RealTalkOn = now.RealTalkOn,

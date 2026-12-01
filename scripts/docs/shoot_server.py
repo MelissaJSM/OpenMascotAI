@@ -66,7 +66,7 @@ DEFAULT_COMPUTER = os.environ.get("COMPUTERNAME") or platform.node() or ""
 # LLM 탭의 API 화면은 저장 없이 폼만 바꾼다(llm.setProviderMode) — 설정 적용을 누르지 않으니
 # 사용자 설정은 그대로다. 촬영 뒤 로컬로 되돌린다. 저장된 키의 끝 4자리 힌트(••••xxxx)는 _MASK_JS가 가린다.
 EXTRA_SHOTS = [
-    {"name": "library-qat", "tab": "library", "click": "#lib-subtab-qat"},
+    {"name": "library-qwen", "tab": "library", "click": "#lib-subtab-qwen"},
     {"name": "library-lora", "tab": "library", "click": "#lib-subtab-lora"},
     {"name": "llm-api", "tab": "llm",
      "js": "async () => { const m = await import('/js/tabs/llm.js'); m.setProviderMode('api'); }",

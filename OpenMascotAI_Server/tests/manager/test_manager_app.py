@@ -125,7 +125,7 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         assert body["status"]["overall"] == "stopped"
-        assert "Gemma4_31b" in body["downloads"]
+        assert "Qwen38_27b_q8" in body["downloads"]
         assert body["cpu_count"] >= 1
         assert body["platform"]
         assert body["version"]            # Core/__version__
@@ -165,9 +165,9 @@ def test_state_rows_carry_install_fields(tmp_path, monkeypatch):
     """라이브러리 행마다 available·installed·size_bytes를 싣는다(R3·웹 W2 U5) — 리포 ID가 빈 항목은 available=false."""
     with make_client(tmp_path, monkeypatch) as c:
         rows = c.get("/api/state").json()["downloads"]
-        assert rows["Gemma4_31b"]["available"] is False and rows["Gemma4_31b"]["installed"] is False
+        assert rows["Qwen38_27b_q8"]["available"] is True and rows["Qwen38_27b_q8"]["installed"] is False
         assert rows["GptSoVits"]["available"] is True and rows["GptSoVits"]["size_bytes"] == 722334988
-        assert rows["Lora_lucia_Gemma4_31b"]["available"] is False
+        assert rows["Lora_hiyori_Qwen38_27b_q8"]["available"] is True
 
 
 def _startup_app(tmp_path, monkeypatch):
@@ -252,8 +252,8 @@ def test_state_carries_lora_items_for_library_tab(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         body = c.get("/api/state").json()
     items = body["lora_items"]
-    assert len(items) == 10 and items[0]["key"] == "Lora_lucia_Gemma4_e2b"
-    assert items[0]["title"] == "루시아 LoRA — Gemma4 E2B"
+    assert len(items) == 4 and items[0]["key"] == "Lora_hiyori_Qwen38_27b_q4"
+    assert items[0]["title"] == "히요리 LoRA — Qwen3.8 27B 4비트"
     assert all(k in body["downloads"] for k in (i["key"] for i in items))   # 잡 스냅샷과 1:1
 
 
@@ -875,15 +875,15 @@ def test_download_unknown_key_404(tmp_path, monkeypatch):
 
 def test_download_cancel_known_key(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
-        assert c.post("/api/downloads/Gemma4_31b/cancel").json() == {"ok": True}
+        assert c.post("/api/downloads/Qwen38_27b_q8/cancel").json() == {"ok": True}
 
 
 def test_download_start_runs_job(tmp_path, monkeypatch):
     ran = []
     with make_client(tmp_path, monkeypatch) as c:
-        job = c.app.state.downloads.get("Gemma4_31b")
+        job = c.app.state.downloads.get("Qwen38_27b_q8")
         job.run = lambda: ran.append("run")
-        assert c.post("/api/downloads/Gemma4_31b/start").json() == {"ok": True}
+        assert c.post("/api/downloads/Qwen38_27b_q8/start").json() == {"ok": True}
         assert _pump(c, lambda: ran == ["run"])
 
 
@@ -896,7 +896,7 @@ def test_downloads_run_on_their_own_thread_pool(tmp_path, monkeypatch):
         dm = c.app.state.downloads
         for key in dm.jobs:
             dm.get(key).run = lambda: names.append(threading.current_thread().name)
-        assert c.post("/api/downloads/Gemma4_31b/start").json() == {"ok": True}
+        assert c.post("/api/downloads/Qwen38_27b_q8/start").json() == {"ok": True}
         assert _pump(c, lambda: len(names) == 1)
         assert c.post("/api/downloads/essentials").json() == {"ok": True}
         assert _pump(c, lambda: len(names) == 1 + len(dm.essential_keys()))
@@ -1031,20 +1031,20 @@ def test_browse_oserror_becomes_404(tmp_path, monkeypatch):
 def test_models_llm_lists_download_root_folders(tmp_path, monkeypatch):
     """GET /api/models/llm — DOWNLOAD_DIR/LLM 하위 폴더를 나열하고, 설정 경로가 그 안이면 external=null."""
     root = tmp_path / "Models" / "LLM"
-    good = root / "Gemma4_31b"
+    good = root / "My_model_31b"
     good.mkdir(parents=True)
     (good / "model-Q4_0.gguf").write_bytes(b"x")
     (good / "mmproj-model.gguf").write_bytes(b"x")
-    (good / "lucia-gemma4_31b.lora.gguf").write_bytes(b"x")
+    (good / "hiyori-my_model_31b.lora.gguf").write_bytes(b"x")
     (root / "Broken").mkdir()
     monkeypatch.setattr(server_config.LLM, "LOCATION", str(good))
     with make_client(tmp_path, monkeypatch) as c:
         body = c.get("/api/models/llm").json()
     assert body["root"] == str(root)
-    assert [m["id"] for m in body["models"]] == ["Broken", "Gemma4_31b"]
-    gemma = body["models"][1]
-    assert gemma["status"] == "ok" and gemma["model_file"] == "model-Q4_0.gguf"
-    assert gemma["loras"][0]["name"] == "lucia-gemma4_31b.lora.gguf"
+    assert [m["id"] for m in body["models"]] == ["Broken", "My_model_31b"]
+    model = body["models"][1]
+    assert model["status"] == "ok" and model["model_file"] == "model-Q4_0.gguf"
+    assert model["loras"][0]["name"] == "hiyori-my_model_31b.lora.gguf"
     assert body["models"][0]["status"] == "invalid"
     assert body["external"] is None
 
@@ -1078,7 +1078,7 @@ def test_models_open_folder_opens_selected_model_folder_or_root(tmp_path, monkey
     opened = []
     monkeypatch.setattr(browse, "open_folder", lambda p: opened.append(p))
     root = tmp_path / "Models" / "LLM"
-    good = root / "Gemma4_31b"
+    good = root / "My_model_31b"
     good.mkdir(parents=True)
     ext = tmp_path / "elsewhere" / "qwen"
     ext.mkdir(parents=True)
@@ -1248,7 +1248,7 @@ def test_shutdown_cancels_downloads_and_stops_server(tmp_path, monkeypatch):
             called.append("stop")
 
         sup.stop = fake_stop
-        job = c.app.state.downloads.get("Gemma4_31b")
+        job = c.app.state.downloads.get("Qwen38_27b_q8")
         job.running = True
 
         assert c.post("/api/shutdown").json() == {"ok": True}
@@ -1358,7 +1358,7 @@ def test_lifespan_cleans_up(tmp_path, monkeypatch):
             stopped.append("stop")
 
         sup.stop = fake_stop
-        job = client.app.state.downloads.get("Gemma4_31b")
+        job = client.app.state.downloads.get("Qwen38_27b_q8")
         job.running = True
     assert stopped == ["stop"]
     assert job.cancelled()          # cancel_all이 취소 플래그를 세웠다

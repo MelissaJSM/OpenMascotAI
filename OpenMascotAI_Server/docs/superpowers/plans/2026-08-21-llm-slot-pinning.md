@@ -89,7 +89,7 @@ Expected: ImportError (`LLM_N_SLOTS` 없음) 로 수집 단계 실패.
 LLM_N_SLOTS = 4
 
 # 공유(unified) KV에서 채팅 외 슬롯(관찰 ≈1.9k, 요약 ≈1.5k, 알림)이 쓸 예비분.
-# 실측(2026-08-21, gemma-4 31B): -c 10240→16384에 VRAM +0.5GB.
+# 실측(2026-08-21, 31B 모델): -c 10240→16384에 VRAM +0.5GB.
 SLOT_RESERVE_TOKENS = 4096
 
 

@@ -5,7 +5,7 @@
 # app.create_app()이 DownloadManager를 하나 만들어 ManagerContext.downloads로 넘기고,
 # routes/downloads.py(기동·취소·일괄)와 routes/system.py(/api/state의 설치 빌드·CUDA 행·행별 설치 여부·llama.cpp 새 버전)가 쓴다.
 # 사용자 [취소]와 패널 종료 취소를 가른다 — 종료는 받다 만 .part를 남겨 다음에 이어받는다(보고서 D17).
-# EN: DownloadManager — builds one job per registry item (models, essential files, ASR 1.7B, LoRA),
+# EN: DownloadManager — builds one job per registry item (essential files, ASR 1.7B, Qwen3.8 27B sizes, LoRA),
 #     resolves llama.cpp releases at click time and reports installed builds. Jobs run synchronously
 #     on worker threads started by the routes; progress flows only through the EventBus. snapshot(refresh=True)
 #     re-reads each idle job's installed/size state for /api/state; cancel_all keeps partial files for resume.
@@ -15,7 +15,6 @@
 import logging
 import os
 import platform
-from collections import Counter
 
 import Core.runtime.server_config as server_config
 from Core.runtime import essential_check
@@ -33,9 +32,9 @@ from Core.manager.download_jobs import (  # noqa: F401 — 기존 경로 호환 
 )
 from Core.manager.registry import (
     build_asr_optional_item,
-    build_default_registry,
     build_essential_registry,
     build_lora_items,
+    build_qwen38_items,
     pick_lora_file,
 )
 
@@ -117,10 +116,6 @@ class DownloadManager:
         # 한 번에 읽는다(값을 따로 두면 그 사이에서 반쯤 바뀐 것을 읽을 수 있다)
         self._llama: tuple[bool, str | None, bool] = (False, None, False)
 
-        reg = build_default_registry()
-        for key in reg.items:
-            self.jobs[key] = HfRepoJob(bus, key, reg.url_map.get(key, ""), save_dir)
-
         # 필수 항목은 한 번만 만들어 보관한다 — CUDA 항목의 활성 여부가 gpus(기동 시
         # 1회 열거)에 달려 있어, essential_keys()가 다시 조회하면 GPU를 또 열거하거나
         # gpus 없이 판정해 잡 목록과 어긋난다.
@@ -163,26 +158,30 @@ class DownloadManager:
         opt = build_asr_optional_item()
         self.jobs[opt.key] = self._make_hf_files_job(opt)
 
-        # 선택 다운로드: 캐릭터 LoRA 10종 — 다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭이 단건 기동.
-        # 저장 위치가 모델 폴더(LLM/<사이즈 키>)라 대화 모델 탭의 캐릭터 말투(LoRA) 드롭다운에 바로 나타난다.
-        # 같은 리포를 쓰는 행 수(캐릭터 리포 하나를 다섯 크기가 함께 쓴다)를 파일 고르기에 넘긴다(pick_lora_file).
-        lora_items = build_lora_items(save_dir)
-        shared = Counter(item.source for item in lora_items)
-        for item in lora_items:
-            self.jobs[item.key] = self._make_hf_files_job(item, shared_rows=shared[item.source])
+        # 선택 다운로드: Qwen3.8 27B 네 크기 — 다운로드 탭 "Qwen3.8 27B" 하위 탭이 단건 기동. 본체·mmproj·MTP를 리포 하위 폴더에서
+        # 골라 모델 폴더(LLM/<키>) 바로 아래에 둔다 — 대화 모델 탭 목록에 그 폴더가 바로 나타난다.
+        for item in build_qwen38_items(save_dir):
+            self.jobs[item.key] = self._make_hf_files_job(item)
 
-    def _make_hf_files_job(self, item, shared_rows: int = 1):
-        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr·Speaker·LoRA).
+        # 선택 다운로드: 캐릭터 LoRA 8종(캐릭터 × Qwen3.8 27B 크기) — 다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭이 단건 기동.
+        # 저장 위치가 모델 폴더(LLM/<크기 키>)라 대화 모델 탭의 캐릭터 말투(LoRA) 드롭다운에 바로 나타난다.
+        for item in build_lora_items(save_dir):
+            self.jobs[item.key] = self._make_hf_files_job(item)
+
+    def _make_hf_files_job(self, item):
+        """지정 파일 목록형(hf_files) 잡 — 리포 전체가 아니라 item.files만 받는다 (Asr·Speaker·LoRA·Qwen3.8).
 
         설치 판정("item.files 전부 존재")은 HfFilesJob.installed()가 담당한다. LoRA 항목(item.lora_of)은 리포 파일
-        이름이 등록 이름과 달라도 받도록, 리포의 *.lora.gguf 중 이 캐릭터·크기에 맞는 것을 골라 등록 이름으로 둔다(R3).
-        shared_rows: 같은 리포를 쓰는 LoRA 행 수 — 크기 표기 없는 파일은 행이 하나일 때만 고른다.
+        이름이 등록 이름과 달라도 받도록, 리포의 *.lora.gguf 중 이 캐릭터의 Qwen용을 골라 등록 이름으로 둔다(pick_lora_file).
+        리포 안 경로를 적어 둔 항목(item.remote_files — Qwen3.8의 MTP/·BF16/ 하위 폴더)은 그 경로에서 받아 저장 이름(files)으로 둔다.
         """
         resolver = None
         if item.lora_of:
             character, size_key = item.lora_of
-            resolver = (lambda names, _local, c=character, s=size_key, n=shared_rows:
-                        pick_lora_file(names, c, s, shared_rows=n))
+            resolver = lambda names, _local, c=character, s=size_key: pick_lora_file(names, c, s)   # noqa: E731
+        elif item.remote_files:
+            remote = dict(zip(item.files, item.remote_files))
+            resolver = lambda _names, local, m=remote: m.get(local)   # noqa: E731 — 잡이 리포에 그 경로가 있는지 다시 본다(없으면 not_found)
         return HfFilesJob(self.bus, item.key, item.source, item.save_dir, item.files, resolver=resolver)
 
     def _make_latest_release_job(self, item):

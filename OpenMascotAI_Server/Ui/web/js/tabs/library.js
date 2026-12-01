@@ -1,7 +1,8 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Ui/web/js/tabs/library.js
-// 다운로드 탭(스펙 2026-10-13 control-panel-ui §4-3 — 예전 '라이브러리', 탭 id·DOM id는 그대로) — 하위 탭 셋 "필수 파일 · 대화 모델 ·
-// 캐릭터 말투(LoRA)"(세그먼트 버튼, aria-pressed). 줄 그리기는 tabs/library/rows.js(쉬운 상태 칸·버튼 짝·받는 동안만 진행 막대·'▸ 자세히'),
+// 다운로드 탭(스펙 2026-10-13 control-panel-ui §4-3 — 예전 '라이브러리', 탭 id·DOM id는 그대로) — 하위 탭 셋 "필수 파일 · Qwen3.8 27B ·
+// 캐릭터 말투(LoRA)"(세그먼트 버튼, aria-pressed — 2026-12-01: 대화 모델 하위 탭은 Qwen3.8 27B 하나).
+// 줄 그리기는 tabs/library/rows.js(쉬운 상태 칸·버튼 짝·받는 동안만 진행 막대·'▸ 자세히'),
 // 이름·하는 일·원래 이름 표는 tabs/library/catalog.js와 홈과 같은 js/essentials.js. 이 파일은 자료와 요청만 맡는다:
 //   · 진행 상황은 서버가 소유한다 — /api/state.downloads(부팅 스냅샷)와 ws download_progress를 줄에 그대로 넘긴다. ws가 열릴 때마다(js/ws.js
 //     로컬 "open") /api/state를 다시 읽어 줄을 맞춘다 — 끊긴 동안이나 부팅 때 읽은 뒤 연결되기까지의 틈에 놓친 메시지가 있을 수 있다(첫 연결은
@@ -11,20 +12,21 @@
 //     다시 읽어 맞추고(답이 오기 전에는 '새 버전 있음'을 보이지 않는다 — rows.js), 이미 있던 설치본이 새 빌드로 바뀌었으면 그 줄에 다시 시작
 //     안내 한 줄. 기동 점검이 아직이거나(checked false) 지난 다시 읽기가 실패했으면 이 탭을 열 때 다시 읽고(20초에 한 번까지 — 부팅 때 읽은 것은
 //     세지 않는다), 탭이 그대로 보이면 10초 뒤 한 번 더 읽는다. 늦게 온 옛 응답은 버린다.
-//   · 대화 모델 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(/api/state.gpu·ws gpu — 목록 구성이 같으면 다시 그리지 않고, 조회가 한두 번
-//     실패해도 마지막 정상 목록을 둔다). 받을 수 있는 대화 모델·캐릭터 말투가 아직 없으면 그 하위 탭에 길 안내(직접 구한 모델 넣기·외부 서비스 —
-//     설명서 링크).
-//   · 캐릭터 말투(LoRA) 줄은 /api/state.lora_items(서버 등록부)로 캐릭터별로 묶어 그린다 — 줄 이름은 짝이 되는 대화 모델 이름("Gemma4 31B용"),
-//     확인 창·알림에서는 캐릭터 이름까지("루시아(Gemma4 31B용)"), 저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
+//   · Qwen3.8 27B 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(/api/state.gpu·ws gpu — 목록 구성이 같으면 다시 그리지 않고, 조회가 한두 번
+//     실패해도 마지막 정상 목록을 둔다). 네 줄(4·6·8·16비트)은 한 리포에서 본체·mmproj·MTP를 골라 받는다(서버 build_qwen38_items). 받을 수
+//     있는 대화 모델·캐릭터 말투가 아직 없으면 그 하위 탭에 길 안내(직접 구한 모델 넣기·외부 서비스 — 설명서 링크).
+//   · 캐릭터 말투(LoRA) 줄은 /api/state.lora_items(서버 등록부 — 캐릭터 × Qwen 크기)로 캐릭터별로 묶어 그린다 — 줄 이름은 짝이 되는 대화 모델
+//     이름("Qwen3.8 27B 8비트용"), 확인 창·알림에서는 캐릭터 이름까지("루시아(Qwen3.8 27B 8비트용)"), 저장 위치·파일 이름 규칙(서버 tooltip)은
+//     그 줄의 '▸ 자세히'.
 //   · [받기]/[다시 받기]/[업데이트]/[다시 시도]는 POST /api/downloads/{key}/start, [취소]는 받은 양이 있으면 먼저 패널 안 창으로 묻고(취소하면
 //     받던 파일이 지워질 수 있다 — dialog.js cancelDownloadDialog, 창이 열린 동안 받기가 끝났으면 보내지 않는다) POST …/cancel, [전부 받기]는
 //     POST /api/downloads/essentials. 요청이 도는 동안 누른 버튼은 공용 js/busy.js로
 //     바쁨(aria-disabled — 포커스 유지, 바쁜 동안의 누름은 무시한다). [전부 받기]는 필수 파일 줄이 하나라도 받는 중인 동안에도 바쁨이다.
 // 모듈 계약: init(state)만 — 설정과 무관해 applyConfig/collectConfig는 두지 않는다.
-// EN: Downloads tab — three sub-tabs (essential files, chat models, character styles). Rows are drawn by tabs/library/rows.js from
+// EN: Downloads tab — three sub-tabs (essential files, the Qwen3.8 27B sizes, character styles). Rows are drawn by tabs/library/rows.js from
 //     the server-owned progress (/api/state.downloads + ws download_progress, re-synced from /api/state whenever the socket opens);
 //     the chat-engine rows also show "update available" from the startup check's latest build and a restart note after an update.
-//     The chat-model sub-tab shows this PC's graphics memory and a way forward when nothing can be downloaded yet. Busy buttons use
+//     The Qwen3.8 27B sub-tab shows this PC's graphics memory and a way forward when nothing can be downloaded yet. Busy buttons use
 //     the shared js/busy.js (aria-disabled, focus stays); "Download all" stays busy while any essential row downloads.
 //     main.js calls init(state) only.
 // ──────────────────────────────────────────────────────────────────────────────
@@ -39,16 +41,16 @@ import { pageUrl } from "../docs.js";
 import { ESSENTIAL_NAMES } from "../essentials.js";
 import { listSignature } from "../gpu_util.js";
 import { language, t, tErr, tMsg } from "../i18n.js";
-import { MODELS, MODEL_FIT, ORIGINAL_NAMES, ROLES, modelName } from "./library/catalog.js";
+import { ORIGINAL_NAMES, QWEN_MODELS, ROLES, modelName } from "./library/catalog.js";
 import { paintRow, rowHtml, setRowText, sizeText } from "./library/rows.js";
 
-// 필수 파일 7줄·대화 모델 5줄 — 서버 등록부(build_essential_registry·build_default_registry)와 같은 순서(tests/manager/test_registry.py가 대조)
+// 필수 파일 7줄·Qwen3.8 27B 4줄 — 서버 등록부(build_essential_registry·build_qwen38_items)와 같은 순서(tests/manager/test_registry.py가 대조)
 const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
-const QAT_KEYS = ["Gemma4_e2b", "Gemma4_e4b", "Gemma4_12b", "Gemma4_26b_a4b", "Gemma4_31b"];
+const QWEN_KEYS = ["Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"];
 const ENGINE_KEYS = ["LlamaCpp", "LlamaCppCuda"];   // 대화 엔진 두 줄 — 설치 빌드·새 버전을 /api/state에서 본다
 
 // 하위 탭 이름 — 버튼 id(lib-subtab-<name>)·화면 id(lib-view-<name>) 접미와 같다
-const SUBTABS = ["essential", "qat", "lora"];
+const SUBTABS = ["essential", "qwen", "lora"];
 
 // /api/state.lora_items — {key, character, file, model, tooltip, …} 목록(서버 등록부 순서). 키는 rowHtml의 id 속성(innerHTML)에
 // 들어가므로 영숫자·밑줄만 통과시킨다 — 그리기와 조회가 늘 같은 id를 보게.
@@ -95,9 +97,9 @@ function loraGroups(items) {
   return Array.from(groups.entries());
 }
 
-/** 이 탭이 그리는 모든 줄 키(필수 + 대화 모델 + 캐릭터 말투). */
+/** 이 탭이 그리는 모든 줄 키(필수 + 대화 모델(Qwen3.8 27B) + 캐릭터 말투). */
 function allRowKeys() {
-  return ESSENTIAL_KEYS.concat(QAT_KEYS, loraItems(state).map((item) => item.key));
+  return ESSENTIAL_KEYS.concat(QWEN_KEYS, loraItems(state).map((item) => item.key));
 }
 
 // ── 화면 조립 ─────────────────────────────────────────────────────────────────
@@ -109,7 +111,7 @@ export function init(s) {
     <div class="row lib-subtabs">
       <div class="seg" id="lib-subtabs" role="group" aria-label="${t("받을 것 고르기")}">
         <button type="button" id="lib-subtab-essential" class="active" aria-pressed="true">${t("필수 파일")}</button>
-        <button type="button" id="lib-subtab-qat" aria-pressed="false">${t("대화 모델", { ctx: "다운로드 하위 탭" })}</button>
+        <button type="button" id="lib-subtab-qwen" aria-pressed="false">Qwen3.8 27B</button>
         <button type="button" id="lib-subtab-lora" aria-pressed="false">${t("캐릭터 말투(LoRA)")}</button>
       </div>
     </div>
@@ -121,15 +123,16 @@ export function init(s) {
         <ul class="lib-list">${ESSENTIAL_KEYS.map(rowHtml).join("")}</ul>
       </div>
     </div>
-    <div id="lib-view-qat" hidden>
+    <div id="lib-view-qwen" hidden>
       <div class="card" id="lib-model-card">
-        <div class="row card-head"><h3>${t("대화 모델", { ctx: "다운로드 하위 탭" })}</h3></div>
+        <div class="row card-head"><h3>Qwen3.8 27B</h3></div>
         <div class="lib-pc"><span class="muted">${t("이 컴퓨터의 그래픽카드 메모리:")}</span> <span id="lib-pc-mem"></span></div>
-        <div class="card-note">${t("그래픽카드 메모리에 맞는 크기를 받으세요. 필요한 메모리는 대략적인 값입니다 — 받은 뒤 대화 모델 탭의 예상이 더 정확합니다.")}</div>
+        <div class="card-note">${t("같은 모델을 네 가지 크기로 받을 수 있습니다. 그래픽카드 메모리에 맞는 것 하나만 받으세요 — 그림을 보는 파일과 답을 빨리 뽑는 파일도 같은 폴더에 함께 받습니다.")}</div>
+        <div class="card-note">${t("필요한 메모리는 대략적인 값입니다 — 받은 뒤 대화 모델 탭의 예상이 더 정확합니다.")}</div>
         <div class="row lib-hint" id="lib-model-none" hidden>
           <span class="muted">${t("아직 받을 수 있는 대화 모델이 없습니다 — 직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다")}</span>
           <a class="docs-inline" id="lib-model-doc" target="_blank" rel="noopener">${t("방법 보기 ↗")}</a></div>
-        <ul class="lib-list">${QAT_KEYS.map(rowHtml).join("")}</ul>
+        <ul class="lib-list">${QWEN_KEYS.map(rowHtml).join("")}</ul>
       </div>
     </div>
     <div id="lib-view-lora" hidden>
@@ -146,14 +149,12 @@ export function init(s) {
 
   // 이름·하는 일은 textContent로만 넣는다(innerHTML에 서버 글을 넣지 않는다)
   for (const key of ESSENTIAL_KEYS) setRowText(key, t(ESSENTIAL_NAMES[key]), roleText(key));
-  // 대화 모델 줄 — 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js MODEL_FIT — 메모리만으로는 다섯 줄을 가를 수 없었다, 점검 PU-02)
-  for (const m of MODELS) {
-    const fit = Object.prototype.hasOwnProperty.call(MODEL_FIT, m.key) ? t(MODEL_FIT[m.key]) : "";
-    setRowText(m.key, m.name, t("필요한 그래픽카드 메모리: {0}", t(m.need)) + (fit ? ` — ${fit}` : ""));
-  }
+  // 대화 모델(Qwen3.8 27B) 줄 — 필요한 메모리 뒤에 누구에게 맞는지 한마디(메모리만으로는 줄을 가르기 어렵다, 점검 PU-02). 이름에 '4비트'
+  // 같은 말이 있어 이름도 번역한다
+  for (const m of QWEN_MODELS) setRowText(m.key, t(m.name), t("필요한 그래픽카드 메모리: {0}", t(m.need)) + ` — ${t(m.fit)}`);
   const heads = document.querySelectorAll("#lib-lora-card .lib-group");
   loraGroups(lora).forEach(([name], i) => { if (heads[i]) heads[i].textContent = name; });
-  paintLoraFit();   // 줄 이름("Gemma4 31B용") — 짝이 되는 대화 모델을 받았는지는 아래 첫 상태를 넣은 뒤 다시 그린다
+  paintLoraFit();   // 줄 이름("Qwen3.8 27B 8비트용") — 짝이 되는 대화 모델을 받았는지는 아래 첫 상태를 넣은 뒤 다시 그린다
   document.getElementById("lib-model-doc").href = pageUrl("llm", language());   // 설명서 '대화 모델' — 모델 폴더에 직접 넣는 법·외부 서비스
 
   // 첫 상태 — /api/state.downloads 스냅샷(Core/manager/downloads.snapshot). 부팅 때 읽은 것은 다시 읽기 간격에 세지 않는다(stateReadAt 0)
@@ -178,7 +179,7 @@ export function init(s) {
   window.addEventListener("oma:tab-shown", (e) => {
     if (e.detail && e.detail.tab === "library") onTabShown();
   });
-  // 홈 '처음 설정' ②가 받은 대화 모델이 없을 때 이 탭의 '대화 모델' 하위 탭으로 바로 보낸다(tabs/monitoring/setup_card.js — 탭끼리는
+  // 홈 '처음 설정' ②가 받은 대화 모델이 없을 때 이 탭의 'Qwen3.8 27B' 하위 탭으로 바로 보낸다(tabs/monitoring/setup_card.js — 탭끼리는
   // import하지 않아 window 이벤트로 받는다, 점검 PU-01). 아는 하위 탭 이름만 받는다
   window.addEventListener("oma:library-subtab", (e) => {
     if (e.detail && SUBTABS.includes(e.detail.name)) switchSubtab(e.detail.name);
@@ -190,15 +191,15 @@ function roleText(key) {
   return key === "Speaker" ? t(ROLES.Speaker, t(CLIENT_SCREENS.onlyMyVoice)) : t(ROLES[key]);
 }
 
-/** 캐릭터 말투(LoRA) 줄의 이름("Gemma4 31B용")과 그 아래 한 줄 — 짝이 되는 대화 모델(item.model — 다운로드 키)을 받아 두었는지. 캐릭터마다
- *  크기별로 줄이 늘어서 있어 받은 대화 모델과 같은 크기를 직접 찾아야 했다(점검 PU-11). 받아 두었는지 모르면(installed가 참·거짓이 아니다)
- *  한 줄은 비운다. 대화 모델 줄의 상태가 바뀔 때마다 다시 부른다 — 글이 같으면 다시 쓰지 않는다(rows.js setRowText). */
+/** 캐릭터 말투(LoRA) 줄의 이름("Qwen3.8 27B 8비트용")과 그 아래 한 줄 — 짝이 되는 대화 모델(item.model — 다운로드 키)을 받아 두었는지.
+ *  캐릭터마다 크기별로 줄이 늘어서 있어 받은 대화 모델과 같은 크기를 직접 찾아야 했다(점검 PU-11). 받아 두었는지 모르면(installed가
+ *  참·거짓이 아니다) 한 줄은 비운다. 대화 모델 줄의 상태가 바뀔 때마다 다시 부른다 — 글이 같으면 다시 쓰지 않는다(rows.js setRowText). */
 function paintLoraFit() {
   for (const item of loraItems(state)) {
     const installed = (rowState.get(item.model) || {}).installed;
     const fit = installed === true ? t("받아 둔 대화 모델과 짝이 맞습니다")
       : installed === false ? t("짝이 되는 대화 모델을 아직 받지 않았습니다 — 그 모델을 받아야 쓸 수 있습니다") : "";
-    setRowText(item.key, t("{0}용", modelName(item.model)), fit);
+    setRowText(item.key, t("{0}용", t(modelName(item.model))), fit);
   }
 }
 
@@ -208,12 +209,20 @@ function repaint(key) {
   paintRow(key, rowState.get(key), rowExtras(key));
 }
 
-/** 줄 종류별 paintRow 덧붙임 — '▸ 자세히' 글 줄과 받을 수 없을 때의 안내. */
+/** 줄 종류별 paintRow 덧붙임 — '▸ 자세히' 글 줄(원래 이름, Qwen3.8 27B는 저장 위치·함께 받는 파일까지)과 받을 수 없을 때의 안내. */
 function rowExtras(key) {
   if (ENGINE_KEYS.includes(key)) return engineExtras(key);
   const item = loraItems(state).find((x) => x.key === key);
   if (item) return { detail: item.tooltip ? [tMsg(item, "tooltip")] : [] };
-  return { detail: ORIGINAL_NAMES[key] ? [t("원래 이름: {0}", ORIGINAL_NAMES[key])] : [] };
+  const detail = ORIGINAL_NAMES[key] ? [t("원래 이름: {0}", ORIGINAL_NAMES[key])] : [];
+  // Qwen3.8 27B 줄 — 받는 곳(키 = 모델 폴더 이름)과 함께 받는 파일. 경로·파일 이름은 값으로만 끼운다(원래 이름처럼 — 기본 화면 글에
+  // 개발 용어를 쓰지 않는다). 16비트는 본체가 두 조각이다
+  if (QWEN_KEYS.includes(key)) {
+    detail.push(t("저장 위치: {0}", `Models/LLM/${key}/`),
+                t("함께 받는 파일: 그림을 보는 파일 {0} · 답을 빨리 뽑는 파일 {1}", "mmproj-F16.gguf", "mtp-Qwen3.8-27B-Q4_0.gguf"));
+    if (key === "Qwen38_27b_bf16") detail.push(t("본체가 두 조각으로 나뉘어 있습니다 — 둘 다 같은 폴더에 받아야 켜집니다"));
+  }
+  return { detail };
 }
 
 /** 대화 엔진 줄의 설치 빌드(s — /api/state: llama_installed_builds의 NVIDIA 쪽 cuda, 아니면 vulkan·옛 llama_installed_build). 없으면 "". */
@@ -251,7 +260,7 @@ function cudaOffHint() {
 /** 받을 수 있는 대화 모델·캐릭터 말투가 하나도 없으면(모두 올라오기 전) 그 하위 탭에 길 안내를 보인다. */
 function paintHints() {
   const none = (keys) => keys.length > 0 && keys.every((k) => (rowState.get(k) || {}).available === false);
-  document.getElementById("lib-model-none").hidden = !none(QAT_KEYS);
+  document.getElementById("lib-model-none").hidden = !none(QWEN_KEYS);
   document.getElementById("lib-lora-none").hidden = !none(loraItems(state).map((item) => item.key));
 }
 
@@ -429,10 +438,10 @@ function cancelDownloadDialog(key, received, start) {
 }
 
 /** 줄 이름(확인 창·알림용) — 화면에 보이는 그대로. 캐릭터 말투 줄은 묶음 제목(캐릭터 이름)이 줄 밖에 있어 캐릭터 이름까지 붙인다
- *  ("루시아(Gemma4 31B용)" — 줄에 보이는 이름 "Gemma4 31B용"만으로는 어느 캐릭터인지 모른다). */
+ *  ("루시아(Qwen3.8 27B 8비트용)" — 줄에 보이는 이름 "Qwen3.8 27B 8비트용"만으로는 어느 캐릭터인지 모른다). */
 function rowTitle(key) {
   const item = loraItems(state).find((x) => x.key === key);
-  if (item && typeof item.character === "string" && item.character) return t("{0}({1}용)", item.character, modelName(item.model));
+  if (item && typeof item.character === "string" && item.character) return t("{0}({1}용)", item.character, t(modelName(item.model)));
   return (document.getElementById(`lib-title-${key}`) || {}).textContent || key;
 }
 
@@ -459,7 +468,7 @@ async function onDownloadAll() {
 }
 
 // ── 하위 탭 ──────────────────────────────────────────────────────────────────
-/** 하위 탭(essential·qat·lora) 화면과 버튼 표시(aria-pressed)를 바꾼다. */
+/** 하위 탭(essential·qwen·lora) 화면과 버튼 표시(aria-pressed)를 바꾼다. */
 function switchSubtab(which) {
   for (const name of SUBTABS) {
     const active = name === which;
@@ -479,7 +488,7 @@ function onDownloadProgress(payload) {
   rowSeen.set(payload.key, ++progressSeq);
   if (payload.running && !before.running) restartNote.delete(payload.key);   // 다시 받기 시작 — 다시 시작 안내는 끝난 뒤 다시 판정한다
   repaint(payload.key);
-  if (before.installed !== payload.installed && QAT_KEYS.includes(payload.key)) paintLoraFit();   // 대화 모델을 받았다 — 짝이 맞는 말투 줄 표시
+  if (before.installed !== payload.installed && QWEN_KEYS.includes(payload.key)) paintLoraFit();   // 대화 모델을 받았다 — 짝이 맞는 말투 줄 표시
   if (before.available !== payload.available) paintHints();
   if (Boolean(before.running) !== Boolean(payload.running) && ESSENTIAL_KEYS.includes(payload.key)) paintDownloadAll();
   // 대화 엔진 줄이 받기를 마쳤다 — 설치된 빌드는 파일을 다시 훑어야 알 수 있어 /api/state를 다시 읽는다

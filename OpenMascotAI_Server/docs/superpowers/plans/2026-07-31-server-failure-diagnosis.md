@@ -155,7 +155,7 @@ def test_classify_warning_lines():
     "srv  update_slots: all slots are idle",
     "INFO:     Uvicorn running on http://0.0.0.0:3545 (Press CTRL+C to quit)",
     "INFO:     Application startup complete.",
-    "load_model: loading model 'Models/LLM/gemma.gguf'",
+    "load_model: loading model 'Models/LLM/model.gguf'",
     "TTS 모델 로드 완료",
     "",
 ])

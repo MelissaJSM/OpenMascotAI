@@ -26,7 +26,7 @@ NOISY_KEYWORDS = (
     "normal during memory fitting",    # llama-server 메모리 피팅 예정 실패의 자기식별 문구 (llama.cpp #24343)
     "[spec] failed to measure",        # 위 실패의 직접 결과 — draft/MTP 메모리 측정 건너뜀
     "VerifyEachNodeIsAssignedToAnEp",  # onnxruntime의 의도된 EP 배정 안내
-    "control-looking token",           # Gemma 토크나이저 메타데이터 소음
+    "control-looking token",           # 토크나이저 메타데이터 소음(모델에 따라 나오는 무해한 경고)
     "special_eog_ids contains",        # 〃
     "artificially reduced",            # Dawn(onnxruntime WebGPU EP)의 한도 클램프 안내 — 실패가 아님
 )

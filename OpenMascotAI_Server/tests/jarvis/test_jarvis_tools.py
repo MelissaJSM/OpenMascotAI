@@ -252,7 +252,7 @@ def test_full_catalog_token_budget_heuristic():
     remember_fact·forget_fact·view_file·알람/리마인더 routine 인자를 얹어 8896 — 배터리 전후 도구 정답 동일 →
     같은 날 검토 반영(remember_fact content "absolute dates", 새 도구 설명 줄임)으로 8899).
     슬롯 컨텍스트 12288(2026-08-27 상향, 이전 10240) 중 도구 선언이 차지하는 몫이라, 더 늘릴 때는
-    실측(부록 A: gemma-4 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
+    실측(부록 A: 31B 모델 실제 4,630 토큰으로 휴리스틱이 1.53배 과대추정 / 부록 C: Qwen3.8 실제
     6,533 토큰으로 1.16배)과 오호출률을 함께 확인할 것."""
     all_on = {f"allow_{c}": True for c in jt.CATEGORIES}
     assert jt.estimate_tools_tokens(jt.build_tools(all_on), None) <= 8900

@@ -103,8 +103,7 @@ persona on top via the system prompt (or a separate persona LoRA).*
   원문과 바이트 단위로 같다. 일반 채팅(자비스 OFF) 행은 `{{PERSONA}}` + `[웹 검색]`만 담는다. 일부 행은 `{{PERSONA}}` 뒤에
   서버의 장기 기억 블록(`[기억하고 있는 사실]`)이 들어 있다.
 - 웹 도구(`web_search`·`read_webpage`)를 부르는 `assistant` 메시지는 `content`에 **실행 전 한마디**("서울 날씨 찾아보겠습니다.")를
-  담고 `tool_calls`를 함께 싣는다. ChatML 계열(Qwen)은 그대로 렌더되고, Gemma 4 템플릿은 content를 tool_call 뒤로 밀기 때문에
-  한마디를 별도 assistant 메시지로 앞에 떼어 렌더해야 한다(아래 노트북 참고).
+  담고 `tool_calls`를 함께 싣는다. ChatML 계열(Qwen)은 그대로 `한마디 → tool_call` 순서로 렌더된다.
 - `final_brief`: 마지막 답변이 담아야 할 사실 요약. `judge_flags`에 `soft:brief_number`가 있으면 brief의 숫자 일부가 답변에
   빠졌다는 뜻이다(행은 유지).
 - `final_source`: `stock-neutral`(순정 모델 재생성) 또는 `manual`(재생성 결과가 규칙은 통과했지만 내용이 깨져 수기로 고친 행,
@@ -145,13 +144,11 @@ text = tokenizer.apply_chat_template(messages, tools=tools, tokenize=False)
 
 ## 학습 노트북
 
-OpenMascotAI 저장소의 `colab_finetune` 노트북 2종이 이 데이터셋만으로 LoRA를 만든다(Unsloth, Colab G4).
+OpenMascotAI 저장소의 `colab_finetune` 노트북이 이 데이터셋만으로 LoRA를 만든다(Unsloth, Colab G4).
 
 - `Qwen38_Jarvis_unsloth_gguf.ipynb` — `unsloth/Qwen3.8-27B`, 일반 LoRA(r=64, rslora), 응답 토큰만 학습.
-- `Gemma4_Jarvis_unsloth_gguf.ipynb` — `unsloth/gemma-4-31B-it-qat-q4_0-unquantized`, QAT LoRA. 빈 thought 블록 스캐폴드와
-  한마디/tool_call 분리 렌더를 포함한다.
 
-둘 다 병합하지 않고 `*.lora.gguf`로 변환해 순정 GGUF 베이스에 런타임으로 얹는다: `llama-server --lora-scaled <파일>:8.0`.
+병합하지 않고 `*.lora.gguf`로 변환해 순정 GGUF 베이스에 런타임으로 얹는다: `llama-server --lora-scaled <파일>:8.0`.
 (스케일 8.0은 rslora r=64·alpha=64의 alpha/√r 보정값이다.)
 
 ## 만든 방법

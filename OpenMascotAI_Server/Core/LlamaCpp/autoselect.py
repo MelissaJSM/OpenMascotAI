@@ -11,12 +11,13 @@
 
 네 파일은 모두 같은 폴더에 두고, 파일명으로 구분한다 (우선순위 mmproj → mtp → lora).
   - mmproj: 파일명에 'mmproj'가 포함된 *.gguf (비전 프로젝터)
-  - mtp   : 파일명에 'mtp'가 포함된 *.gguf (MTP draft 모델 — Gemma4류 분리형)
+  - mtp   : 파일명에 'mtp'가 포함된 *.gguf (MTP draft 모델 — 분리형. Qwen3.8 27B는 리포에 따로 있다)
   - lora  : 파일명에 'lora'가 포함된 *.gguf (예: *.lora.gguf)
   - core  : 위 셋으로 분류되지 않은 나머지 *.gguf (언어 모델 본체)
 
 llama.cpp(llama-server)는 LoRA를 GGUF로만 적용하므로, lora GGUF가 없으면 lora는 미탐지(None).
-Qwen류는 MTP가 베이스에 통합되어 별도 파일이 없다 — mtp 미탐지(None)가 정상이다.
+MTP 파일이 없는 폴더(MTP를 본체에 통합한 모델이거나 받지 않은 경우)는 mtp 미탐지(None)가 정상이다.
+코어 후보가 여럿이면 이름순 첫 번째 — 여러 조각으로 나뉜 본체(…-00001-of-0000N.gguf)는 첫 조각이 잡히고 llama-server가 나머지를 읽는다.
 """
 import glob
 import os

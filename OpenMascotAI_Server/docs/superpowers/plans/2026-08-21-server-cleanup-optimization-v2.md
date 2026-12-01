@@ -203,7 +203,7 @@ Run: `grep -n "TTS_EMOTION_KEYS\|TTS_PROMPT_LANGS" Core/tts_client.py` → impor
 
 - [ ] **Step 5: downloads.is_running·service applier import·process_utils gone**
 
-- `Core/manager/downloads.py` `def is_running(self, key: str) -> bool:` 메서드 삭제; `tests/manager/test_downloads.py:126` `assert mgr.is_running("Gemma4_31b") is False` 줄 삭제.
+- `Core/manager/downloads.py` `def is_running(self, key: str) -> bool:` 메서드 삭제; `tests/manager/test_downloads.py:126` `assert mgr.is_running("Model_31b") is False` 줄 삭제.
 - `Core/manager/update/service.py:23` `from Core.manager.update import applier, feed, manifest as mf` → `from Core.manager.update import feed, manifest as mf`.
 - `Core/process_utils.py:62` `gone, alive = psutil.wait_procs(...)` → `_, alive = psutil.wait_procs(...)`.
 

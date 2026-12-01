@@ -25,7 +25,7 @@
   번호(`b10903`), `HTTPError` 같은 예외 이름이 그대로 보인다(`Core/manager/log_bus.py`, `Core/manager/startup_checks.py`).
 - 사이드바 10탭 "모니터링" "LLM" "음성·감정·검색" "음성인식" "라이브러리" "캐릭터" "기억" "DB" "업데이트" "About Me"
   (`Ui/web/index.html`)는 엔진 단위로 나뉘어 있고, 사용자가 하려는 일 단위가 아니다.
-- 개발 용어가 1차 라벨이다: "코어: … · mmproj ✓ · MTP 없음", "가중치+KV 캐시 기준 근사치", "Gemma4_QAT", "base_url",
+- 개발 용어가 1차 라벨이다: "코어: … · mmproj ✓ · MTP 없음", "가중치+KV 캐시 기준 근사치", "Model_QAT", "base_url",
   "RAG 테스트", "ddgs". LLM 탭의 MTP·SWA·캐시 양자화·샘플링은 이미 접힌 "고급 설정" 안에 있다(옛 스크린샷과 다름).
 - 저장 방식이 8가지 섞여 있다. 특히 API 키 칸은 [설정 적용]에 들어가지 않아 입력하고 잊으면 사라진다
   (`Ui/web/js/tabs/llm/api_view.js`). 바뀐 것이 없어도 [설정 적용]이 메인 서버를 재시작한다(`Ui/web/js/main.js`).
@@ -175,7 +175,7 @@ panel 80회, chat model 34회). 덩어리 0에서 이 표를 검사기가 읽는
 - LoRA는 기본 화면에서도 항상 "캐릭터 말투(LoRA)"로 쓴다(결정 6).
 - 한국어 화면에 영어 라벨을 쓰지 않는다. 예외는 고유명사(Windows, GitHub, Live2D, VRM, NVIDIA, 모델 이름)와
   단위(GB, MB, %)뿐이다.
-- 모델 이름(Gemma, Qwen 등)은 크기와 필요한 그래픽카드 메모리 설명을 함께 쓴다.
+- 모델 이름(Qwen 등)은 크기와 필요한 그래픽카드 메모리 설명을 함께 쓴다.
 - 영어 번역(관리 패널 `Ui/web/i18n/en.json`, 캐릭터 앱 `Assets/Resources/Localization/en.json`)도 같은 표를 따른다.
   지금 섞여 있는 "admin panel"은 "control panel"로 맞춘다.
 

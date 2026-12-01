@@ -156,55 +156,19 @@ namespace OpenMascotAI.Server
                         // 로그창을 열어 둔 채 서버가 (재)기동됐으면 목록을 다시 받는다 (2026-09-11 실시간 갱신)
                         GameManager.Instance?.LogController?.ReloadIfOpen();
 
-                        // 1단계: 먼저 gemma3 (또는 gemma-3) 모델인지 확인합니다. 판정 규칙은 Protocol.ServerModelRules(테스트 대상) —
-                        // 이름이 null이면 예전엔 정규식 예외로 헬스체크가 끝없이 재시도했다.
-                        if (OpenMascotAI.Server.Protocol.ServerModelRules.IsGemma3(healthData.model_name))
-                        {
-                            // 2단계: gemma3 모델 중에서도 1b 또는 270m 사이즈인지 확인합니다.
-                            if (!OpenMascotAI.Server.Protocol.ServerModelRules.SupportsImages(healthData.model_name))
-                            {
-                                DebugLog.Verbose($"경고! 작은 사이즈의 모델({healthData.model_name})이 감지되었습니다. 멀티모달을 비활성화합니다.");
-            
-                                if (RuntimeState.IsRealTalk)
-                                {
-                                    _settingController.OnClickRealTalk();
-                                }
-
-                                RuntimeState.CanPressedPicture = false;
-                                // 액션 아이콘 퇴역(5차) — 이 파일의 메인 UI 버튼 제어는 전부
-                                // SetMainUiInteractable 경유. 참조가 비어도 정상 동작한다.
-                                _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, false);
-                            }
-                            // 3단계: gemma3 모델이지만, 1b/270m이 아닌 경우 (예: 8b, 27b 등 일반/대형 모델)
-                            else
-                            {
-                                DebugLog.Verbose($"Gemma 3 일반 모델({healthData.model_name})이 감지되었습니다. 정상 작동합니다.");
-            
-                                // 필요하다면 이곳에 일반 Gemma 3 전용 로직을 추가할 수 있습니다.
-                                RuntimeState.CanPressedPicture = true;
-                                _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, true);
-                            }
-
-                            if (RuntimeState.IsThink)
-                            {
-                                _toggleManager.IsThink();
-                            }
-                            _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.ThinkButton, false);
-                        }
-                        else
-                        {
-                            RuntimeState.CanPressedPicture = true;
-                            _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, true);
-                            _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.ThinkButton, true);
-                        }
+                        // 그림(리얼톡·캡처)·생각 모드 버튼을 켠다 — 대화 모델(Qwen3.8 27B)은 둘 다 된다(2026-12-01: 모델 이름으로
+                        // 막던 규칙을 뺐다). 액션 아이콘 퇴역(5차) — 메인 UI 버튼 제어는 전부 SetMainUiInteractable 경유(참조가 비어도 정상).
+                        RuntimeState.CanPressedPicture = true;
+                        _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.RealTalkButton, true);
+                        _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.ThinkButton, true);
                         
                         _settingController.SetMainUiInteractable(UISettingEnums.MainUiButtonEnum.MicsButton, true);
 
                         // 이번 연결 준비 끝 — 캡처 핫키가 "연결된 뒤에" 안내를 그만 띄운다(D28).
                         _healthOk = true;
                         // 재접속 실패로 끈 마이크·리얼톡·생각 모드(또는 "시작할 때 마지막 상태로 켜기"의 저장값)를 되살린다(D27).
-                        // 버튼·모델 판정을 마친 뒤라야 소형 모델·잠금 판정이 맞다. 복원이 던져도 헬스 성공 판정은 바꾸지 않는다.
-                        try { ApplyFeatureRestore(healthData.model_name); }
+                        // 버튼을 켠 뒤라야 잠금 판정이 맞다. 복원이 던져도 헬스 성공 판정은 바꾸지 않는다.
+                        try { ApplyFeatureRestore(); }
                         catch (Exception re) { DebugLog.Verbose("[Restore] 복원 실패: " + re.Message); }
                         // 하루 첫 인사(F22) — 그날 첫 연결 준비가 끝났으면 서버에 한 번 부탁한다(Features 조각). 던져도 헬스 성공 판정은 바꾸지 않는다.
                         try { MaybeBeginDailyGreeting(); }

@@ -154,7 +154,7 @@ OpenMascotAI_Server/
 | [FastAPI](https://fastapi.tiangolo.com) · Starlette · Uvicorn | REST / WebSocket 서버 | MIT · BSD-3-Clause · BSD-3-Clause |
 | [pywebview](https://pywebview.flowrl.com) | 관리 UI 네이티브 창 | BSD-3-Clause |
 | [pypdf](https://github.com/py-pdf/pypdf) | 자비스 파일 보기의 PDF 글 추출 | BSD-3-Clause |
-| KoELECTRA 감정 분석 ONNX · Qwen3-ASR · 화자 인식 · Gemma 4 | 모델 | 모두 Apache-2.0 — 감정 모델은 받는 모델 카드, Qwen3-ASR·화자 인식·Gemma 4는 원본 모델의 표기 기준 |
+| KoELECTRA 감정 분석 ONNX · Qwen3-ASR · 화자 인식 · Qwen3.8 27B | 모델 | 모두 Apache-2.0 — 감정 모델은 받는 모델 카드, Qwen3-ASR·화자 인식·Qwen3.8 27B는 원본 모델의 표기 기준 |
 
 패키지별 버전·라이선스와 확인이 더 필요한 항목은 `THIRD_PARTY_NOTICES.md` 에 모았습니다. 저장소에서는 이 폴더의 상위 폴더(저장소 루트)에, 서버 릴리스 zip 안에서는 이 README와 같은 폴더에 있습니다(`scripts/package-release.ps1`). 관리 패널 **정보** 탭의 '▸ 사용한 라이브러리와 모델'에도 주요 구성요소 목록이 있습니다.
 

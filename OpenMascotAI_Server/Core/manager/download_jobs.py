@@ -635,20 +635,16 @@ class BaseJob:
 # 허깅페이스 리포 다운로드 (Ui/download_task.py 포팅)
 # ──────────────────────────────────────────────────────────────────────────────
 class HfRepoJob(BaseJob):
-    """허깅페이스 리포 전체 다운로드."""
+    """허깅페이스 리포 전체 다운로드 — 감정 분석 모델(Emotion)이 쓴다. 대화 모델·LoRA는 파일을 골라 받는 HfFilesJob."""
 
     def __init__(self, bus, key: str, repo_id: str, save_dir: str):
         """repo_id(빈 문자열이면 미업로드 항목)와 저장 루트를 받아 키 종류별 저장 경로를 정한다."""
         super().__init__(bus, key)
         self.repo_id = repo_id
         self.last["available"] = bool(repo_id)
-        # 저장 경로 규칙: Ui/download_task.py 줄 27~38 그대로
-        # - Emotion: 서버 로드 경로 상수를 그대로 저장 경로로 사용해 정합 보장
-        # - LLM 계열: <save_dir>/LLM/<key>
+        # 저장 경로 규칙: Emotion은 서버 로드 경로 상수를 그대로 저장 경로로 써 정합을 보장하고, 그 밖의 키는 <save_dir>/<key>
         if "Emotion" in key:
             self.save_dir = server_config.EMOTION.LOCATION_EMOTION
-        elif "Gemma" in key or "Phi4" in key:
-            self.save_dir = os.path.join(save_dir, "LLM", key)
         else:
             self.save_dir = os.path.join(save_dir, key)
 
@@ -684,25 +680,18 @@ class HfRepoJob(BaseJob):
         return ui_fields("status_text", "상태: 취소됨 및 잔여 파일 삭제 완료")
 
     def installed(self):
-        """설치 여부 — 감정 모델은 필요 파일 3종(essential_check), 대화 모델(Gemma·Phi4)은 코어 GGUF·mmproj가 갖춰진
-        폴더(autoselect, LLM 탭과 같은 판정). 그 밖의 키는 모른다(None). 파일은 다 받은 뒤에만 최종 이름이 되므로 존재 = 완성본."""
+        """설치 여부 — 감정 모델은 필요 파일 3종(essential_check). 그 밖의 키는 모른다(None).
+        파일은 다 받은 뒤에만 최종 이름이 되므로 존재 = 완성본."""
         if "Emotion" in self.key:
             return essential_check.emotion_model_installed(self.save_dir)
-        if "Gemma" in self.key or "Phi4" in self.key:
-            from Core.LlamaCpp.autoselect import describe_model_folder
-            return describe_model_folder(self.save_dir)["status"] == "ok"
         return None
 
     def _local_size(self):
-        """설치된 파일 크기 합 — 감정 모델은 필요 파일 3종, 대화 모델은 코어·mmproj·MTP GGUF(같은 폴더의 LoRA는 뺀다)."""
-        if "Emotion" in self.key:
-            from Core.emotion.onnx_classifier import REQUIRED_FILES
-            paths = [os.path.join(self.save_dir, f) for f in REQUIRED_FILES]
-        else:
-            from Core.LlamaCpp.autoselect import resolve_model_folder
-            picked = resolve_model_folder(self.save_dir)
-            paths = [p for p in (picked["model_file"], picked["mmproj"], picked["mtp"]) if p]
-        return _sum_sizes(paths) or None
+        """설치된 파일 크기 합 — 감정 모델은 필요 파일 3종. 그 밖의 키는 모른다(None)."""
+        if "Emotion" not in self.key:
+            return None
+        from Core.emotion.onnx_classifier import REQUIRED_FILES
+        return _sum_sizes(os.path.join(self.save_dir, f) for f in REQUIRED_FILES) or None
 
     def install_state(self) -> dict:
         """설치 여부와 용량(목록을 조회한 적이 있으면 리포 전체 크기, 아니면 설치된 파일 크기)."""
@@ -714,7 +703,7 @@ class HfRepoJob(BaseJob):
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 허깅페이스 리포 지정 파일 다운로드 (kind="hf_files" — Asr/Asr17/Speaker/LoRA)
+# 허깅페이스 리포 지정 파일 다운로드 (kind="hf_files" — Asr/Asr17/Speaker/LoRA/Qwen3.8)
 # ──────────────────────────────────────────────────────────────────────────────
 class HfFilesJob(BaseJob):
     """허깅페이스 리포에서 지정 파일 목록(files)만 다운로드.

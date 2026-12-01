@@ -10,7 +10,7 @@ llama-server 전환(b10173→자동 업데이트, 현재 b10217)으로 speculati
 별도 draft/MTP GGUF는 `--spec-draft-model`(-md)로 지정한다.
 
 모델별 MTP 제공 형태가 다르다:
-- **분리형** (Gemma4류): MTP 가중치가 별도 GGUF로 배포됨 → `--spec-type draft-mtp` + `--spec-draft-model <mtp.gguf>`
+- **분리형**: MTP 가중치가 별도 GGUF로 배포됨 → `--spec-type draft-mtp` + `--spec-draft-model <mtp.gguf>`
 - **통합형** (Qwen류): MTP 가중치가 베이스 GGUF에 내장됨 → `--spec-type draft-mtp`만
 
 ## 동작 규칙 (핵심)
@@ -20,7 +20,7 @@ MTP 경로의 유무가 분리형/통합형을 자연스럽게 결정한다. 별
 | 상태 | 기동 인자 | 의미 |
 |---|---|---|
 | 라디오 끔 | (없음) | MTP 미사용 (기본) |
-| 라디오 켬 + 경로 있음 | `--spec-type draft-mtp` + `--spec-draft-model <파일>` | 분리형 (Gemma4류) |
+| 라디오 켬 + 경로 있음 | `--spec-type draft-mtp` + `--spec-draft-model <파일>` | 분리형 |
 | 라디오 켬 + 경로 없음 | `--spec-type draft-mtp` | 통합형 (Qwen류) |
 
 - **자동 선택 폴더** 버튼: 파일명에 `mtp`가 포함된 GGUF를 탐색해 배정하고,
@@ -112,7 +112,7 @@ b10217 실문자열의 실패어 선행 어순까지 커버) 추가:
 - config_binding 관련 테스트: 저장·복원·자동 선택 시 라디오 동기화.
 - `tests/test_sql_register.py`: 스키마 컬럼 존재.
 
-실모델 스모크(Gemma4 MTP GGUF 실기동)는 구현 후 수동 확인 항목으로 남긴다.
+실모델 스모크(분리형 MTP GGUF 실기동)는 구현 후 수동 확인 항목으로 남긴다.
 
 ## 결정 이력
 

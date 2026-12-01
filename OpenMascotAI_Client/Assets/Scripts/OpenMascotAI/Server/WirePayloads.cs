@@ -368,7 +368,7 @@ namespace OpenMascotAI.Server
     {
         /// <summary>서버 상태 문자열(현재 클라는 읽지 않는다).</summary>
         public string status;
-        /// <summary>로드된 LLM 이름 — gemma-3 1b/270m 판정(멀티모달 버튼 잠금)에 쓴다.</summary>
+        /// <summary>로드된 LLM 이름 — 연결 기록(로그)에만 쓴다.</summary>
         public string model_name;
         /// <summary>서버 캐릭터 이름 — 호출명(voice.callName)으로 저장된다.</summary>
         public string character_name;

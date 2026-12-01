@@ -1872,7 +1872,7 @@ TTS 탭을 닫는 `</widget>` 와 `<widget class="QWidget" name="tab_2">` 사이
        </widget>
 ```
 
-참고: 이동한 `EmotionLocationTextBrowser`/`EmotionModelTextBrowser`에서 기존의 `geometry`/`html`(placeholder 텍스트 c:\windwos\, gemma3) 속성은 레이아웃 관리 하에서 무의미하므로 제거했다 — 위젯 이름과 스타일은 유지되어 controllers 로직에 영향 없다.
+참고: 이동한 `EmotionLocationTextBrowser`/`EmotionModelTextBrowser`에서 기존의 `geometry`/`html`(placeholder 텍스트 c:\windwos\, 작은 구형 모델 이름) 속성은 레이아웃 관리 하에서 무의미하므로 제거했다 — 위젯 이름과 스타일은 유지되어 controllers 로직에 영향 없다.
 
 - [ ] **Step 4: 검증 스크립트 통과 확인**
 

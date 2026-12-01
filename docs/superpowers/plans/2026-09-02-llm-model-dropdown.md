@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** LLM 탭의 경로 찾기/자동 선택/해제 UI를 `Models/LLM/` 폴더 드롭다운 + LoRA 드롭다운으로 바꾸고, 라이브러리 탭에 LoRA 다운로드(캐릭터 × Gemma4 사이즈, 10항목) 하위 탭을 신설한다.
+**Goal:** LLM 탭의 경로 찾기/자동 선택/해제 UI를 `Models/LLM/` 폴더 드롭다운 + LoRA 드롭다운으로 바꾸고, 라이브러리 탭에 LoRA 다운로드(캐릭터 × 모델 사이즈, 10항목) 하위 탭을 신설한다.
 
 **Architecture:** 순수 스캔(`Core/LlamaCpp/autoselect.py`) → 관리 API(`GET /api/models/llm`, `/api/state.lora_items`) → 웹 UI(`tabs/llm/model_select.js`, `tabs/library.js`). 저장 키(`LOCATION`·`LOCATION_MODEL`·`MMPROJ_PATH`·`MTP_PATH`·`MTP_ENABLED`·`LORA_PATH`)와 기동 검증은 그대로 두고, 순정 모드(`STOCK_MODE`)만 "LoRA 없음"으로 흡수해 제거한다. LoRA 다운로드는 기존 `hf_files` 잡(`HfFilesJob`)에 미업로드 가드를 더해 재사용한다.
 
@@ -69,18 +69,18 @@ def test_list_lora_files_returns_all_sorted_and_excludes_mtp(tmp_path):
 
 
 def test_describe_model_folder_ok(tmp_path):
-    folder = tmp_path / "Gemma4_31b"
+    folder = tmp_path / "Model_31b"
     folder.mkdir()
-    _touch(folder / "gemma-4-31b-it-qat-q4_0.gguf")
+    _touch(folder / "model-31b-it-qat-q4_0.gguf")
     _touch(folder / "mmproj-F16.gguf")
-    _touch(folder / "lucia-gemma4_31b.lora.gguf")
+    _touch(folder / "lucia-model_31b.lora.gguf")
     d = describe_model_folder(str(folder))
-    assert d["id"] == "Gemma4_31b" and d["folder"] == str(folder)
-    assert d["model_file"] == "gemma-4-31b-it-qat-q4_0.gguf"      # 파일명만
+    assert d["id"] == "Model_31b" and d["folder"] == str(folder)
+    assert d["model_file"] == "model-31b-it-qat-q4_0.gguf"      # 파일명만
     assert os.path.basename(d["mmproj"]) == "mmproj-F16.gguf"    # 절대경로
     assert d["mtp"] is None
-    assert d["loras"] == [{"name": "lucia-gemma4_31b.lora.gguf",
-                           "path": str(folder / "lucia-gemma4_31b.lora.gguf")}]
+    assert d["loras"] == [{"name": "lucia-model_31b.lora.gguf",
+                           "path": str(folder / "lucia-model_31b.lora.gguf")}]
     assert d["status"] == "ok" and d["problem"] == ""
 
 
@@ -228,20 +228,20 @@ git commit -m "feat(llamacpp): 모델 드롭다운용 폴더 스캔 — describe
 def test_models_llm_lists_download_root_folders(tmp_path, monkeypatch):
     """GET /api/models/llm — DOWNLOAD_DIR/LLM 하위 폴더를 나열하고, 설정 경로가 그 안이면 external=null."""
     root = tmp_path / "Models" / "LLM"
-    good = root / "Gemma4_31b"
+    good = root / "Model_31b"
     good.mkdir(parents=True)
     (good / "model-Q4_0.gguf").write_bytes(b"x")
     (good / "mmproj-model.gguf").write_bytes(b"x")
-    (good / "lucia-gemma4_31b.lora.gguf").write_bytes(b"x")
+    (good / "lucia-model_31b.lora.gguf").write_bytes(b"x")
     (root / "Broken").mkdir()
     monkeypatch.setattr(server_config.LLM, "LOCATION", str(good))
     with make_client(tmp_path, monkeypatch) as c:
         body = c.get("/api/models/llm").json()
     assert body["root"] == str(root)
-    assert [m["id"] for m in body["models"]] == ["Broken", "Gemma4_31b"]
-    gemma = body["models"][1]
-    assert gemma["status"] == "ok" and gemma["model_file"] == "model-Q4_0.gguf"
-    assert gemma["loras"][0]["name"] == "lucia-gemma4_31b.lora.gguf"
+    assert [m["id"] for m in body["models"]] == ["Broken", "Model_31b"]
+    model = body["models"][1]
+    assert model["status"] == "ok" and model["model_file"] == "model-Q4_0.gguf"
+    assert model["loras"][0]["name"] == "lucia-model_31b.lora.gguf"
     assert body["models"][0]["status"] == "invalid"
     assert body["external"] is None
 
@@ -477,8 +477,8 @@ def test_lora_items_cover_characters_times_sizes_in_order():
 
 def test_lora_filename_rule_is_character_dash_lowercase_size():
     from Core.manager.registry import LORA_FILENAME_RULE, lora_filename
-    assert lora_filename("lucia", "Gemma4_31b") == "lucia-gemma4_31b.lora.gguf"
-    assert lora_filename("hiyori", "Gemma4_26b_a4b") == "hiyori-gemma4_26b_a4b.lora.gguf"
+    assert lora_filename("lucia", "Model_31b") == "lucia-model_31b.lora.gguf"
+    assert lora_filename("hiyori", "Model_26b_a4b") == "hiyori-model_26b_a4b.lora.gguf"
     assert LORA_FILENAME_RULE == "{캐릭터}-{모델키 소문자}.lora.gguf"
 
 
@@ -491,12 +491,12 @@ def test_lora_items_are_not_in_essential_registry():
 def test_lora_items_payload_has_title_and_tooltip_from_rule():
     from Core.manager.registry import lora_items_payload
     payload = lora_items_payload()
-    assert [p["key"] for p in payload][0] == "Lora_lucia_Gemma4_e2b"
+    assert [p["key"] for p in payload][0] == "Lora_lucia_Model_e2b"
     last = payload[-1]
-    assert last["key"] == "Lora_hiyori_Gemma4_31b"
-    assert last["title"] == "히요리 LoRA — Gemma4 31B"
-    assert "Models/LLM/Gemma4_31b/" in last["tooltip"]
-    assert "hiyori-gemma4_31b.lora.gguf" in last["tooltip"]
+    assert last["key"] == "Lora_hiyori_Model_31b"
+    assert last["title"] == "히요리 LoRA — 31B 모델"
+    assert "Models/LLM/Model_31b/" in last["tooltip"]
+    assert "hiyori-model_31b.lora.gguf" in last["tooltip"]
     assert "(미업로드)" in last["tooltip"]            # LORA_REPOS가 비어 있는 동안
     assert set(payload[0]) == {"key", "title", "tooltip"}
 ```
@@ -512,11 +512,11 @@ Expected: `ImportError` 4건.
 ```python
 # 사이즈 키 → 표시 라벨 (library.js ROW_TITLES의 "(QAT)" 접미 제외 부분과 같다)
 _QAT_SIZE_LABELS = {
-    "Gemma4_e2b": "Gemma4 E2B",
-    "Gemma4_e4b": "Gemma4 E4B",
-    "Gemma4_12b": "Gemma4 12B",
-    "Gemma4_26b_a4b": "Gemma4 26B-A4B",
-    "Gemma4_31b": "Gemma4 31B",
+    "Model_e2b": "E2B 모델",
+    "Model_e4b": "E4B 모델",
+    "Model_12b": "12B 모델",
+    "Model_26b_a4b": "26B-A4B 모델",
+    "Model_31b": "31B 모델",
 }
 ```
 
@@ -524,12 +524,12 @@ _QAT_SIZE_LABELS = {
 ```python
 # ──────────────────────────────────────────────────────────────────────────────
 # LoRA 등록부 (라이브러리 탭 "LoRA" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5
-# 캐릭터당 HF 리포 1개, 그 안에 Gemma4 사이즈별 파일 1개. 저장 위치는 해당 모델 폴더
+# 캐릭터당 HF 리포 1개, 그 안에 모델 사이즈별 파일 1개. 저장 위치는 해당 모델 폴더
 # (Models/LLM/<사이즈 키>/)라 LLM 탭의 LoRA 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다.
 # 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고한다(HfFilesJob 가드).
 # ──────────────────────────────────────────────────────────────────────────────
 LORA_CHARACTERS = (("lucia", "루시아"), ("hiyori", "히요리"))
-LORA_REPOS = {"lucia": "", "hiyori": ""}   # 업로드 후 "MelissaJ/lucia-gemma4-lora-gguf" 형태로 채운다
+LORA_REPOS = {"lucia": "", "hiyori": ""}   # 업로드 후 HF 리포 ID로 채운다
 LORA_FILENAME_RULE = "{캐릭터}-{모델키 소문자}.lora.gguf"
 
 
@@ -578,7 +578,7 @@ Expected: PASS.
 
 ```bash
 git add Core/manager/registry.py tests/test_model_registrys.py
-git commit -m "feat(registry): LoRA 다운로드 항목 10개(루시아·히요리 × Gemma4 5사이즈) — 파일명 규칙·모델 폴더 저장·UI 페이로드"
+git commit -m "feat(registry): LoRA 다운로드 항목 10개(루시아·히요리 × 모델 5사이즈) — 파일명 규칙·모델 폴더 저장·UI 페이로드"
 ```
 
 ---
@@ -598,19 +598,19 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
     # QAT 5 + 필수 6 + 선택(Asr17) 1 + LoRA 10 = 22키가 스냅샷에 존재
-    assert len(snap) == 22 and "Gemma4_31b" in snap and "LlamaCpp" in snap
+    assert len(snap) == 22 and "Model_31b" in snap and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
-    assert "Lora_lucia_Gemma4_31b" in snap and "Lora_hiyori_Gemma4_e2b" in snap
+    assert "Lora_lucia_Model_31b" in snap and "Lora_hiyori_Model_e2b" in snap
 
 
 def test_manager_wires_lora_items_as_hf_files_jobs_into_model_folders(tmp_path):
     """LoRA 잡은 hf_files이고 저장 위치가 해당 모델 폴더 — LLM 탭 LoRA 드롭다운이 그 폴더만 보기 때문."""
     from Core.manager.downloads import HfFilesJob
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
-    job = mgr.get("Lora_lucia_Gemma4_31b")
+    job = mgr.get("Lora_lucia_Model_31b")
     assert isinstance(job, HfFilesJob)
-    assert job.save_dir == os.path.join(str(tmp_path), "LLM", "Gemma4_31b")
-    assert job.files == ("lucia-gemma4_31b.lora.gguf",)
+    assert job.save_dir == os.path.join(str(tmp_path), "LLM", "Model_31b")
+    assert job.files == ("lucia-model_31b.lora.gguf",)
 ```
 (`test_manager_builds_jobs_and_snapshot` 바로 아래에 두 번째 함수를 넣는다. `DownloadManager(save_dir=...)`가 `server_config.DOWNLOAD_DIR`를 바꾸지 않으므로 `save_dir` 비교는 아래 Step 3에서 `build_lora_items`에 `download_dir` 인자를 주는 방식으로 맞춘다 — 테스트가 tmp를 넘긴다.)
 
@@ -623,12 +623,12 @@ def test_hf_files_job_reports_not_uploaded_when_repo_empty(tmp_path, monkeypatch
     bus = _FakeBus()
     monkeypatch.setattr(jobs, "HfApi",
                         lambda: (_ for _ in ()).throw(AssertionError("네트워크 금지")))
-    job = jobs.HfFilesJob(bus, "Lora_lucia_Gemma4_31b", "", str(tmp_path / "LLM" / "Gemma4_31b"),
-                          ("lucia-gemma4_31b.lora.gguf",))
+    job = jobs.HfFilesJob(bus, "Lora_lucia_Model_31b", "", str(tmp_path / "LLM" / "Model_31b"),
+                          ("lucia-model_31b.lora.gguf",))
     job.run()
     statuses = [p["status_text"] for t, p in bus.events if t == "download_progress"]
     assert "상태: 미업로드 (아직 다운로드할 수 없습니다)" in statuses
-    assert not (tmp_path / "LLM" / "Gemma4_31b").exists()      # 안내만 — 폴더도 만들지 않는다
+    assert not (tmp_path / "LLM" / "Model_31b").exists()      # 안내만 — 폴더도 만들지 않는다
 ```
 
 `tests/manager/test_manager_app.py` — `/api/state`를 검사하는 기존 테스트(118행 `r = c.get("/api/state")` 부근) 뒤에 추가:
@@ -637,8 +637,8 @@ def test_state_carries_lora_items_for_library_tab(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         body = c.get("/api/state").json()
     items = body["lora_items"]
-    assert len(items) == 10 and items[0]["key"] == "Lora_lucia_Gemma4_e2b"
-    assert items[0]["title"] == "루시아 LoRA — Gemma4 E2B"
+    assert len(items) == 10 and items[0]["key"] == "Lora_lucia_Model_e2b"
+    assert items[0]["title"] == "루시아 LoRA — E2B 모델"
     assert all(k in body["downloads"] for k in (i["key"] for i in items))   # 잡 스냅샷과 1:1
 ```
 
@@ -756,7 +756,7 @@ Expected: FAIL 2건.
 
 헤더 3행을:
 ```js
-// 라이브러리 탭 — 필수 파일 6행 + Gemma4_QAT 5행 + LoRA 10행(서버 lora_items) 다운로드 UI.
+// 라이브러리 탭 — 필수 파일 6행 + QAT 모델 5행 + LoRA 10행(서버 lora_items) 다운로드 UI.
 ```
 
 `init(state)`의 innerHTML을 아래로 교체:
@@ -764,7 +764,7 @@ Expected: FAIL 2건.
   document.getElementById("tab-library").innerHTML = `
     <div class="row">
       <button id="lib-subtab-essential" class="accent">필수 파일</button>
-      <button id="lib-subtab-qat">Gemma4_QAT</button>
+      <button id="lib-subtab-qat">QAT 모델</button>
       <button id="lib-subtab-lora">LoRA</button>
     </div>
     <div id="lib-view-essential">
@@ -869,7 +869,7 @@ def test_llm_tab_uses_model_dropdowns_and_has_no_path_pickers():
                    'id="llm-model-summary"', "/api/models/llm", "MODEL_TITLE", "LORA_TITLE"):
         assert needle in sel, f"{needle} 누락"
     # 툴팁 문구 — 파일명 규칙·저장 안내(사용자 실수 방지, 사용자 요청 2026-09-02)
-    assert "{캐릭터}-{모델키 소문자}.lora.gguf" in sel and "lucia-gemma4_31b.lora.gguf" in sel
+    assert "{캐릭터}-{모델키 소문자}.lora.gguf" in sel and "lucia-model_31b.lora.gguf" in sel
     assert "Models/LLM/" in sel
     # 저장 키 배선 — 수집 결과가 서버 저장 키 6개를 그대로 낸다
     for key in ("LOCATION", "LOCATION_MODEL", "MMPROJ_PATH", "LORA_PATH", "MTP_PATH", "MTP_ENABLED"):
@@ -941,7 +941,7 @@ export const MODEL_TITLE =
   "(코어 GGUF + mmproj GGUF 필수, MTP·LoRA 선택).";
 export const LORA_TITLE =
   "모델 폴더 안의 LoRA GGUF만 보입니다. 파일명 규칙: {캐릭터}-{모델키 소문자}.lora.gguf" +
-  " (예: lucia-gemma4_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다.";
+  " (예: lucia-model_31b.lora.gguf). 라이브러리 → LoRA 탭에서 받으면 자동으로 이 폴더에 저장됩니다.";
 const EMPTY_TEXT = "(Models/LLM 에 모델 폴더가 없습니다 — 라이브러리 탭에서 다운로드)";
 const NONE_TEXT = "(없음)";
 

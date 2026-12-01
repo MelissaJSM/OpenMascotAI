@@ -4994,7 +4994,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
             Header(Loc.T("고급"));
             ToggleRow(Loc.T("도구 턴에 페르소나 LoRA 사용"),
                 () => A.jarvis.useLora, v => A.jarvis.useLora = v);
-            NoteText(Loc.T("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Gemma4 0/20 · Qwen3.8 2/20)"));
+            NoteText(Loc.T("재학습(도구 샘플 포함) LoRA면 켠 채로 두세요 — 도구 데이터 없이 학습한 구 LoRA일 때만 끕니다(그쪽은 도구 호출을 억누름: 실측 Qwen3.8 2/20)"));
         }
 
         /// <summary>마스터 종속 토글 행 — 토글과 라벨을 목록에 넣어 SetConfirmChildrenEnabled가 함께 잠근다.</summary>
@@ -5382,7 +5382,7 @@ Expected: `False`·`False`·`False`(경로 끝이 `OpenMascotAI C4b Check`인 �
 - **묻기 세부(스펙 §3-3·§14-24)**: 마스터 줄 바로 아래 "고급" 소제목(이 탭의 소구역 제목 `SubHeader` — 씬 카드에 끼우는 소제목과 같은 모양) 밑에 둔다. '├/└' 기호 대신 라벨 왼쪽 여백 +24px(`ToggleRow`의 새 인자 `indent` — 새 오브젝트 없이, 파일 색인의 두 칸도). 마스터에 딸린 여섯 칸의 잠금(회색)은 그대로.
 - **자비스 켜기 안내**: 줄 옆 '바로 저장' 표시는 C5 몫이라 지금은 글로 "켜고 끄면 바로 저장돼요."(설정 창의 [확인] 규칙과 다르다는 것을 알린다). 옛 '(대화 + Windows 작업 제어)' 꼬리는 첫 설명 "말로 컴퓨터 일을 시켜요."가 대신한다.
 - **대화 길이 안내**: 고급 '한도' 구역 맨 아래(스펙 표 — 고급). 관리 패널 화면 이름 '대화 모델'·'성능·메모리'는 C3 `PanelScreens`(번역 문맥 '관리 패널 화면' — 게이트 ④가 관리 패널 번역과 대조).
-- **캐릭터 말투(사용자 결정 존중)**: LoRA·도구 호출 설정은 사용자가 정한 것이라 값 `jarvis.useLora`·기본값(켬)·동작을 바꾸지 않고 머리·칸 이름·안내만(스펙 표 그대로). 옛 안내의 실측 숫자(Gemma4·Qwen3.8)는 뺐다 — 스펙의 새 안내가 할 일만 말한다.
+- **캐릭터 말투(사용자 결정 존중)**: LoRA·도구 호출 설정은 사용자가 정한 것이라 값 `jarvis.useLora`·기본값(켬)·동작을 바꾸지 않고 머리·칸 이름·안내만(스펙 표 그대로). 옛 안내의 실측 숫자(Qwen3.8)는 뺐다 — 스펙의 새 안내가 할 일만 말한다.
 - **기록·한도 이름**: '실행 기록을 개발자 도구에 남기기'(실제로 개발자 도구 탭의 기록에 쓴다 — 옛 '로그창'), "'다시 묻지 않기'로 허용한 것"·빈 목록 "아직 없어요", '한 번에 할 수 있는 일 수'·'일 하나의 시간 한도'(값 단위 '회'·'초'는 그대로).
 - **영어(채움)**: 용어 사전·관리 패널의 말에 맞춘다 — Output device·Answer only when called by name·Voice detection file·Download·I agree to the terms of use·Delete enrollment·Strictness·Last result·Jarvis Mode·Tell it to do things on your computer.·Keep execution records in Developer tools·Tasks per request·Time limit per task·Character style·Use the character style (LoRA) for computer tasks too. 영어 글의 줄표는 " - "(앱 글꼴에 긴 줄표가 없는 자리가 있어 C3부터 같은 규칙).
 - **`TryGetComponent`(C4a가 넘긴 것)**: 소리·마이크·자비스 탭 컨트롤러의 `PageVisibilityRelay`와 예약·메모 목록 줄의 `LayoutElement`, 새 `VadCardView` 설치. 개발자 도구 탭·`SaveController`의 같은 꼴은 그 탭의 단계(C4d·C5).

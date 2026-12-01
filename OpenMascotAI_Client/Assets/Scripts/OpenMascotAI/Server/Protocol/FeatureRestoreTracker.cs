@@ -38,9 +38,9 @@ namespace OpenMascotAI.Server.Protocol
     /// <summary>헬스 OK 순간의 판단 재료.</summary>
     public struct FeatureRestoreContext
     {
-        /// <summary>서버 모델이 이미지를 받는가 — 소형 모델이면 false(리얼톡을 되살리지 않는다).</summary>
+        /// <summary>서버 모델이 이미지를 받는가 — false면 리얼톡을 되살리지 않는다.</summary>
         public bool ImagesSupported;
-        /// <summary>서버 모델에 생각 모드가 있는가 — gemma3 계열이면 false.</summary>
+        /// <summary>서버 모델에 생각 모드가 있는가 — false면 생각 모드를 되살리지 않는다.</summary>
         public bool ThinkSupported;
         /// <summary>잠금 화면 중인가 — 잠금 중에는 리얼톡을 켜지 않는다.</summary>
         public bool Locked;

@@ -1042,7 +1042,7 @@ git commit -m "chore(dataset): HF 푸시 스크립트(validate 게이트·README
 
 **Files:**
 - Create: `devtools/dataset/patch_notebooks.py`, `devtools/dataset/README.md`
-- Modify(외부): `C:\Users\USERNAME\PycharmProjects\colab_finetune\{Gemma4_Hiyori_unsloth_gguf, Gemma4_Hiyori_unsloth_gguf_local, Gemma4_Lucia_jarvis_unsloth_gguf, Gemma4_Lucia_unsloth_gguf_local, Qwen38_Hiyori_unsloth_gguf, Qwen38_Lucia_jarvis_unsloth_gguf}.ipynb` (+ `backup/*.20260902.*.bak.ipynb`)
+- Modify(외부): `C:\Users\USERNAME\PycharmProjects\colab_finetune\{Hiyori_unsloth_gguf, Hiyori_unsloth_gguf_local, Lucia_jarvis_unsloth_gguf, Lucia_unsloth_gguf_local, Qwen38_Hiyori_unsloth_gguf, Qwen38_Lucia_jarvis_unsloth_gguf}.ipynb` (+ `backup/*.20260902.*.bak.ipynb`)
 
 - [x] **Step 1: 구현** — `devtools/dataset/patch_notebooks.py`
 
@@ -1063,8 +1063,8 @@ from pathlib import Path
 from devtools.dataset import common
 
 NOTEBOOKS = [
-    "Gemma4_Hiyori_unsloth_gguf.ipynb", "Gemma4_Hiyori_unsloth_gguf_local.ipynb",
-    "Gemma4_Lucia_jarvis_unsloth_gguf.ipynb", "Gemma4_Lucia_unsloth_gguf_local.ipynb",
+    "Hiyori_unsloth_gguf.ipynb", "Hiyori_unsloth_gguf_local.ipynb",
+    "Lucia_jarvis_unsloth_gguf.ipynb", "Lucia_unsloth_gguf_local.ipynb",
     "Qwen38_Hiyori_unsloth_gguf.ipynb", "Qwen38_Lucia_jarvis_unsloth_gguf.ipynb",
 ]
 DEFAULT_DIR = Path(r"C:\Users\USERNAME\PycharmProjects\colab_finetune")
@@ -1253,7 +1253,7 @@ git add docs/superpowers/specs/2026-09-02-llm-autonomous-web-search-design.md
 git commit -m "docs(spec): 자율 웹 검색 데이터셋 변경 기록 부록"
 ```
 
-- [x] **Step 4: 사용자에게 넘길 것** — 재학습은 코랩에서 사용자가 실행한다(Qwen38·Gemma4 노트북 모두 갱신됨). 학습 후 계획 1/2 Task 6의 배터리를 `--mode chat`(루시아·히요리)과 `--mode jarvis --use-lora`로 돌려 스펙 §7 합격선을 판정한다. 통과하면 라우터 삭제 커밋(스펙 §8)을 별도 계획으로 진행한다.
+- [x] **Step 4: 사용자에게 넘길 것** — 재학습은 코랩에서 사용자가 실행한다(노트북 6종 모두 갱신됨). 학습 후 계획 1/2 Task 6의 배터리를 `--mode chat`(루시아·히요리)과 `--mode jarvis --use-lora`로 돌려 스펙 §7 합격선을 판정한다. 통과하면 라우터 삭제 커밋(스펙 §8)을 별도 계획으로 진행한다.
 
 ---
 

@@ -557,7 +557,7 @@ from Core.manager.registry import (  # noqa: F401
 def test_registry_importable_from_core():
     from Core.manager.registry import build_default_registry, build_essential_registry
     reg = build_default_registry()
-    assert len(reg.items) == 5 and all(k.startswith("Gemma4_") for k in reg.items)
+    assert len(reg.items) == 5 and all(k.startswith("Model_") for k in reg.items)
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == ["LlamaCpp", "GptSoVits", "Ffmpeg", "Emotion", "Router"]
 
@@ -591,7 +591,7 @@ git commit -m "refactor: 모델/필수 파일 레지스트리를 Core/manager/re
 **설계 계약:**
 - `download_progress` 이벤트 payload: `{key, running, done, error, pct, received, total, speed_bps, eta_s, status_text}` (없는 값은 None/0)
 - 취소는 `threading.Event` — 다운로드 루프가 청크마다 검사
-- HF 잡의 저장 경로 규칙은 `Ui/download_task.py` 줄 27~38 그대로 (Emotion/Router → server_config 상수, Gemma → `<save_dir>/LLM/<key>`)
+- HF 잡의 저장 경로 규칙은 `Ui/download_task.py` 줄 27~38 그대로 (Emotion/Router → server_config 상수, 대화 모델 → `<save_dir>/LLM/<key>`)
 - 아카이브 잡의 .part → rename, 크기 일치 스킵, 손상본 삭제, tmp 원자 해제, BadZipFile 삭제 규칙은 `Ui/archive_download_task.py` 줄 137~292 그대로
 - llama.cpp latest_release 배선(provider/already_installed/on_complete)은 `Ui/download_controller.py` 줄 186~248 그대로 — 라벨 갱신은 `report()` 호출로 치환
 
@@ -612,7 +612,7 @@ class FakeBus:
 
 def test_hf_job_reports_missing_repo_id():
     bus = FakeBus()
-    job = HfRepoJob(bus=bus, key="Gemma4_e2b", repo_id="", save_dir="X:/nope")
+    job = HfRepoJob(bus=bus, key="Model_e2b", repo_id="", save_dir="X:/nope")
     job.run()
     last = bus.events[-1][1]
     assert last["running"] is False and "미업로드" in last["status_text"]
@@ -707,8 +707,8 @@ def test_manager_snapshot_and_single_run(tmp_path):
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
     # QAT 5 + 필수 5 = 10키가 스냅샷에 존재
-    assert len(snap) == 10 and "Gemma4_31b" in snap and "LlamaCpp" in snap
-    assert mgr.is_running("Gemma4_31b") is False
+    assert len(snap) == 10 and "Model_31b" in snap and "LlamaCpp" in snap
+    assert mgr.is_running("Model_31b") is False
 ```
 
 - [ ] **Step 2: 실패 확인**
@@ -840,7 +840,7 @@ class HfRepoJob(BaseJob):
             self.save_dir = server_config.EMOTION.LOCATION_EMOTION
         elif "Router" in key:
             self.save_dir = server_config.FILTER.LOCATION_ROUTER
-        elif "Gemma" in key or "Phi4" in key:
+        elif "Model" in key or "Phi4" in key:
             self.save_dir = os.path.join(save_dir, "LLM", key)
         else:
             self.save_dir = os.path.join(save_dir, key)
@@ -1842,7 +1842,7 @@ def test_state_endpoint(tmp_path, monkeypatch):
         assert r.status_code == 200
         body = r.json()
         assert body["status"]["overall"] == "stopped"
-        assert "Gemma4_31b" in body["downloads"]
+        assert "Model_31b" in body["downloads"]
         assert body["cpu_count"] >= 1
 
 
@@ -2760,7 +2760,7 @@ git commit -m "feat: TTS/필터·캐릭터·SQL·About 탭"
 
 - [ ] **Step 1: 구현**
 
-- 서브탭 2개: "필수 파일"(LlamaCpp/GptSoVits/Ffmpeg/Emotion/Router 5행 + [전부 다운로드] 버튼), "Gemma4_QAT"(Gemma4_e2b/e4b/12b/26b_a4b/31b 5행)
+- 서브탭 2개: "필수 파일"(LlamaCpp/GptSoVits/Ffmpeg/Emotion/Router 5행 + [전부 다운로드] 버튼), "QAT 모델"(Model_e2b/e4b/12b/26b_a4b/31b 5행)
 - 각 행: 제목, 진행 바(`<progress>`), 진행률/속도/남은시간 라벨, 상태 라벨, [다운로드]/[취소] 버튼
 - llama.cpp 행 제목: `state.llama_installed_build`가 있으면 `llama.cpp (Vulkan) — {build} 설치됨`, 없으면 `llama.cpp (Vulkan) — 항상 최신 버전을 받습니다` (download_controller 줄 173~180 규칙)
 - 초기 상태는 `state.downloads[key]`로 렌더(disabled 항목은 버튼 잠금 + 사유 표시), 이후 ws `download_progress` 이벤트로 갱신: `running`이면 [다운로드] 비활성/[취소] 활성, 속도는 `human_bytes(speed_bps)/s`, ETA는 `human_time(eta_s)` — 두 포맷 함수는 `Ui/utils.py` 줄 14~54의 JS 포팅으로 이 파일 안에 둔다
@@ -2772,7 +2772,7 @@ git commit -m "feat: TTS/필터·캐릭터·SQL·About 탭"
 
 ```bash
 git add Ui/web/js/tabs/library.js
-git commit -m "feat: 라이브러리 탭 — 필수 파일·Gemma4_QAT 다운로드 행"
+git commit -m "feat: 라이브러리 탭 — 필수 파일·QAT 모델 다운로드 행"
 ```
 
 ---

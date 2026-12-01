@@ -50,16 +50,16 @@ tab_2 (QWidget, "라이브러리")
 │           └── EmotionModelTextBrowser
 └── groupBox_2 ("모델 다운로드", y=193)
     └── ModelTabList (QTabWidget, 6개 서브탭)
-        ├── tab_7 "Gemma3_Hiyori"
-        │   ├── Gemma3StackedWidget (5 페이지: 27b/12b/4b/1b/270m)
-        │   ├── Gemma3PrevButton
-        │   └── Gemma3NextButton
-        ├── tab_14 "Gemma3_Origin" (tab_7과 동일 구조, "_Origin" 접미사)
-        ├── tab_8 "Gemma4_Hiyori"
-        │   ├── Gemma4StackedWidget (2 페이지: 31b/26b_a4b)
-        │   ├── Gemma4PrevButton
-        │   └── Gemma4NextButton
-        ├── tab_15 "Gemma4_Origin" (tab_8과 동일 구조, "_Origin" 접미사)
+        ├── tab_7 "OldModel_Hiyori"
+        │   ├── OldModelStackedWidget (5 페이지: 27b/12b/4b/1b/270m)
+        │   ├── OldModelPrevButton
+        │   └── OldModelNextButton
+        ├── tab_14 "OldModel_Origin" (tab_7과 동일 구조, "_Origin" 접미사)
+        ├── tab_8 "Model_Hiyori"
+        │   ├── ModelStackedWidget (2 페이지: 31b/26b_a4b)
+        │   ├── ModelPrevButton
+        │   └── ModelNextButton
+        ├── tab_15 "Model_Origin" (tab_8과 동일 구조, "_Origin" 접미사)
         ├── tab_6 "TTS"
         │   └── Phi4StackedWidget_2 (1 페이지: page_8, TTS1)
         └── tab_5 "Etc"
@@ -82,32 +82,32 @@ tab_2 (QWidget, "라이브러리")
 
 | family 그룹박스 | 시각 순서(문서 재배치 필요) | note 박스 |
 |---|---|---|
-| `groupBox_4` (Gemma3_27b) | groupBox_16, groupBox_13, groupBox_14, groupBox_15 | groupBox_34 |
-| `groupBox_5` (Gemma3_12b) | groupBox_20, groupBox_17, groupBox_18, groupBox_19 | groupBox_35 |
-| `groupBox_163` (Gemma3_4b) | groupBox_167, groupBox_164, groupBox_165, groupBox_166 | groupBox_168 |
-| `groupBox_6` (Gemma3_1b) | groupBox_24, groupBox_21, groupBox_22, groupBox_23 | groupBox_36 |
-| `groupBox_3` (Gemma3_270m) | groupBox_177, groupBox_176, groupBox_175, groupBox_12 | groupBox_37 (문서상 2번째 위치, 시각적으론 마지막) |
-| `groupBox_130` (Gemma3_27b_Origin) | groupBox_131, groupBox_134, groupBox_133, groupBox_132 | groupBox_135 |
-| `groupBox_136` (Gemma3_12b_Origin) | groupBox_137, groupBox_140, groupBox_139, groupBox_138 | groupBox_141 |
-| `groupBox_142` (Gemma3_4b_Origin) | groupBox_146, groupBox_143, groupBox_144, groupBox_145 | groupBox_147 |
-| `groupBox_169` (Gemma3_1b_Origin) | groupBox_173, groupBox_170, groupBox_171, groupBox_172 | groupBox_174 |
-| `groupBox_148` (Gemma3_270m_Origin) | groupBox_180, groupBox_179, groupBox_178, groupBox_149 | groupBox_150 (문서상 2번째, 시각적으론 마지막) |
-| `groupBox_7` (Gemma4_31b) | groupBox_33, groupBox_30, groupBox_31, groupBox_32 | **없음** — note는 페이지 레벨의 `groupBox_40`(page_7) |
-| `groupBox_8` (Gemma4_26b_a4b) | groupBox_44, groupBox_45, groupBox_43, groupBox_39 | groupBox_59 |
-| `groupBox_152` (Gemma4_31b_Origin) | groupBox_155, groupBox_156, groupBox_154, groupBox_153 | **없음** — note는 페이지 레벨의 `groupBox_151`(page_14) |
-| `groupBox_157` (Gemma4_26b_a4b_Origin) | groupBox_160, groupBox_161, groupBox_159, groupBox_158 | groupBox_162 |
+| `groupBox_4` (OldModel_27b) | groupBox_16, groupBox_13, groupBox_14, groupBox_15 | groupBox_34 |
+| `groupBox_5` (OldModel_12b) | groupBox_20, groupBox_17, groupBox_18, groupBox_19 | groupBox_35 |
+| `groupBox_163` (OldModel_4b) | groupBox_167, groupBox_164, groupBox_165, groupBox_166 | groupBox_168 |
+| `groupBox_6` (OldModel_1b) | groupBox_24, groupBox_21, groupBox_22, groupBox_23 | groupBox_36 |
+| `groupBox_3` (OldModel_270m) | groupBox_177, groupBox_176, groupBox_175, groupBox_12 | groupBox_37 (문서상 2번째 위치, 시각적으론 마지막) |
+| `groupBox_130` (OldModel_27b_Origin) | groupBox_131, groupBox_134, groupBox_133, groupBox_132 | groupBox_135 |
+| `groupBox_136` (OldModel_12b_Origin) | groupBox_137, groupBox_140, groupBox_139, groupBox_138 | groupBox_141 |
+| `groupBox_142` (OldModel_4b_Origin) | groupBox_146, groupBox_143, groupBox_144, groupBox_145 | groupBox_147 |
+| `groupBox_169` (OldModel_1b_Origin) | groupBox_173, groupBox_170, groupBox_171, groupBox_172 | groupBox_174 |
+| `groupBox_148` (OldModel_270m_Origin) | groupBox_180, groupBox_179, groupBox_178, groupBox_149 | groupBox_150 (문서상 2번째, 시각적으론 마지막) |
+| `groupBox_7` (Model_31b) | groupBox_33, groupBox_30, groupBox_31, groupBox_32 | **없음** — note는 페이지 레벨의 `groupBox_40`(page_7) |
+| `groupBox_8` (Model_26b_a4b) | groupBox_44, groupBox_45, groupBox_43, groupBox_39 | groupBox_59 |
+| `groupBox_152` (Model_31b_Origin) | groupBox_155, groupBox_156, groupBox_154, groupBox_153 | **없음** — note는 페이지 레벨의 `groupBox_151`(page_14) |
+| `groupBox_157` (Model_26b_a4b_Origin) | groupBox_160, groupBox_161, groupBox_159, groupBox_158 | groupBox_162 |
 
 **objectName 보존 필수** (grep으로 확인, `Ui/controllers.py` 발췌):
 ```
-"Gemma3PrevButton","Gemma3NextButton","Gemma3OriginPrevButton","Gemma3OriginNextButton",
-"Gemma4PrevButton","Gemma4NextButton","Gemma4OriginPrevButton","Gemma4OriginNextButton",
-"Gemma3StackedWidget","Gemma4StackedWidget","Gemma3OriginStackedWidget","Gemma4OriginStackedWidget"
+"OldModelPrevButton","OldModelNextButton","OldModelOriginPrevButton","OldModelOriginNextButton",
+"ModelPrevButton","ModelNextButton","ModelOriginPrevButton","ModelOriginNextButton",
+"OldModelStackedWidget","ModelStackedWidget","OldModelOriginStackedWidget","ModelOriginStackedWidget"
 self.w.EmotionFindButton.clicked.connect(...)
 self._set_text("EmotionLocationTextBrowser", ...); self._set_text("EmotionModelTextBrowser", ...)
 f"{key}DownloadButton", f"{key}CancelButton", f"{key}ProgressBar",
 f"{key}PercentLabel", f"{key}SpeedLabel", f"{key}EtaLabel", f"{key}StatusLabel"   # key = 58개 prefix 전부
 ```
-family 그룹박스(`groupBox_4` 등), note 박스(`groupBox_34` 등), 페이지 위젯(`Gemma3_27b`, `page_16` 등), `ModelTabList`/`tab_N` 이름은 Python 코드에서 참조되지 않는다(컨테이너 역할만 함, grep으로 확인).
+family 그룹박스(`groupBox_4` 등), note 박스(`groupBox_34` 등), 페이지 위젯(`OldModel_27b`, `page_16` 등), `ModelTabList`/`tab_N` 이름은 Python 코드에서 참조되지 않는다(컨테이너 역할만 함, grep으로 확인).
 
 ---
 
@@ -608,7 +608,7 @@ EOF
 
 ---
 
-### Task 3: Gemma3_Hiyori 서브탭 (`tab_7`)
+### Task 3: OldModel_Hiyori 서브탭 (`tab_7`)
 
 **Files:**
 - Modify: `Ui/untitled.ui`
@@ -633,27 +633,27 @@ content = raw.replace("\r\n", "\n")
 
 FAMILIES = [
     ("groupBox_4", [
-        ("groupBox_16", "Gemma3_27b_2_0"), ("groupBox_13", "Gemma3_27b_4_0"),
-        ("groupBox_14", "Gemma3_27b_6_0"), ("groupBox_15", "Gemma3_27b_8_0"),
+        ("groupBox_16", "OldModel_27b_2_0"), ("groupBox_13", "OldModel_27b_4_0"),
+        ("groupBox_14", "OldModel_27b_6_0"), ("groupBox_15", "OldModel_27b_8_0"),
     ], "groupBox_34", "label"),
     ("groupBox_5", [
-        ("groupBox_20", "Gemma3_12b_2_0"), ("groupBox_17", "Gemma3_12b_4_0"),
-        ("groupBox_18", "Gemma3_12b_6_0"), ("groupBox_19", "Gemma3_12b_8_0"),
+        ("groupBox_20", "OldModel_12b_2_0"), ("groupBox_17", "OldModel_12b_4_0"),
+        ("groupBox_18", "OldModel_12b_6_0"), ("groupBox_19", "OldModel_12b_8_0"),
     ], "groupBox_35", "label_2"),
     ("groupBox_163", [
-        ("groupBox_167", "Gemma3_4b_2_0"), ("groupBox_164", "Gemma3_4b_4_0"),
-        ("groupBox_165", "Gemma3_4b_6_0"), ("groupBox_166", "Gemma3_4b_8_0"),
+        ("groupBox_167", "OldModel_4b_2_0"), ("groupBox_164", "OldModel_4b_4_0"),
+        ("groupBox_165", "OldModel_4b_6_0"), ("groupBox_166", "OldModel_4b_8_0"),
     ], "groupBox_168", "label_39"),
     ("groupBox_6", [
-        ("groupBox_24", "Gemma3_1b_2_0"), ("groupBox_21", "Gemma3_1b_4_0"),
-        ("groupBox_22", "Gemma3_1b_6_0"), ("groupBox_23", "Gemma3_1b_8_0"),
+        ("groupBox_24", "OldModel_1b_2_0"), ("groupBox_21", "OldModel_1b_4_0"),
+        ("groupBox_22", "OldModel_1b_6_0"), ("groupBox_23", "OldModel_1b_8_0"),
     ], "groupBox_36", "label_3"),
     ("groupBox_3", [
-        ("groupBox_177", "Gemma3_270m_2_0"), ("groupBox_176", "Gemma3_270m_4_0"),
-        ("groupBox_175", "Gemma3_270m_6_0"), ("groupBox_12", "Gemma3_270m_8_0"),
+        ("groupBox_177", "OldModel_270m_2_0"), ("groupBox_176", "OldModel_270m_4_0"),
+        ("groupBox_175", "OldModel_270m_6_0"), ("groupBox_12", "OldModel_270m_8_0"),
     ], "groupBox_37", "label_4"),
 ]
-PAGES = ["Gemma3_27b", "Gemma3_12b", "Gemma3_4b", "page_16", "Gemma3_270m_8_0"]
+PAGES = ["OldModel_27b", "OldModel_12b", "OldModel_4b", "page_16", "OldModel_270m_8_0"]
 
 for i, (family_name, quant_boxes, note_box, note_label) in enumerate(FAMILIES):
     for quant_box_name, prefix in quant_boxes:
@@ -668,13 +668,13 @@ for i, (family_name, quant_boxes, note_box, note_label) in enumerate(FAMILIES):
     content = close_layout_before_end(content, page_name)
 
 # tab_7 top level: StackedWidget (already correct doc order) + right-aligned
-# Prev/Next button row. Gemma3StackedWidget manages its own pages directly
+# Prev/Next button row. OldModelStackedWidget manages its own pages directly
 # (no <item> wrapper for QStackedWidget children), so just give it a
 # sizePolicy without opening any additional internal layout.
-content = strip_geometry_add_sizepolicy(content, "Gemma3StackedWidget", "Expanding", "Expanding")
-content = wrap_button_row(content, "tab_7", "gemma3TabLayout", "gemma3ButtonRowLayout",
-                           "gemma3ButtonRowSpacer", "Gemma3PrevButton", "Gemma3NextButton",
-                           "Gemma3StackedWidget")
+content = strip_geometry_add_sizepolicy(content, "OldModelStackedWidget", "Expanding", "Expanding")
+content = wrap_button_row(content, "tab_7", "oldModelTabLayout", "oldModelButtonRowLayout",
+                           "oldModelButtonRowSpacer", "OldModelPrevButton", "OldModelNextButton",
+                           "OldModelStackedWidget")
 
 content = content.replace("\n", "\r\n")
 with io.open(PATH, "w", encoding="utf-8", newline="") as f:
@@ -711,11 +711,11 @@ def find(name):
 
 tab7 = find("tab_7")
 top = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('layout').get('name')) for it in tab7.find('layout').findall('item')]
-assert top == ["Gemma3StackedWidget", "gemma3ButtonRowLayout"], top
+assert top == ["OldModelStackedWidget", "oldModelButtonRowLayout"], top
 
-row = tab7.find('.//layout[@name="gemma3ButtonRowLayout"]')
+row = tab7.find('.//layout[@name="oldModelButtonRowLayout"]')
 row_items = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('spacer').get('name')) for it in row.findall('item')]
-assert row_items == ["gemma3ButtonRowSpacer", "Gemma3PrevButton", "Gemma3NextButton"], row_items
+assert row_items == ["oldModelButtonRowSpacer", "OldModelPrevButton", "OldModelNextButton"], row_items
 
 fam = find("groupBox_4")
 fam_items = [it.find('widget').get('name') for it in fam.find('layout').findall('item')]
@@ -724,11 +724,11 @@ assert fam_items == ["groupBox_16", "groupBox_13", "groupBox_14", "groupBox_15",
 quant = find("groupBox_16")
 grid = quant.find('layout')
 cells = {it.find('widget').get('name'): (it.get('row'), it.get('column'), it.get('colspan')) for it in grid.findall('item')}
-assert cells['Gemma3_27b_2_0PercentLabel'] == ('0','0',None)
-assert cells['Gemma3_27b_2_0StatusLabel'] == ('0','3','2')
-assert cells['Gemma3_27b_2_0ProgressBar'] == ('1','0','3')
-assert cells['Gemma3_27b_2_0DownloadButton'] == ('1','3',None)
-assert cells['Gemma3_27b_2_0CancelButton'] == ('1','4',None)
+assert cells['OldModel_27b_2_0PercentLabel'] == ('0','0',None)
+assert cells['OldModel_27b_2_0StatusLabel'] == ('0','3','2')
+assert cells['OldModel_27b_2_0ProgressBar'] == ('1','0','3')
+assert cells['OldModel_27b_2_0DownloadButton'] == ('1','3',None)
+assert cells['OldModel_27b_2_0CancelButton'] == ('1','4',None)
 
 note = find("groupBox_34")
 assert [it.find('widget').get('name') for it in note.find('layout').findall('item')] == ["label"]
@@ -759,11 +759,11 @@ w.ModelTabList.setCurrentIndex(0)
 w.show()
 app.processEvents()
 assert w.groupBox_16.y() < w.groupBox_13.y() < w.groupBox_14.y() < w.groupBox_15.y() < w.groupBox_34.y()
-assert w.Gemma3PrevButton.x() < w.Gemma3NextButton.x()
+assert w.OldModelPrevButton.x() < w.OldModelNextButton.x()
 w.resize(1300, 1300)
 app.processEvents()
-print('Gemma3NextButton x after resize (right-aligned):', w.Gemma3NextButton.x())
-w.Gemma3StackedWidget.setCurrentIndex(4)  # 270m page (note-in-middle family)
+print('OldModelNextButton x after resize (right-aligned):', w.OldModelNextButton.x())
+w.OldModelStackedWidget.setCurrentIndex(4)  # 270m page (note-in-middle family)
 app.processEvents()
 assert w.groupBox_177.y() < w.groupBox_176.y() < w.groupBox_175.y() < w.groupBox_12.y() < w.groupBox_37.y()
 w.close()
@@ -777,7 +777,7 @@ Expected: 예외 없음.
 ```bash
 git add Ui/untitled.ui
 git commit -m "$(cat <<'EOF'
-refactor: apply Qt layouts to the Gemma3_Hiyori library sub-tab
+refactor: apply Qt layouts to the OldModel_Hiyori library sub-tab
 
 5 model-family pages (27b/12b/4b/1b/270m), each holding 4 quantization
 download-progress groupboxes + 1 VRAM-usage note box, were absolutely
@@ -793,7 +793,7 @@ EOF
 
 ---
 
-### Task 4: Gemma3_Origin 서브탭 (`tab_14`)
+### Task 4: OldModel_Origin 서브탭 (`tab_14`)
 
 **Files:**
 - Modify: `Ui/untitled.ui`
@@ -818,27 +818,27 @@ content = raw.replace("\r\n", "\n")
 
 FAMILIES = [
     ("groupBox_130", [
-        ("groupBox_131", "Gemma3_27b_2_0_Origin"), ("groupBox_134", "Gemma3_27b_4_0_Origin"),
-        ("groupBox_133", "Gemma3_27b_6_0_Origin"), ("groupBox_132", "Gemma3_27b_8_0_Origin"),
+        ("groupBox_131", "OldModel_27b_2_0_Origin"), ("groupBox_134", "OldModel_27b_4_0_Origin"),
+        ("groupBox_133", "OldModel_27b_6_0_Origin"), ("groupBox_132", "OldModel_27b_8_0_Origin"),
     ], "groupBox_135", "label_33"),
     ("groupBox_136", [
-        ("groupBox_137", "Gemma3_12b_2_0_Origin"), ("groupBox_140", "Gemma3_12b_4_0_Origin"),
-        ("groupBox_139", "Gemma3_12b_6_0_Origin"), ("groupBox_138", "Gemma3_12b_8_0_Origin"),
+        ("groupBox_137", "OldModel_12b_2_0_Origin"), ("groupBox_140", "OldModel_12b_4_0_Origin"),
+        ("groupBox_139", "OldModel_12b_6_0_Origin"), ("groupBox_138", "OldModel_12b_8_0_Origin"),
     ], "groupBox_141", "label_34"),
     ("groupBox_142", [
-        ("groupBox_146", "Gemma3_4b_2_0_Origin"), ("groupBox_143", "Gemma3_4b_4_0_Origin"),
-        ("groupBox_144", "Gemma3_4b_6_0_Origin"), ("groupBox_145", "Gemma3_4b_8_0_Origin"),
+        ("groupBox_146", "OldModel_4b_2_0_Origin"), ("groupBox_143", "OldModel_4b_4_0_Origin"),
+        ("groupBox_144", "OldModel_4b_6_0_Origin"), ("groupBox_145", "OldModel_4b_8_0_Origin"),
     ], "groupBox_147", "label_35"),
     ("groupBox_169", [
-        ("groupBox_173", "Gemma3_1b_2_0_Origin"), ("groupBox_170", "Gemma3_1b_4_0_Origin"),
-        ("groupBox_171", "Gemma3_1b_6_0_Origin"), ("groupBox_172", "Gemma3_1b_8_0_Origin"),
+        ("groupBox_173", "OldModel_1b_2_0_Origin"), ("groupBox_170", "OldModel_1b_4_0_Origin"),
+        ("groupBox_171", "OldModel_1b_6_0_Origin"), ("groupBox_172", "OldModel_1b_8_0_Origin"),
     ], "groupBox_174", "label_40"),
     ("groupBox_148", [
-        ("groupBox_180", "Gemma3_270m_2_0_Origin"), ("groupBox_179", "Gemma3_270m_4_0_Origin"),
-        ("groupBox_178", "Gemma3_270m_6_0_Origin"), ("groupBox_149", "Gemma3_270m_8_0_Origin"),
+        ("groupBox_180", "OldModel_270m_2_0_Origin"), ("groupBox_179", "OldModel_270m_4_0_Origin"),
+        ("groupBox_178", "OldModel_270m_6_0_Origin"), ("groupBox_149", "OldModel_270m_8_0_Origin"),
     ], "groupBox_150", "label_36"),
 ]
-PAGES = ["Gemma3_27b_4", "Gemma3_12b_4", "Gemma3_4b_4", "page_17", "Gemma3_270m_8_3"]
+PAGES = ["OldModel_27b_4", "OldModel_12b_4", "OldModel_4b_4", "page_17", "OldModel_270m_8_3"]
 
 for i, (family_name, quant_boxes, note_box, note_label) in enumerate(FAMILIES):
     for quant_box_name, prefix in quant_boxes:
@@ -854,11 +854,11 @@ for i, (family_name, quant_boxes, note_box, note_label) in enumerate(FAMILIES):
 
 # tab_14 top level: doc order is [StackedWidget, NextButton, PrevButton] --
 # reversed from the left-to-right visual order -- reorder before wrapping.
-content = reorder_children(content, ["Gemma3OriginPrevButton", "Gemma3OriginNextButton"])
-content = strip_geometry_add_sizepolicy(content, "Gemma3OriginStackedWidget", "Expanding", "Expanding")
-content = wrap_button_row(content, "tab_14", "gemma3OriginTabLayout", "gemma3OriginButtonRowLayout",
-                           "gemma3OriginButtonRowSpacer", "Gemma3OriginPrevButton", "Gemma3OriginNextButton",
-                           "Gemma3OriginStackedWidget")
+content = reorder_children(content, ["OldModelOriginPrevButton", "OldModelOriginNextButton"])
+content = strip_geometry_add_sizepolicy(content, "OldModelOriginStackedWidget", "Expanding", "Expanding")
+content = wrap_button_row(content, "tab_14", "oldModelOriginTabLayout", "oldModelOriginButtonRowLayout",
+                           "oldModelOriginButtonRowSpacer", "OldModelOriginPrevButton", "OldModelOriginNextButton",
+                           "OldModelOriginStackedWidget")
 
 content = content.replace("\n", "\r\n")
 with io.open(PATH, "w", encoding="utf-8", newline="") as f:
@@ -895,11 +895,11 @@ def find(name):
 
 tab14 = find("tab_14")
 top = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('layout').get('name')) for it in tab14.find('layout').findall('item')]
-assert top == ["Gemma3OriginStackedWidget", "gemma3OriginButtonRowLayout"], top
+assert top == ["OldModelOriginStackedWidget", "oldModelOriginButtonRowLayout"], top
 
-row = tab14.find('.//layout[@name="gemma3OriginButtonRowLayout"]')
+row = tab14.find('.//layout[@name="oldModelOriginButtonRowLayout"]')
 row_items = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('spacer').get('name')) for it in row.findall('item')]
-assert row_items == ["gemma3OriginButtonRowSpacer", "Gemma3OriginPrevButton", "Gemma3OriginNextButton"], row_items
+assert row_items == ["oldModelOriginButtonRowSpacer", "OldModelOriginPrevButton", "OldModelOriginNextButton"], row_items
 
 fam = find("groupBox_130")
 fam_items = [it.find('widget').get('name') for it in fam.find('layout').findall('item')]
@@ -925,11 +925,11 @@ w.MainTab.setCurrentIndex(3)
 w.ModelTabList.setCurrentIndex(1)
 w.show()
 app.processEvents()
-assert w.Gemma3OriginPrevButton.x() < w.Gemma3OriginNextButton.x()
+assert w.OldModelOriginPrevButton.x() < w.OldModelOriginNextButton.x()
 assert w.groupBox_131.y() < w.groupBox_134.y() < w.groupBox_133.y() < w.groupBox_132.y() < w.groupBox_135.y()
 w.resize(1300, 1300)
 app.processEvents()
-print('Gemma3OriginNextButton x after resize:', w.Gemma3OriginNextButton.x())
+print('OldModelOriginNextButton x after resize:', w.OldModelOriginNextButton.x())
 w.close()
 EOF
 ```
@@ -941,9 +941,9 @@ Expected: 예외 없음.
 ```bash
 git add Ui/untitled.ui
 git commit -m "$(cat <<'EOF'
-refactor: apply Qt layouts to the Gemma3_Origin library sub-tab
+refactor: apply Qt layouts to the OldModel_Origin library sub-tab
 
-Same shape as Gemma3_Hiyori (tab_7), "_Origin" suffixed widget names.
+Same shape as OldModel_Hiyori (tab_7), "_Origin" suffixed widget names.
 tab_14's Prev/Next buttons were in reversed document order (Next before
 Prev) unlike tab_7 - reordered before building the button row.
 
@@ -954,7 +954,7 @@ EOF
 
 ---
 
-### Task 5: Gemma4_Hiyori 서브탭 (`tab_8`)
+### Task 5: Model_Hiyori 서브탭 (`tab_8`)
 
 **Files:**
 - Modify: `Ui/untitled.ui`
@@ -981,10 +981,10 @@ content = raw.replace("\r\n", "\n")
 # the note (groupBox_40/label_11) lives directly on the page instead, and
 # in the document it appears BEFORE groupBox_7 despite being visually last
 # (y=390 vs y=10) -- needs a page-level reorder.
-content = apply_quant_grid(content, "groupBox_33", "Gemma4_31b_2_0", "Gemma4_31b_2_0GridLayout")
-content = apply_quant_grid(content, "groupBox_30", "Gemma4_31b_4_0", "Gemma4_31b_4_0GridLayout")
-content = apply_quant_grid(content, "groupBox_31", "Gemma4_31b_6_0", "Gemma4_31b_6_0GridLayout")
-content = apply_quant_grid(content, "groupBox_32", "Gemma4_31b_8_0", "Gemma4_31b_8_0GridLayout")
+content = apply_quant_grid(content, "groupBox_33", "Model_31b_2_0", "Model_31b_2_0GridLayout")
+content = apply_quant_grid(content, "groupBox_30", "Model_31b_4_0", "Model_31b_4_0GridLayout")
+content = apply_quant_grid(content, "groupBox_31", "Model_31b_6_0", "Model_31b_6_0GridLayout")
+content = apply_quant_grid(content, "groupBox_32", "Model_31b_8_0", "Model_31b_8_0GridLayout")
 content = wrap_family(content, "groupBox_7", "groupBox_7Layout",
                        ["groupBox_33", "groupBox_30", "groupBox_31", "groupBox_32"])
 content = wrap_note_box(content, "groupBox_40", "label_11", "groupBox_40Layout")
@@ -997,10 +997,10 @@ content = close_layout_before_end(content, "page_7")
 
 # page_5 (26b_a4b) follows the standard pattern: family groupBox_8 holds
 # 4 quant boxes + 1 internal note box, and the page has only this one child.
-content = apply_quant_grid(content, "groupBox_44", "Gemma4_26b_a4b_2_0", "Gemma4_26b_a4b_2_0GridLayout")
-content = apply_quant_grid(content, "groupBox_45", "Gemma4_26b_a4b_4_0", "Gemma4_26b_a4b_4_0GridLayout")
-content = apply_quant_grid(content, "groupBox_43", "Gemma4_26b_a4b_6_0", "Gemma4_26b_a4b_6_0GridLayout")
-content = apply_quant_grid(content, "groupBox_39", "Gemma4_26b_a4b_8_0", "Gemma4_26b_a4b_8_0GridLayout")
+content = apply_quant_grid(content, "groupBox_44", "Model_26b_a4b_2_0", "Model_26b_a4b_2_0GridLayout")
+content = apply_quant_grid(content, "groupBox_45", "Model_26b_a4b_4_0", "Model_26b_a4b_4_0GridLayout")
+content = apply_quant_grid(content, "groupBox_43", "Model_26b_a4b_6_0", "Model_26b_a4b_6_0GridLayout")
+content = apply_quant_grid(content, "groupBox_39", "Model_26b_a4b_8_0", "Model_26b_a4b_8_0GridLayout")
 content = wrap_note_box(content, "groupBox_59", "label_18", "groupBox_59Layout")
 content = wrap_family(content, "groupBox_8", "groupBox_8Layout",
                        ["groupBox_44", "groupBox_45", "groupBox_43", "groupBox_39", "groupBox_59"])
@@ -1010,10 +1010,10 @@ content = close_layout_before_end(content, "page_5")
 
 # tab_8 top level: doc order [StackedWidget, PrevButton, NextButton] is
 # already left-to-right correct, no reorder needed.
-content = strip_geometry_add_sizepolicy(content, "Gemma4StackedWidget", "Expanding", "Expanding")
-content = wrap_button_row(content, "tab_8", "gemma4TabLayout", "gemma4ButtonRowLayout",
-                           "gemma4ButtonRowSpacer", "Gemma4PrevButton", "Gemma4NextButton",
-                           "Gemma4StackedWidget")
+content = strip_geometry_add_sizepolicy(content, "ModelStackedWidget", "Expanding", "Expanding")
+content = wrap_button_row(content, "tab_8", "modelTabLayout", "modelButtonRowLayout",
+                           "modelButtonRowSpacer", "ModelPrevButton", "ModelNextButton",
+                           "ModelStackedWidget")
 
 content = content.replace("\n", "\r\n")
 with io.open(PATH, "w", encoding="utf-8", newline="") as f:
@@ -1060,7 +1060,7 @@ assert [it.find('widget').get('name') for it in fam8.find('layout').findall('ite
 
 tab8 = find("tab_8")
 top8 = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('layout').get('name')) for it in tab8.find('layout').findall('item')]
-assert top8 == ["Gemma4StackedWidget", "gemma4ButtonRowLayout"], top8
+assert top8 == ["ModelStackedWidget", "modelButtonRowLayout"], top8
 
 print("Task 5 structure OK, total names:", len(names))
 EOF
@@ -1083,13 +1083,13 @@ w.ModelTabList.setCurrentIndex(2)
 w.show()
 app.processEvents()
 assert w.groupBox_7.y() < w.groupBox_40.y()
-assert w.Gemma4PrevButton.x() < w.Gemma4NextButton.x()
-w.Gemma4StackedWidget.setCurrentIndex(1)
+assert w.ModelPrevButton.x() < w.ModelNextButton.x()
+w.ModelStackedWidget.setCurrentIndex(1)
 app.processEvents()
 assert w.groupBox_44.y() < w.groupBox_45.y() < w.groupBox_43.y() < w.groupBox_39.y() < w.groupBox_59.y()
 w.resize(1300, 1300)
 app.processEvents()
-print('Gemma4NextButton x after resize:', w.Gemma4NextButton.x())
+print('ModelNextButton x after resize:', w.ModelNextButton.x())
 w.close()
 EOF
 ```
@@ -1101,7 +1101,7 @@ Expected: 예외 없음.
 ```bash
 git add Ui/untitled.ui
 git commit -m "$(cat <<'EOF'
-refactor: apply Qt layouts to the Gemma4_Hiyori library sub-tab
+refactor: apply Qt layouts to the Model_Hiyori library sub-tab
 
 2 model-family pages (31b/26b_a4b). page_7 (31b) uses a different
 shape from every other family in this tab: its VRAM note box
@@ -1117,7 +1117,7 @@ EOF
 
 ---
 
-### Task 6: Gemma4_Origin 서브탭 (`tab_15`)
+### Task 6: Model_Origin 서브탭 (`tab_15`)
 
 **Files:**
 - Modify: `Ui/untitled.ui`
@@ -1143,10 +1143,10 @@ content = raw.replace("\r\n", "\n")
 # page_14 (31b) has the same page-level note pattern as page_7:
 # groupBox_151/label_37 lives on the page, doc-before groupBox_152 despite
 # being visually last.
-content = apply_quant_grid(content, "groupBox_155", "Gemma4_31b_2_0_Origin", "Gemma4_31b_2_0_OriginGridLayout")
-content = apply_quant_grid(content, "groupBox_156", "Gemma4_31b_4_0_Origin", "Gemma4_31b_4_0_OriginGridLayout")
-content = apply_quant_grid(content, "groupBox_154", "Gemma4_31b_6_0_Origin", "Gemma4_31b_6_0_OriginGridLayout")
-content = apply_quant_grid(content, "groupBox_153", "Gemma4_31b_8_0_Origin", "Gemma4_31b_8_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_155", "Model_31b_2_0_Origin", "Model_31b_2_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_156", "Model_31b_4_0_Origin", "Model_31b_4_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_154", "Model_31b_6_0_Origin", "Model_31b_6_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_153", "Model_31b_8_0_Origin", "Model_31b_8_0_OriginGridLayout")
 content = wrap_family(content, "groupBox_152", "groupBox_152Layout",
                        ["groupBox_155", "groupBox_156", "groupBox_154", "groupBox_153"])
 content = wrap_note_box(content, "groupBox_151", "label_37", "groupBox_151Layout")
@@ -1158,10 +1158,10 @@ content = wrap_as_item(content, "groupBox_151")
 content = close_layout_before_end(content, "page_14")
 
 # page_15 (26b_a4b) follows the standard pattern.
-content = apply_quant_grid(content, "groupBox_160", "Gemma4_26b_a4b_2_0_Origin", "Gemma4_26b_a4b_2_0_OriginGridLayout")
-content = apply_quant_grid(content, "groupBox_161", "Gemma4_26b_a4b_4_0_Origin", "Gemma4_26b_a4b_4_0_OriginGridLayout")
-content = apply_quant_grid(content, "groupBox_159", "Gemma4_26b_a4b_6_0_Origin", "Gemma4_26b_a4b_6_0_OriginGridLayout")
-content = apply_quant_grid(content, "groupBox_158", "Gemma4_26b_a4b_8_0_Origin", "Gemma4_26b_a4b_8_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_160", "Model_26b_a4b_2_0_Origin", "Model_26b_a4b_2_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_161", "Model_26b_a4b_4_0_Origin", "Model_26b_a4b_4_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_159", "Model_26b_a4b_6_0_Origin", "Model_26b_a4b_6_0_OriginGridLayout")
+content = apply_quant_grid(content, "groupBox_158", "Model_26b_a4b_8_0_Origin", "Model_26b_a4b_8_0_OriginGridLayout")
 content = wrap_note_box(content, "groupBox_162", "label_38", "groupBox_162Layout")
 content = wrap_family(content, "groupBox_157", "groupBox_157Layout",
                        ["groupBox_160", "groupBox_161", "groupBox_159", "groupBox_158", "groupBox_162"])
@@ -1171,11 +1171,11 @@ content = close_layout_before_end(content, "page_15")
 
 # tab_15 top level: doc order [StackedWidget, NextButton, PrevButton] is
 # reversed from left-to-right visual order -- reorder before wrapping.
-content = reorder_children(content, ["Gemma4OriginPrevButton", "Gemma4OriginNextButton"])
-content = strip_geometry_add_sizepolicy(content, "Gemma4OriginStackedWidget", "Expanding", "Expanding")
-content = wrap_button_row(content, "tab_15", "gemma4OriginTabLayout", "gemma4OriginButtonRowLayout",
-                           "gemma4OriginButtonRowSpacer", "Gemma4OriginPrevButton", "Gemma4OriginNextButton",
-                           "Gemma4OriginStackedWidget")
+content = reorder_children(content, ["ModelOriginPrevButton", "ModelOriginNextButton"])
+content = strip_geometry_add_sizepolicy(content, "ModelOriginStackedWidget", "Expanding", "Expanding")
+content = wrap_button_row(content, "tab_15", "modelOriginTabLayout", "modelOriginButtonRowLayout",
+                           "modelOriginButtonRowSpacer", "ModelOriginPrevButton", "ModelOriginNextButton",
+                           "ModelOriginStackedWidget")
 
 content = content.replace("\n", "\r\n")
 with io.open(PATH, "w", encoding="utf-8", newline="") as f:
@@ -1215,10 +1215,10 @@ assert [it.find('widget').get('name') for it in page14.find('layout').findall('i
 
 tab15 = find("tab_15")
 top15 = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('layout').get('name')) for it in tab15.find('layout').findall('item')]
-assert top15 == ["Gemma4OriginStackedWidget", "gemma4OriginButtonRowLayout"], top15
-row = tab15.find('.//layout[@name="gemma4OriginButtonRowLayout"]')
+assert top15 == ["ModelOriginStackedWidget", "modelOriginButtonRowLayout"], top15
+row = tab15.find('.//layout[@name="modelOriginButtonRowLayout"]')
 row_items = [(it.find('widget').get('name') if it.find('widget') is not None else it.find('spacer').get('name')) for it in row.findall('item')]
-assert row_items == ["gemma4OriginButtonRowSpacer", "Gemma4OriginPrevButton", "Gemma4OriginNextButton"], row_items
+assert row_items == ["modelOriginButtonRowSpacer", "ModelOriginPrevButton", "ModelOriginNextButton"], row_items
 
 print("Task 6 structure OK, total names:", len(names))
 EOF
@@ -1241,13 +1241,13 @@ w.ModelTabList.setCurrentIndex(3)
 w.show()
 app.processEvents()
 assert w.groupBox_152.y() < w.groupBox_151.y()
-assert w.Gemma4OriginPrevButton.x() < w.Gemma4OriginNextButton.x()
-w.Gemma4OriginStackedWidget.setCurrentIndex(1)
+assert w.ModelOriginPrevButton.x() < w.ModelOriginNextButton.x()
+w.ModelOriginStackedWidget.setCurrentIndex(1)
 app.processEvents()
 assert w.groupBox_160.y() < w.groupBox_161.y() < w.groupBox_159.y() < w.groupBox_158.y() < w.groupBox_162.y()
 w.resize(1300, 1300)
 app.processEvents()
-print('Gemma4OriginNextButton x after resize:', w.Gemma4OriginNextButton.x())
+print('ModelOriginNextButton x after resize:', w.ModelOriginNextButton.x())
 w.close()
 EOF
 ```
@@ -1259,12 +1259,12 @@ Expected: 예외 없음.
 ```bash
 git add Ui/untitled.ui
 git commit -m "$(cat <<'EOF'
-refactor: apply Qt layouts to the Gemma4_Origin library sub-tab
+refactor: apply Qt layouts to the Model_Origin library sub-tab
 
-Mirrors Gemma4_Hiyori (tab_8) exactly, "_Origin" suffixed widget names.
+Mirrors Model_Hiyori (tab_8) exactly, "_Origin" suffixed widget names.
 Both the page_14 note-at-page-level pattern and the reversed Prev/Next
 button document order needed the same handling as tab_14 did for the
-Gemma3 side.
+OldModel side.
 
 Co-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>
 EOF
@@ -1443,12 +1443,12 @@ Expected: "감정분석 모델 찾기" 영역이 위, "모델 다운로드" 영�
 
 - [x] **Step 4: 6개 서브탭 전부 순회**
 
-Gemma3_Hiyori → Gemma3_Origin → Gemma4_Hiyori → Gemma4_Origin → TTS → Etc 순서로 클릭한다.
+OldModel_Hiyori → OldModel_Origin → Model_Hiyori → Model_Origin → TTS → Etc 순서로 클릭한다.
 Expected: 각 서브탭에서 다운로드 진행률 그룹박스(진행바/버튼/라벨)가 이전과 시각적으로 동일하게 보이고, 양자화 순서가 2.0→4.0→6.0→8.0으로 위에서 아래로 나열된다.
 
 - [x] **Step 5: 이전/다음 버튼 확인**
 
-Gemma3_Hiyori에서 "다음"을 4번 눌러 5개 모델 페이지(27b→12b→4b→1b→270m)를 순회하고, "이전"으로 되돌아온다. Gemma3_Origin/Gemma4_Hiyori/Gemma4_Origin에서도 동일하게 확인한다.
+OldModel_Hiyori에서 "다음"을 4번 눌러 5개 모델 페이지(27b→12b→4b→1b→270m)를 순회하고, "이전"으로 되돌아온다. OldModel_Origin/Model_Hiyori/Model_Origin에서도 동일하게 확인한다.
 
 - [x] **Step 6: 창 리사이즈 확인**
 
@@ -1469,7 +1469,7 @@ Expected: 콘솔에 `종료 절차를 시작합니다...` 로그가 찍히고 �
 
 ## Self-Review 결과
 
-- **스펙 커버리지**: 스펙의 "작업 순서" 4번 항목(라이브러리 탭)을 다룬다. `ModelTabList`의 6개 서브탭 전부(Gemma3_Hiyori/Gemma3_Origin/Gemma4_Hiyori/Gemma4_Origin/TTS/Etc)와 최상위 Emotion 모델 찾기 영역을 사전 조사로 전부 파악했다.
+- **스펙 커버리지**: 스펙의 "작업 순서" 4번 항목(라이브러리 탭)을 다룬다. `ModelTabList`의 6개 서브탭 전부(OldModel_Hiyori/OldModel_Origin/Model_Hiyori/Model_Origin/TTS/Etc)와 최상위 Emotion 모델 찾기 영역을 사전 조사로 전부 파악했다.
 - **objectName 보존**: `Ui/controllers.py`에서 참조되는 이름(Prev/Next 버튼, StackedWidget, Emotion 관련, 58개 prefix의 7-위젯 세트)을 각 Task의 objectName 검증 스텝에서 재확인한다.
 - **58개 양자화 그룹박스 균일성**: 실제 파일을 파싱해 7개 위젯의 상대좌표가 58개 인스턴스 전부 바이트 단위로 동일함을 사전에 검증했다(불일치 0건). 이에 기반해 `apply_quant_grid()` 하나로 전체를 처리한다.
 - **문서 순서 vs 시각 순서**: `tab_2` 최상위(Emotion 찾기 vs 모델 다운로드), 14개 family 그룹박스 전부(양자화 4개 재배치, 2곳은 note 박스까지 문서 중간에 위치), `tab_14`/`tab_15`의 Prev/Next 버튼, `page_7`/`page_14`의 페이지 레벨 note 재배치까지 전부 실제 y좌표를 추출해 확정했다(가정에 의존하지 않음).

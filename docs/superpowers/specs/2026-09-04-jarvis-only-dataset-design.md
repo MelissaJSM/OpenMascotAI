@@ -1,7 +1,7 @@
 # 자비스 전용(페르소나 없음) 공개 데이터셋·노트북 (2026-09-04)
 
 사용자 요청: "컨셉용이 아니라 오직 자비스 모드용으로만 — 순정에 자비스 모드만 입힐 수 있는 LoRA를 따로, 다른 사용자들이
-자유롭게 참고할 수 있게." 데이터셋 이름은 내가 정함: **`MelissaJ/OpenMascotAI_Jarvis`**. 노트북은 Qwen3.8·Gemma4 2종.
+자유롭게 참고할 수 있게." 데이터셋 이름은 내가 정함: **`MelissaJ/OpenMascotAI_Jarvis`**. 노트북은 모델별 2종.
 
 ## 1. 결정
 
@@ -21,7 +21,7 @@
 ## 2. 산출물
 
 - 데이터셋: `MelissaJ/OpenMascotAI_Jarvis` — `tools` config(train/eval), README(한·영 요약, 형식·중립 프롬프트·노트북·제작 방법·한계·Apache-2.0).
-- 노트북(`colab_finetune`): `Qwen38_Jarvis_unsloth_gguf.ipynb`, `Gemma4_Jarvis_unsloth_gguf.ipynb` — 루시아 자비스 노트북에서
+- 노트북(`colab_finetune`): `Qwen38_Jarvis_unsloth_gguf.ipynb`, `Jarvis_unsloth_gguf.ipynb` — 루시아 자비스 노트북에서
   `make_jarvis_notebooks.py`로 생성. 바뀐 것: 제목·안내, `LORA_ADAPTER_NAME`(`jarvis_*`), `DATASET_NAME`, 페르소나 상수 →
   중립 프롬프트, 대화 데이터 경로 비활성화(`USE_BASE_DATA=False`, `base_dataset=None` 가드, tools 없으면 즉시 중단).
   학습 파라미터·마스킹·GGUF 변환·업로드 경로는 원본 그대로.

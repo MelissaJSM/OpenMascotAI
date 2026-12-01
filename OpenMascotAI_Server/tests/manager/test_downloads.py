@@ -124,33 +124,40 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     bus = FakeBus()
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
-    # QAT 5 + 필수 7 + 선택(Asr17) 1 + LoRA 10 = 23키가 스냅샷에 존재
-    assert len(snap) == 23 and "Gemma4_31b" in snap and "LlamaCpp" in snap
+    # 필수 7 + 선택(Asr17) 1 + Qwen3.8 27B 4 + LoRA 4(히요리 × Qwen 크기 4) = 16키가 스냅샷에 존재(2026-12-01)
+    assert len(snap) == 16 and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
-    assert "Lora_lucia_Gemma4_31b" in snap and "Lora_hiyori_Gemma4_e2b" in snap
+    assert {"Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"} <= set(snap)
+    assert "Lora_hiyori_Qwen38_27b_q4" in snap and "Lora_hiyori_Qwen38_27b_bf16" in snap
 
 
-def test_manager_wires_lora_items_as_hf_files_jobs_into_model_folders(tmp_path):
-    """LoRA 잡은 hf_files이고 저장 위치가 해당 모델 폴더 — LLM 탭 LoRA 드롭다운이 그 폴더만 보기 때문."""
+def test_manager_wires_qwen38_items_into_flat_model_folders(tmp_path):
+    """Qwen3.8 27B 네 줄은 hf_files 잡 — 저장 위치는 크기마다 따로인 모델 폴더(본체는 폴더당 하나), 일괄(essentials)에는 들지 않고, 리포가
+    정해져 있어 처음부터 받을 수 있다(available)."""
     from Core.manager.downloads import HfFilesJob
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
-    job = mgr.get("Lora_lucia_Gemma4_31b")
-    assert isinstance(job, HfFilesJob)
-    assert job.save_dir == os.path.join(str(tmp_path), "LLM", "Gemma4_31b")
-    assert job.files == ("lucia-gemma4_31b.lora.gguf",)
-    assert not [k for k in mgr.essential_keys() if k.startswith("Lora_")]   # 일괄(essentials)에서 제외
+    keys = ("Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16")
+    q4, q6, q8, bf16 = (mgr.get(k) for k in keys)
+    for key, job in zip(keys, (q4, q6, q8, bf16)):
+        assert isinstance(job, HfFilesJob) and job.repo_id == "unsloth/Qwen3.8-27B-GGUF"
+        assert job.save_dir == os.path.join(str(tmp_path), "LLM", key)
+        assert job.last["available"] is True
+        assert all("/" not in name for name in job.files)                 # 하위 폴더 없이 평평하게
+        assert job.files[-2:] == ("mmproj-F16.gguf", "mtp-Qwen3.8-27B-Q4_0.gguf")
+    assert q4.files[0] == "Qwen3.8-27B-UD-Q4_K_XL.gguf"
+    assert q6.files[0] == "Qwen3.8-27B-UD-Q6_K_XL.gguf"
+    assert q8.files[0] == "Qwen3.8-27B-UD-Q8_K_L.gguf"
+    assert bf16.files[:2] == ("Qwen3.8-27B-BF16-00001-of-00002.gguf", "Qwen3.8-27B-BF16-00002-of-00002.gguf")
+    assert not [k for k in mgr.essential_keys() if k.startswith("Qwen38_")]
 
 
-def test_lora_job_downloads_repo_file_under_registered_name(tmp_path, monkeypatch):
-    """리포 ID만 채우면 받을 수 있어야 한다 — 리포 파일 이름이 등록 규칙과 달라도 *.lora.gguf를 골라 등록 이름으로 둔다(R3)."""
-    import Core.manager.registry as registry
-    monkeypatch.setitem(registry.LORA_REPOS, "lucia", "MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF")
-
+def _fake_qwen_repo(monkeypatch, names):
+    """Qwen3.8 리포 흉내 — names의 파일(크기 4)만 있다. 받은 경로(hf_hub_url filename)를 돌려준다."""
     class Sibling:
-        def __init__(self, name, size): self.rfilename, self.size = name, size
+        def __init__(self, name): self.rfilename, self.size = name, 4
 
     class Info:
-        siblings = [Sibling(".gitattributes", 10), Sibling("lucia_gemma4_31B_qat_gguf.lora.gguf", 4)]
+        siblings = [Sibling(n) for n in names]
 
     class Api:
         def model_info(self, repo_id, files_metadata, timeout): return Info()
@@ -158,62 +165,102 @@ def test_lora_job_downloads_repo_file_under_registered_name(tmp_path, monkeypatc
     asked = []
     monkeypatch.setattr(jobs, "HfApi", lambda: Api())
     monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: asked.append(filename) or f"http://x/{filename}")
-    monkeypatch.setattr(jobs, "http_get_stream", lambda url, headers=None: _Resp(b"lora"))
+    monkeypatch.setattr(jobs, "http_get_stream", lambda url, headers=None: _Resp(b"gguf"))
+    return asked
+
+
+_QWEN_REPO_FILES = [
+    ".gitattributes", "README.md", "Qwen3.8-27B-UD-Q4_K_XL.gguf", "Qwen3.8-27B-UD-Q6_K_XL.gguf", "Qwen3.8-27B-UD-Q8_K_L.gguf",
+    "BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf", "BF16/Qwen3.8-27B-BF16-00002-of-00002.gguf",
+    "mmproj-BF16.gguf", "mmproj-F16.gguf", "MTP/mtp-Qwen3.8-27B-Q4_0.gguf",
+]
+
+
+def test_qwen38_job_takes_subfolder_files_into_one_flat_folder(tmp_path, monkeypatch):
+    """16비트 줄 — 리포의 BF16/·MTP/ 하위 폴더에서 받아 모델 폴더 바로 아래에 둔다. 받은 폴더는 대화 모델 탭 목록에서 고를 수 있어야 한다
+    (본체 = 첫 조각, mmproj·MTP 자동 배정 — autoselect)."""
+    from Core.LlamaCpp.autoselect import describe_model_folder
+    asked = _fake_qwen_repo(monkeypatch, _QWEN_REPO_FILES)
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
-    job = mgr.get("Lora_lucia_Gemma4_31b")
+    job = mgr.get("Qwen38_27b_bf16")
     job.run()
 
-    assert asked == ["lucia_gemma4_31B_qat_gguf.lora.gguf"]
-    saved = os.path.join(str(tmp_path), "LLM", "Gemma4_31b", "lucia-gemma4_31b.lora.gguf")
-    assert open(saved, "rb").read() == b"lora" and job.last["done"] is True
-    assert job.last["installed"] is True and job.last["size_bytes"] == 4
+    assert asked == ["BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf", "BF16/Qwen3.8-27B-BF16-00002-of-00002.gguf",
+                     "mmproj-F16.gguf", "MTP/mtp-Qwen3.8-27B-Q4_0.gguf"]
+    folder = os.path.join(str(tmp_path), "LLM", "Qwen38_27b_bf16")
+    assert sorted(os.listdir(folder)) == sorted(job.files)
+    assert job.last["done"] is True and job.last["installed"] is True and job.last["size_bytes"] == 16
+    picked = describe_model_folder(folder)
+    assert picked["status"] == "ok" and picked["model_file"] == "Qwen3.8-27B-BF16-00001-of-00002.gguf"
+    assert os.path.basename(picked["mmproj"]) == "mmproj-F16.gguf"
+    assert os.path.basename(picked["mtp"]) == "mtp-Qwen3.8-27B-Q4_0.gguf" and picked["loras"] == []
 
 
-def test_lora_rows_sharing_one_repo_never_take_an_unsized_file(tmp_path, monkeypatch):
-    """캐릭터 리포 하나를 다섯 크기 행이 함께 쓴다 — 크기 표기 없는 LoRA 하나는 어느 행도 받지 않는다(모든 행이 같은 파일을 받지 않게)."""
-    import Core.manager.registry as registry
-    monkeypatch.setitem(registry.LORA_REPOS, "lucia", "MelissaJ/lucia-lora")
+def test_qwen38_job_without_a_listed_file_is_not_found(tmp_path, monkeypatch):
+    """리포에서 고른 경로가 사라졌으면(파일 이름·폴더가 바뀜) 아무것도 받지 않고 not_found — 본체만 받고 '완료'라 하지 않는다."""
+    asked = _fake_qwen_repo(monkeypatch, [n for n in _QWEN_REPO_FILES if not n.startswith("MTP/")])
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    job = mgr.get("Qwen38_27b_q4")
+    job.run()
+    assert job.last["error_code"] == "not_found" and asked == []
+    assert not os.path.exists(os.path.join(str(tmp_path), "LLM", "Qwen38_27b_q4", "Qwen3.8-27B-UD-Q4_K_XL.gguf"))
 
+
+def test_manager_wires_lora_items_as_hf_files_jobs_into_model_folders(tmp_path):
+    """LoRA 잡은 hf_files이고 저장 위치가 해당 모델 폴더 — LLM 탭 LoRA 드롭다운이 그 폴더만 보기 때문."""
+    from Core.manager.downloads import HfFilesJob
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    job = mgr.get("Lora_hiyori_Qwen38_27b_q8")
+    assert isinstance(job, HfFilesJob)
+    assert job.save_dir == os.path.join(str(tmp_path), "LLM", "Qwen38_27b_q8")
+    assert job.files == ("hiyori-qwen38_27b_q8.lora.gguf",)
+    assert not [k for k in mgr.essential_keys() if k.startswith("Lora_")]   # 일괄(essentials)에서 제외
+
+
+def _fake_lora_repo(monkeypatch, names, asked=None):
+    """캐릭터 LoRA 리포 흉내 — names의 파일(크기 4)만 있다. 받은 리포 경로는 asked에 쌓는다."""
     class Sibling:
-        def __init__(self, name, size): self.rfilename, self.size = name, size
+        def __init__(self, name): self.rfilename, self.size = name, 4
 
     class Info:
-        siblings = [Sibling("lucia_adapter.lora.gguf", 4)]
+        siblings = [Sibling(n) for n in names]
 
     class Api:
         def model_info(self, repo_id, files_metadata, timeout): return Info()
 
+    record = asked if asked is not None else []
     monkeypatch.setattr(jobs, "HfApi", lambda: Api())
-    monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: f"http://x/{filename}")
+    monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: record.append(filename) or f"http://x/{filename}")
     monkeypatch.setattr(jobs, "http_get_stream", lambda url, headers=None: _Resp(b"lora"))
-    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
-    job = mgr.get("Lora_lucia_Gemma4_12b")
-    job.run()
-    assert job.last["error_code"] == "not_found"
-    assert not os.path.exists(os.path.join(str(tmp_path), "LLM", "Gemma4_12b", "lucia-gemma4_12b.lora.gguf"))
 
 
-def test_lora_job_without_matching_file_is_not_found(tmp_path, monkeypatch):
+def test_lora_job_downloads_repo_file_under_registered_name(tmp_path, monkeypatch):
+    """리포 ID만 채우면 받을 수 있어야 한다 — 리포 파일 이름이 등록 규칙과 달라도 이 캐릭터의 Qwen용 *.lora.gguf를 골라 등록 이름으로
+    둔다. 한 파일을 크기마다 따로인 줄이 각자 자기 모델 폴더에 받는다(LoRA는 같은 모델이면 크기와 상관없이 맞는다)."""
     import Core.manager.registry as registry
-    monkeypatch.setitem(registry.LORA_REPOS, "lucia", "MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF")
+    assert registry.LORA_REPOS["hiyori"] == "MelissaJ/hiyori_qwen38_27b_gguf-GGUF"
+    asked = []
+    _fake_lora_repo(monkeypatch, [".gitattributes", "hiyori_qwen38_27b_gguf.lora.gguf"], asked)
+    mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
+    for key, size_key in (("Lora_hiyori_Qwen38_27b_q8", "Qwen38_27b_q8"), ("Lora_hiyori_Qwen38_27b_q4", "Qwen38_27b_q4")):
+        job = mgr.get(key)
+        job.run()
+        saved = os.path.join(str(tmp_path), "LLM", size_key, f"hiyori-{size_key.lower()}.lora.gguf")
+        assert open(saved, "rb").read() == b"lora" and job.last["done"] is True
+        assert job.last["installed"] is True and job.last["size_bytes"] == 4
+    assert asked == ["hiyori_qwen38_27b_gguf.lora.gguf"] * 2
 
-    class Sibling:
-        def __init__(self, name, size): self.rfilename, self.size = name, size
 
-    class Info:
-        siblings = [Sibling("lucia_gemma4_31B_qat_gguf.lora.gguf", 4)]
-
-    class Api:
-        def model_info(self, repo_id, files_metadata, timeout): return Info()
-
-    monkeypatch.setattr(jobs, "HfApi", lambda: Api())
-    monkeypatch.setattr(jobs, "hf_hub_url", lambda repo_id, filename: f"http://x/{filename}")
+def test_lora_job_never_takes_another_characters_lora(tmp_path, monkeypatch):
+    """리포에 다른 캐릭터의 LoRA만 있으면 받지 않는다(not_found) — 말투가 다른 캐릭터로 바뀌지 않게."""
+    _fake_lora_repo(monkeypatch, ["lucia_qwen38_27b_gguf.lora.gguf"])
     monkeypatch.setattr(jobs, "http_get_stream",
                         lambda url, headers=None: pytest.fail("고를 파일이 없으면 받지 않는다"))
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
-    job = mgr.get("Lora_lucia_Gemma4_e2b")          # 31B 파일만 있는 리포 — e2b는 고르지 않는다
+    job = mgr.get("Lora_hiyori_Qwen38_27b_q8")
     job.run()
     assert job.last["error_code"] == "not_found"
+    assert not os.path.exists(os.path.join(str(tmp_path), "LLM", "Qwen38_27b_q8", "hiyori-qwen38_27b_q8.lora.gguf"))
 
 
 def test_snapshot_refresh_reports_installed_and_size(tmp_path, monkeypatch):
@@ -232,27 +279,28 @@ def test_snapshot_refresh_reports_installed_and_size(tmp_path, monkeypatch):
     emo.mkdir(parents=True)
     for name, data in (("model.onnx", b"m" * 10), ("tokenizer.json", b"t" * 3), ("config.json", b"c")):
         (emo / name).write_bytes(data)
-    model_dir = tmp_path / "Models" / "LLM" / "Gemma4_31b"
+    model_dir = tmp_path / "Models" / "LLM" / "Qwen38_27b_q8"
     model_dir.mkdir(parents=True)
-    (model_dir / "gemma-31b.gguf").write_bytes(b"g" * 7)
-    (model_dir / "mmproj-gemma.gguf").write_bytes(b"p" * 2)
-    (model_dir / "lucia-gemma4_31b.lora.gguf").write_bytes(b"l" * 100)   # LoRA는 모델 용량에 넣지 않는다
+    (model_dir / "Qwen3.8-27B-UD-Q8_K_L.gguf").write_bytes(b"g" * 7)
+    (model_dir / "mmproj-F16.gguf").write_bytes(b"p" * 2)
+    (model_dir / "mtp-Qwen3.8-27B-Q4_0.gguf").write_bytes(b"m" * 1)
+    (model_dir / "hiyori-qwen38_27b_q8.lora.gguf").write_bytes(b"l" * 100)   # LoRA는 모델 용량에 넣지 않는다
 
     snap = mgr.snapshot(refresh=True)
     assert snap["GptSoVits"]["installed"] is True
     assert snap["Emotion"]["installed"] is True and snap["Emotion"]["size_bytes"] == 14
-    assert snap["Gemma4_31b"]["installed"] is True and snap["Gemma4_31b"]["size_bytes"] == 9
-    assert snap["Lora_lucia_Gemma4_31b"]["installed"] is True
-    assert mgr.snapshot()["Gemma4_31b"]["installed"] is True       # 다시 보지 않아도 마지막 값은 남는다
+    assert snap["Qwen38_27b_q8"]["installed"] is True and snap["Qwen38_27b_q8"]["size_bytes"] == 10
+    assert snap["Lora_hiyori_Qwen38_27b_q8"]["installed"] is True
+    assert mgr.snapshot()["Qwen38_27b_q8"]["installed"] is True       # 다시 보지 않아도 마지막 값은 남는다
 
 
 def test_hf_repo_job_cancel_never_touches_files_it_did_not_create(tmp_path):
     """모델(HfRepoJob) 취소는 이번 실행이 만든 .part만 지운다 — 설치본·LoRA·다른 잡의 조각은 그대로다(보고서 D2).
 
     예전엔 LoRA 완성본만 남기고 폴더를 비웠다 — 받은 적 없는 이번 실행에서 취소하면 아무것도 지우지 않는다."""
-    job = HfRepoJob(FakeBus(), "Gemma4_31b", "org/x", str(tmp_path))
+    job = HfRepoJob(FakeBus(), "Custom_model", "org/x", str(tmp_path))
     os.makedirs(job.save_dir, exist_ok=True)
-    names = ["core.gguf", "mmproj.gguf", "lucia-gemma4_31b.lora.gguf", "hiyori-gemma4_31b.lora.gguf.part"]
+    names = ["core.gguf", "mmproj.gguf", "hiyori-qwen38_27b_q8.lora.gguf", "other-model.lora.gguf.part"]
     for name in names:
         with open(os.path.join(job.save_dir, name), "w") as f:
             f.write("x")
@@ -655,7 +703,7 @@ def test_cancel_all_targets_running_jobs_only(tmp_path, monkeypatch):
 
     assert mgr.get("GptSoVits").cancelled() is True
     assert mgr.get("Emotion").cancelled() is False
-    assert mgr.get("Gemma4_31b").cancelled() is False
+    assert mgr.get("Qwen38_27b_q8").cancelled() is False
     # 패널 종료 취소는 받다 만 .part를 남긴다 — 다음 실행이 이어받는다(보고서 D17)
     assert mgr.get("GptSoVits").keeps_partial() is True
 

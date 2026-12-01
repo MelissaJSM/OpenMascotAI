@@ -129,7 +129,7 @@ def test_ingest_output_hides_memory_fitting_noise_but_keeps_in_ring_buffer(contr
     """메모리 피팅의 예정된 실패 줄(llama.cpp #24343)은 로그창에 표시하지 않되,
     비정상 종료 진단용 링버퍼에는 남아야 한다."""
     line = (b"0.01.140.996 E llama_init_from_model: failed to initialize the context: "
-            b"Gemma4Assistant requires ctx_other to be set "
+            b"ModelAssistant requires ctx_other to be set "
             b"(this warning is normal during memory fitting)")
 
     records = _ingest(control, caplog, line)
@@ -225,7 +225,7 @@ NOISY_KEYWORDS = (
     "requires ctx_other to be set",    # llama-server 메모리 피팅 예정 실패 (llama.cpp #24343)
     "[spec] failed to measure",        # 위 실패의 직접 결과 — draft/MTP 메모리 측정 건너뜀
     "VerifyEachNodeIsAssignedToAnEp",  # onnxruntime의 의도된 EP 배정 안내
-    "control-looking token",           # Gemma 토크나이저 메타데이터 소음
+    "control-looking token",           # 모델 토크나이저 메타데이터 소음
     "special_eog_ids contains",        # 〃
 )
 ```

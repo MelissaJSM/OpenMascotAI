@@ -15,17 +15,17 @@ def test_resolve_reference_layout(tmp_path):
     """실제 배포 구조(코어·mmproj·lora·mtp GGUF가 모두 같은 폴더)를 모두 찾는다."""
     folder = tmp_path / "lucia-GGUF"
     folder.mkdir()
-    _touch(folder / "gemma-4-31B-it-qat-UD-Q4_K_XL.gguf")
+    _touch(folder / "Model-31B-UD-Q4_K_XL.gguf")
     _touch(folder / "mmproj-F16.gguf")
-    _touch(folder / "lucia_gemma4_31B_qat_gguf.lora.gguf")
-    _touch(folder / "gemma-4-31B-mtp-F16.gguf")
+    _touch(folder / "hiyori_model_31B.lora.gguf")
+    _touch(folder / "Model-31B-mtp-F16.gguf")
 
     result = resolve_model_folder(str(folder))
 
-    assert os.path.basename(result["model_file"]) == "gemma-4-31B-it-qat-UD-Q4_K_XL.gguf"
+    assert os.path.basename(result["model_file"]) == "Model-31B-UD-Q4_K_XL.gguf"
     assert os.path.basename(result["mmproj"]) == "mmproj-F16.gguf"
-    assert os.path.basename(result["lora"]) == "lucia_gemma4_31B_qat_gguf.lora.gguf"
-    assert os.path.basename(result["mtp"]) == "gemma-4-31B-mtp-F16.gguf"
+    assert os.path.basename(result["lora"]) == "hiyori_model_31B.lora.gguf"
+    assert os.path.basename(result["mtp"]) == "Model-31B-mtp-F16.gguf"
 
 
 def test_resolve_lora_gguf_directly_in_folder(tmp_path):
@@ -156,20 +156,20 @@ def test_list_lora_files_returns_all_sorted_and_excludes_mtp(tmp_path):
 
 
 def test_describe_model_folder_ok(tmp_path):
-    folder = tmp_path / "Gemma4_31b"
+    folder = tmp_path / "My_model_31b"
     folder.mkdir()
-    _touch(folder / "gemma-4-31b-it-qat-q4_0.gguf")
+    _touch(folder / "model-31b-q4_0.gguf")
     _touch(folder / "mmproj-F16.gguf")
-    _touch(folder / "lucia-gemma4_31b.lora.gguf")
-    _touch(folder / "gemma-4-31b-mtp-F16.gguf")
+    _touch(folder / "hiyori-my_model_31b.lora.gguf")
+    _touch(folder / "model-31b-mtp-F16.gguf")
     d = describe_model_folder(str(folder))
-    assert d["id"] == "Gemma4_31b" and d["folder"] == str(folder)
-    assert d["model_file"] == "gemma-4-31b-it-qat-q4_0.gguf"      # 파일명만
+    assert d["id"] == "My_model_31b" and d["folder"] == str(folder)
+    assert d["model_file"] == "model-31b-q4_0.gguf"      # 파일명만
     assert os.path.basename(d["mmproj"]) == "mmproj-F16.gguf"    # 절대경로
     assert os.path.isabs(d["mtp"])
-    assert os.path.basename(d["mtp"]) == "gemma-4-31b-mtp-F16.gguf"
-    assert d["loras"] == [{"name": "lucia-gemma4_31b.lora.gguf",
-                           "path": str(folder / "lucia-gemma4_31b.lora.gguf")}]
+    assert os.path.basename(d["mtp"]) == "model-31b-mtp-F16.gguf"
+    assert d["loras"] == [{"name": "hiyori-my_model_31b.lora.gguf",
+                           "path": str(folder / "hiyori-my_model_31b.lora.gguf")}]
     assert d["status"] == "ok" and d["problem"] == ""
 
 
@@ -190,7 +190,7 @@ def test_describe_model_folder_reports_missing_core_then_mmproj(tmp_path):
 
 def test_folder_name_with_glob_metachars_is_scanned(tmp_path):
     """glob 메타문자([, ], ?, *)가 폴더명에 있어도 glob.escape로 정상 스캔한다."""
-    folder = tmp_path / "Gemma[4]_31b"
+    folder = tmp_path / "Model[4]_31b"
     folder.mkdir()
     _touch(folder / "core.gguf")
     _touch(folder / "mmproj.gguf")

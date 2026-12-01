@@ -10,7 +10,6 @@ import os
 import time
 import base64
 import json
-import re
 import requests
 from typing import List, Optional
 from enum import IntEnum
@@ -18,8 +17,9 @@ from enum import IntEnum
 import Core.runtime.server_config as server_config
 from Core.llm import client
 
-# 일반 응답/기억 추출 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것을 막는다.
-LLM_STOP_TOKENS = ["<end_of_turn>", "<eos>", "<|endoftext|>", "user:", "<turn|>", "<|turn>", "<|/think|>", "<|tool_response>"]
+# 일반 응답/기억 추출 요청 공통 stop 토큰. 모델 스페셜 토큰이 그대로 새어나오는 것과 사용자 차례를 지어내는 것을 막는다
+# (대화 턴 끝 토큰은 llama-server가 채팅 템플릿으로 멈춘다).
+LLM_STOP_TOKENS = ["<|endoftext|>", "user:"]
 
 # 자비스(tools 포함) 턴 전용 stop — "user:"는 도구 인자(파일 내용 등)에 흔히 등장해 생성을 끊을 수
 # 있으므로 제외한다. 나머지(모델 스페셜 토큰)는 유지. 스펙 §10 충돌 #4.
@@ -94,7 +94,7 @@ def init_tokenizer():
             # llama.cpp(llama-server) 백엔드에서는 LOCATION_MODEL이 (구 exllama 시절의 HF 모델
             # 디렉토리가 아니라) 단일 .gguf 파일명이므로, 폴더 경로와 gguf_file(파일명)을
             # 분리해서 넘겨야 transformers가 GGUF에 내장된 토크나이저를 찾아낼 수 있다.
-            # 단, transformers의 GGUF 변환기가 지원하지 않는 아키텍처(예: gemma4)이거나
+            # 단, transformers의 GGUF 변환기가 지원하지 않는 아키텍처이거나
             # torch 미설치 환경(GGUF 메타 로딩이 torch를 요구)에서는 로드가 실패하며,
             # 이 경우 GLOBAL_TOKENIZER는 None으로 남고 _execute_llm_request의
             # "토크나이저 미탐지 폴백" 분기가 이를 처리한다 (현 운영 모델도 이 경로).
@@ -137,56 +137,6 @@ def _lora_off_adapters() -> list:
     if _lora_off_override:
         print(f"🧩 LoRA 해제 대상 어댑터(자비스 턴·관찰 호출): {[o['id'] for o in _lora_off_override]}")
     return _lora_off_override
-
-
-# Gemma 계열 think 모드의 사고 블록(<|channel>thought … <channel|>) — 내용째 제거 대상
-_REASONING_BLOCK_PATTERN = re.compile(r"<\|channel>thought.*?<channel\|>", re.DOTALL)
-
-# 블록 밖에 홀로 새어 나온 스페셜 토큰 — 응답 텍스트에서 그냥 지운다
-_STANDALONE_TAGS = [
-    "<|channel|>", "<|think|>", "</|think|>", "<bos>", "<eos>",
-    "<end_of_turn>", "<turn|>", "<|turn>"
-]
-
-
-def _strip_reasoning_tags(text: str) -> str:
-    """think 모드에서 모델이 생성한 <|channel>thought ... <channel|> 사고 블록 전체를
-    (구분자뿐 아니라 그 안의 사고 내용까지) 제거하고, 남은 특수 토큰 잔여물도 정리한다."""
-    cleaned = _REASONING_BLOCK_PATTERN.sub("", text)
-    for tag in _STANDALONE_TAGS:
-        cleaned = cleaned.replace(tag, "")
-    return cleaned.strip()
-
-
-class _ThinkFilter:
-    """think 모드 사고 블록 보류 필터 — 닫힘 마커(<channel|>)까지 조각을 붙잡고,
-    닫히면 블록만 제거한 잔여를 돌려준다(바깥 공백 보존 — 조각 이어붙기 안전).
-    feed()는 방출 가능 문자열 또는 None, flush()는 스트림 종료 시 잔여(또는 None)."""
-
-    def __init__(self, enabled: bool):
-        """enabled=False면 무동작 필터(조각을 그대로 통과). 스트림 하나당 인스턴스 하나."""
-        self._thinking = bool(enabled)
-        self._held = ""
-
-    def feed(self, piece: str):
-        """조각을 넣고 방출 가능한 문자열을 돌려준다 — 사고 블록이 닫히기 전에는 None(보류), 닫힌 뒤에는 그대로 통과."""
-        if not self._thinking:
-            return piece
-        self._held += piece
-        if "<channel|>" in self._held:
-            remainder = _REASONING_BLOCK_PATTERN.sub("", self._held)
-            for tag in _STANDALONE_TAGS:
-                remainder = remainder.replace(tag, "")
-            self._thinking = False
-            self._held = ""
-            return remainder or None
-        return None
-
-    def flush(self):
-        """스트림 종료 — 끝내 닫히지 않은 사고 블록을 _strip_reasoning_tags로 벗겨 잔여를 돌려준다(없으면 None)."""
-        if self._thinking and self._held:
-            return _strip_reasoning_tags(self._held) or None
-        return None
 
 
 # 모델에 붙일 수 있는 이미지 형식 — 바이트 머리(매직 넘버) → MIME. 이름·확장자가 아니라 실제 내용으로 고른다(.jpg 이름의 PNG도

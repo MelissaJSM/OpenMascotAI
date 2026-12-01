@@ -4,7 +4,7 @@
 
 **Goal:** LLM 탭에 MTP 행(자동 탐색 + 수동 지정/해제 + 사용 라디오)을 추가하고, llama-server 기동 시 `--spec-type draft-mtp`(+분리형이면 `--spec-draft-model`)를 전달한다.
 
-**Architecture:** 기존 mmproj/LoRA 패턴을 그대로 미러링한다. MTP 경로의 유무가 분리형(Gemma4류)/통합형(Qwen류)을 결정하며 별도 판별 로직은 없다. 설정은 config.json + MySQL serverSettings 양쪽에 저장된다.
+**Architecture:** 기존 mmproj/LoRA 패턴을 그대로 미러링한다. MTP 경로의 유무가 분리형/통합형(Qwen류)을 결정하며 별도 판별 로직은 없다. 설정은 config.json + MySQL serverSettings 양쪽에 저장된다.
 
 **Tech Stack:** Python 3, PyQt5(.ui는 uic 로드), llama-server(프리빌드 b10217+, `--spec-type draft-mtp` 실측 확인됨), pytest.
 
@@ -131,17 +131,17 @@ def test_resolve_reference_layout(tmp_path):
     """실제 배포 구조(코어·mmproj·lora·mtp GGUF가 모두 같은 폴더)를 모두 찾는다."""
     folder = tmp_path / "lucia-GGUF"
     folder.mkdir()
-    _touch(folder / "gemma-4-31B-it-qat-UD-Q4_K_XL.gguf")
+    _touch(folder / "model-31B-it-qat-UD-Q4_K_XL.gguf")
     _touch(folder / "mmproj-F16.gguf")
-    _touch(folder / "lucia_gemma4_31B_qat_gguf.lora.gguf")
-    _touch(folder / "gemma-4-31B-mtp-F16.gguf")
+    _touch(folder / "lucia_31B_qat_gguf.lora.gguf")
+    _touch(folder / "model-31B-mtp-F16.gguf")
 
     result = resolve_model_folder(str(folder))
 
-    assert os.path.basename(result["model_file"]) == "gemma-4-31B-it-qat-UD-Q4_K_XL.gguf"
+    assert os.path.basename(result["model_file"]) == "model-31B-it-qat-UD-Q4_K_XL.gguf"
     assert os.path.basename(result["mmproj"]) == "mmproj-F16.gguf"
-    assert os.path.basename(result["lora"]) == "lucia_gemma4_31B_qat_gguf.lora.gguf"
-    assert os.path.basename(result["mtp"]) == "gemma-4-31B-mtp-F16.gguf"
+    assert os.path.basename(result["lora"]) == "lucia_31B_qat_gguf.lora.gguf"
+    assert os.path.basename(result["mtp"]) == "model-31B-mtp-F16.gguf"
 ```
 
 `test_resolve_nonexistent_dir_all_none`과 `test_resolve_empty_string_all_none` — 각각 마지막에 assert 추가:
@@ -164,7 +164,7 @@ Expected: 새/갱신 테스트가 `KeyError: 'mtp'`로 FAIL
 
 네 파일은 모두 같은 폴더에 두고, 파일명으로 구분한다 (우선순위 mmproj → mtp → lora).
   - mmproj: 파일명에 'mmproj'가 포함된 *.gguf (비전 프로젝터)
-  - mtp   : 파일명에 'mtp'가 포함된 *.gguf (MTP draft 모델 — Gemma4류 분리형)
+  - mtp   : 파일명에 'mtp'가 포함된 *.gguf (MTP draft 모델 — 분리형)
   - lora  : 파일명에 'lora'가 포함된 *.gguf (예: *.lora.gguf)
   - core  : 위 셋으로 분류되지 않은 나머지 *.gguf (언어 모델 본체)
 
@@ -270,7 +270,7 @@ git commit -m "feat: autoselect에 MTP GGUF 자동 탐색 추가 (우선순위 m
 
 ```python
 def test_mtp_enabled_with_separate_file():
-    """분리형(Gemma4류): --spec-type draft-mtp + --spec-draft-model <경로>.
+    """분리형: --spec-type draft-mtp + --spec-draft-model <경로>.
     --spec-draft-model은 일반 단일 인자라 LoRA의 FNAME:SCALE 콜론 문제가 없다 —
     절대경로를 그대로 넘긴다."""
     args = build_server_args(**_base_kwargs(mtp_enabled=True, mtp_path="D:/m/model.mtp.gguf"))
@@ -310,8 +310,8 @@ Expected: FAIL — `TypeError: build_server_args() got an unexpected keyword arg
 독스트링에 한 줄 추가 (lora_filename 설명 문단 뒤):
 
 ```python
-    mtp_enabled=True면 --spec-type draft-mtp를 전달한다. mtp_path가 있으면(분리형,
-    Gemma4류) --spec-draft-model로 함께 전달하고, 없으면(통합형, Qwen류) 타입만 켠다.
+    mtp_enabled=True면 --spec-type draft-mtp를 전달한다. mtp_path가 있으면(분리형)
+    --spec-draft-model로 함께 전달하고, 없으면(통합형, Qwen류) 타입만 켠다.
     --spec-draft-model은 일반 단일 인자라 --lora-scaled의 콜론 결합 문제가 없다.
 ```
 
@@ -419,7 +419,7 @@ def test_start_passes_mtp_args_when_enabled(control, monkeypatch):
     monkeypatch.setattr(
         server_control_module, "resolve_model_files",
         lambda model_dir, mmproj_override, lora_path, stock_mode, mtp_path="": (
-            "mmproj.gguf", "", "X:/models/gemma/gemma-mtp-F16.gguf",
+            "mmproj.gguf", "", "X:/models/llm/model-mtp-F16.gguf",
         ),
     )
     monkeypatch.setattr(server_config.LLM, "MTP_ENABLED", True, raising=False)
@@ -431,7 +431,7 @@ def test_start_passes_mtp_args_when_enabled(control, monkeypatch):
     idx = args.index("--spec-type")
     assert args[idx + 1] == "draft-mtp"
     idx = args.index("--spec-draft-model")
-    assert args[idx + 1] == "X:/models/gemma/gemma-mtp-F16.gguf"
+    assert args[idx + 1] == "X:/models/llm/model-mtp-F16.gguf"
 
 
 def test_start_omits_mtp_args_when_disabled(control, monkeypatch):
@@ -596,7 +596,7 @@ Expected: FAIL — `MtpStatusLabel 없음`
                </size>
               </property>
               <property name="toolTip">
-               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;MTP(다중 토큰 예측) draft GGUF입니다. Gemma4류는 별도 파일을 지정하고, Qwen류(베이스 통합형)는 파일 없이 사용 라디오만 켭니다.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;MTP(다중 토큰 예측) draft GGUF입니다. 분리형은 별도 파일을 지정하고, Qwen류(베이스 통합형)는 파일 없이 사용 라디오만 켭니다.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
               <property name="text">
                <string>MTP</string>
@@ -1306,6 +1306,6 @@ MTP 관련 파일이 남아 있으면 add 후 커밋: `git commit -m "chore: MTP
 - [ ] **Step 4: 수동 확인 항목을 사용자에게 보고**
 
 구현으로 검증 불가능한 항목 (사용자 실행 필요):
-1. **실앱 스모크**: 앱 실행 → LLM 탭에 MTP 행 표시 확인 → Gemma4 MTP GGUF 지정 후 서버 시작 → llama-server 인자에 `--spec-type draft-mtp --spec-draft-model ...` 확인, 응답 속도 변화 확인.
+1. **실앱 스모크**: 앱 실행 → LLM 탭에 MTP 행 표시 확인 → 분리형 MTP GGUF 지정 후 서버 시작 → llama-server 인자에 `--spec-type draft-mtp --spec-draft-model ...` 확인, 응답 속도 변화 확인.
 2. **SQL 탭 테이블 등록 버튼 1회**: 기존 DB에 `llm_mtp_path`/`llm_mtp_enabled` 컬럼 반영.
 3. **통합형 확인** (Qwen류 모델 보유 시): 경로 없이 라디오만 켜고 기동 → `--spec-type draft-mtp`만 전달되는지 확인.

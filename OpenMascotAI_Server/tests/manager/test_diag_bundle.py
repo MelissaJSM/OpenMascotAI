@@ -35,7 +35,7 @@ def seeded(tmp_path, monkeypatch):
     server_config._apply({**server_config.snapshot(),
                           "USER_NAME": "멜리사", "USER_BIRTH": "1993-06-02", "USER_GENDER": "", "CHARACTER_NAME": "루시아",
                           "CHARACTER_CONCEPT": "비밀 컨셉 글", "CHARACTER_PROFILE": {"traits": "비밀 특성", "speech": ""},
-                          "LOCATION": r"C:\Users\Melissa\Models\gemma",
+                          "LOCATION": r"C:\Users\Melissa\Models\mymodel",
                           "TTS_REF_AUDIO_OVERRIDES": {"happy": {"path": r"C:\Users\Melissa\voice.wav",
                                                                 "text": "참조 대사", "lang": "ko"}}})
     bus = client.app.state.bus          # 루프를 묶기 전이라 publish가 곧바로 재생 버퍼에 쌓인다
@@ -43,7 +43,7 @@ def seeded(tmp_path, monkeypatch):
         bus.publish("log", _sys(f"[12:00:00][system][INFO] 채움 줄 {i}"))
     bus.publish("log", _sys("[12:00:01][system][INFO] " + MAIN + "🗣️ TTS 요청: '오늘 병원 가는 날' (감정: happy -> happy)"))
     bus.publish("log", _sys(f"[12:00:02][system][INFO] 키 {API_KEY} 와 token={TOKEN}"))
-    bus.publish("log", _sys(r"[12:00:03][system][ERROR] [진단] 원인: 모델 파일 검증 실패 — C:\Users\Melissa\Models\gemma"))
+    bus.publish("log", _sys(r"[12:00:03][system][ERROR] [진단] 원인: 모델 파일 검증 실패 — C:\Users\Melissa\Models\mymodel"))
     bus.publish("log", {"channel": "llm", "level": 20, "css": "log-info", "message": "[12:00:04][llm][INFO] 🔹 LLM 응답: 대화 원문"})
     bus.publish("log", _sys("[12:00:05][system][INFO] 마지막 줄"))
     return client
@@ -89,7 +89,7 @@ def test_settings_keep_key_names_with_masked_values(seeded):
     assert cfg["CHARACTER_PROFILE"] == {"traits": "<설정됨>", "speech": ""}
     assert cfg["TTS_REF_AUDIO_OVERRIDES"] == {"happy": {"path": r"C:\Users\<사용자>\voice.wav", "text": "<설정됨>",
                                                        "lang": "ko"}}
-    assert cfg["LOCATION"] == r"C:\Users\<사용자>\Models\gemma" and cfg["CONTEXT"] == server_config.LLM.CONTEXT
+    assert cfg["LOCATION"] == r"C:\Users\<사용자>\Models\mymodel" and cfg["CONTEXT"] == server_config.LLM.CONTEXT
     assert settings["secrets"]["API_KEY(openai)"] == "<설정됨>" and settings["secrets"]["API_KEY(anthropic)"] == "<없음>"
     assert settings["secrets"]["SERVER_ACCESS_TOKEN"] == "<설정됨>"
     assert settings["allow_remote"] in (True, False)

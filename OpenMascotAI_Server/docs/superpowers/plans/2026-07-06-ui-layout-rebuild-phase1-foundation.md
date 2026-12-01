@@ -150,7 +150,7 @@ EOF
 - 위젯 objectName 771개 → 768개(래퍼 3개 제거) + layout 3개(제거 2 + 신규 2) + spacer 1개, 중복 이름 없음, 원본 콘텐츠 위젯(`StatusTextBrowserIn` 등 상태 라벨, `ExitButton` 등 버튼) 모두 정확히 1개씩 보존.
 - `w.resize(1200, 1000)` 후 `MainTab` geometry가 825×777 → 1176×890로 커짐. `w.resize(700, 600)`으로 줄이면 다시 축소됨 (최소 폭 아래로는 안 줄어듦 — 정상).
 - `StatusFrame`은 항상 361×80 유지, `EtcFrame`은 항상 431×80 유지, 창이 넓어지면 `EtcFrame`의 x좌표만 오른쪽으로 이동 (스프링 동작 확인).
-- `Ui/controllers.py`의 `NavController`가 요구하는 위젯(`Gemma3PrevButton` 등 8개 Prev/Next 버튼, 4개 StackedWidget)과 상태/로그 브라우저(`LLMTextBrowser`, `SystemTextBrowser`, `StatusTextBrowserIn/Out/LLM/TTS`, `StatusLabelAudio`) 전부 `hasattr` 확인됨.
+- `Ui/controllers.py`의 `NavController`가 요구하는 위젯(8개 Prev/Next 버튼, 4개 StackedWidget)과 상태/로그 브라우저(`LLMTextBrowser`, `SystemTextBrowser`, `StatusTextBrowserIn/Out/LLM/TTS`, `StatusLabelAudio`) 전부 `hasattr` 확인됨.
 
 - [x] **Step 1-6 (원래 계획의 세부 단계는 위 "수정된 설계"로 대체됨) — 완료, 커밋 `9b0c9aae`**
 
@@ -194,7 +194,7 @@ Expected: 콘솔에 `종료 절차를 시작합니다...` 로그가 찍히고 �
 **실제 검증 방법 (기록):** Windows 데스크톱에서 `python ui_main.py`를 실제로 띄우고 (`nohup ... &`로 백그라운드 실행), PowerShell로 창을 찾아 전면으로 가져온 뒤 스크린샷으로 시각 확인했다.
 - 최초 실행: 모니터링 탭이 정상 렌더링됨 (LLM/시스템 로그창, 하단에 상태 패널·컨트롤 패널).
 - `MoveWindow`로 창을 1300×1200으로 확대: `MainTab` 영역(로그창 포함)이 커지고, 하단 상태/컨트롤 패널은 아래쪽으로 따라 내려가 올바르게 앵커링됨. 로그창 내부 콘텐츠는 절대좌표라 그대로인 채 아래쪽에 빈 공간이 생기는 것도 확인 (예상된 동작, 이후 Phase에서 다룸).
-- 마우스 좌표 시뮬레이션으로 `LLM` 탭, `라이브러리` 탭(중첩 서브탭 `Gemma3_Hiyori` 포함) 클릭 전환 확인 — 둘 다 예외 없이 정상 렌더링됨.
+- 마우스 좌표 시뮬레이션으로 `LLM` 탭, `라이브러리` 탭(중첩 서브탭 포함) 클릭 전환 확인 — 둘 다 예외 없이 정상 렌더링됨.
 - `CloseMainWindow()`로 정상 종료, 로그에 `종료 절차를 시작합니다...` 출력 확인.
 - **다루지 못한 부분**: 실제 창 제목표시줄의 최대화 버튼(□)을 직접 클릭하는 것 대신 `MoveWindow`로 크기만 변경해 확인했다 — 동작은 동일하지만 완전히 같은 경로는 아니다. 나머지 탭(TTS/캐릭터/SQL/About Me)과 각 탭의 개별 버튼 클릭까지는 스모크 테스트하지 않았다 (범위상 상단 구조 검증이 목적이었고, 개별 탭 내부 동작은 Phase 1이 건드리지 않은 영역).
 

@@ -18,7 +18,7 @@
 // 선택·펼침·화면 낭독기 위치가 풀리지 않게 — status_card.js의 shownReasonDetail·renderInfo와 같은 방식).
 // 그리기·배선만 한다 — 준비 점검(GET /api/setup-check)·서버 상태·연결 기기·저장된 설정은 tabs/monitoring.js가 render(view)로 준다.
 // 서버 문구(대화 모델 문제·판정 원문)는 tMsg, 사용자 데이터(모델 이름)는 data-user-text 칸에 textContent로만.
-// 2026-11-17 점검(PU-01·08·14·20): ②는 받은 대화 모델이 하나도 없으면 다운로드 탭의 '대화 모델' 하위 탭으로 바로 보낸다([대화 모델 받으러 가기]
+// 2026-11-17 점검(PU-01·08·14·20): ②는 받은 대화 모델이 하나도 없으면 다운로드 탭의 대화 모델 하위 탭('Qwen3.8 27B' — 2026-12-01)으로 바로 보낸다([대화 모델 받으러 가기]
 // — window 이벤트 oma:library-subtab, tabs/library.js가 받는다. 예전에는 대화 모델 탭의 빈 목록을 보고 되돌아와야 했다), ①은 세는 기준('선택'
 // 항목과 꺼 둔 기능의 파일은 빼고)을 말하고, ⑥의 버튼은 다른 기기에서 쓸 때만 필요하다는 이름([다른 기기 연결 설정])이다. 다 마쳐 카드가 접힌 뒤에는
 // 그 자리(홈 맨 아래, "처음 설정 다시 보기" 위)에 꺼져 있는 목소리·음성 인식을 켜는 길 한 줄(#mon-setup-next — 이 페이지에서 막 마쳤을 때만).
@@ -112,7 +112,7 @@ export function init(opts = {}) {
   const card = document.getElementById("mon-setup");
   card.addEventListener("click", (e) => {
     const go = e.target && e.target.closest && e.target.closest("button[data-go]");
-    // ②가 다운로드 탭으로 보낼 때는 '대화 모델' 하위 탭을 먼저 연다(paintStep이 단 data-sub — tabs/library.js가 받는다). 탭을 열기 전에
+    // ②가 다운로드 탭으로 보낼 때는 대화 모델 하위 탭('Qwen3.8 27B')을 먼저 연다(paintStep이 단 data-sub — tabs/library.js가 받는다). 탭을 열기 전에
     // 쏜다 — goTab이 그 탭의 보이는 첫 제목에 초점을 주므로 그때는 이미 그 하위 탭이 보여야 한다
     if (go && go.dataset.sub) window.dispatchEvent(new CustomEvent("oma:library-subtab", { detail: { name: go.dataset.sub } }));
     if (go) goTab(go.dataset.go, go.dataset.key || "");   // ③은 비어 있는 칸으로(paintStep이 단 data-key)
@@ -243,15 +243,16 @@ function computeSteps(v) {
   }
   // 이 컴퓨터 모드에서 아무것도 안 골랐고(name 없음) 받을 수 있는 모델이 있으면(또는 아직 모르면) 다운로드 탭에서 받는 것부터 안내한다 —
   // 받을 수 있는 모델이 없으면 그 말 대신 아래 '직접 구한 모델…' 안내(paintModelExtra)가 길을 말한다. 받아 둔 대화 모델이 하나도 없는 것을
-  // 알면(modelsInstalled === false) 바로 가기도 다운로드 탭의 '대화 모델' 하위 탭으로 바꾼다(modelGo — 예전에는 대화 모델 탭의 빈 목록을 보고
+  // 알면(modelsInstalled === false) 바로 가기도 다운로드 탭의 'Qwen3.8 27B' 하위 탭으로 바꾼다(modelGo — 예전에는 대화 모델 탭의 빈 목록을 보고
   // 다운로드 탭으로 되돌아와야 했다, 점검 PU-01). 받아 둔 것이 있으면 고르기만 남았다고 말하고 지금처럼 대화 모델 탭으로 보낸다
   let modelText;
   let modelGo = null;
   if (model.ok) modelText = api ? t("준비됨 (외부 서비스)") : t("준비됨");
   else if (api) modelText = t("{0} — 대화 모델 탭에서 서비스·API 키·모델을 정하고 [설정 적용]을 누르세요", tMsg(model, "problem"));
   else if (!model.name && v.modelsAvailable !== false && v.modelsInstalled === false) {
-    modelText = t("받은 대화 모델이 없습니다 — 다운로드 탭 '대화 모델'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요. 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누릅니다 (직접 구한 모델을 넣었다면 대화 모델 탭에서 바로 고르세요)");
-    modelGo = { go: "library", sub: "qat", label: t("대화 모델 받으러 가기") };
+    // 하위 탭 이름은 버튼 글 그대로 — 'Qwen3.8 27B'는 모델 이름이라 번역하지 않는다(tabs/library.js #lib-subtab-qwen)
+    modelText = t("받은 대화 모델이 없습니다 — 다운로드 탭 '{0}'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요. 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누릅니다 (직접 구한 모델을 넣었다면 대화 모델 탭에서 바로 고르세요)", "Qwen3.8 27B");
+    modelGo = { go: "library", sub: "qwen", label: t("대화 모델 받으러 가기") };
   } else if (!model.name && v.modelsAvailable !== false && v.modelsInstalled === true) {
     modelText = t("받은 대화 모델이 있습니다 — 대화 모델 탭에서 고르고 [설정 적용]을 누르세요");
   } else if (!model.name && v.modelsAvailable !== false) modelText = t("다운로드 탭에서 대화 모델을 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누르세요");

@@ -2375,7 +2375,7 @@ namespace OpenMascotAI.Jarvis.Tools
   12. 설정 탭에서 "파일" 허용 OFF → "파일 찾아줘"에 도구를 시도하지 않음.
   13. 로그창 `[JARVIS]` 라인·설정 탭 기록 확인. 앱 재시작 후 타이머/메모가 남아 있음.
 
-- [ ] **Step 3: 모델 실측(스펙 §8)** — Qwen3 27B·Gemma4 27B 각각 도구 발화 20·일반 대화 20·애매한 10으로 오호출/미호출/인자 오류/툴콜 마크업 절단 여부를 표로 기록 → `docs/superpowers/specs/2026-08-22-jarvis-mode-design.md` 부록에 추가하고, 필요하면 `JARVIS_SYSTEM_ADDENDUM`·도구 설명 문구를 조정(서버 플랜 ① 테스트 유지).
+- [ ] **Step 3: 모델 실측(스펙 §8)** — Qwen3 27B·2순위 27B 모델 각각 도구 발화 20·일반 대화 20·애매한 10으로 오호출/미호출/인자 오류/툴콜 마크업 절단 여부를 표로 기록 → `docs/superpowers/specs/2026-08-22-jarvis-mode-design.md` 부록에 추가하고, 필요하면 `JARVIS_SYSTEM_ADDENDUM`·도구 설명 문구를 조정(서버 플랜 ① 테스트 유지).
 
 ---
 

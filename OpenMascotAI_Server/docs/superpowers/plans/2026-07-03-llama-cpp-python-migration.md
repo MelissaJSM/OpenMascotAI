@@ -740,14 +740,14 @@ def test_no_legacy_exllama_bpw_naming():
 
 def test_gguf_quant_levels_present():
     registry = build_default_registry()
-    assert "Gemma3_27b_Q4_K_M" in registry.items
-    assert "Gemma3_27b_Q8_0" in registry.items
+    assert "OldModel_27b_Q4_K_M" in registry.items
+    assert "OldModel_27b_Q8_0" in registry.items
 ```
 
 - [ ] **Step 2: 테스트 실패 확인**
 
 Run: `pytest tests/test_model_registrys.py -v`
-Expected: FAIL (`AssertionError` — 기존 항목은 `Gemma3_27b_2_0` 같은 bpw 네이밍)
+Expected: FAIL (`AssertionError` — 기존 항목은 `OldModel_27b_2_0` 같은 bpw 네이밍)
 
 - [ ] **Step 3: 레지스트리 재작성**
 
@@ -772,7 +772,7 @@ class ModelRegistry:
 
 _QUANT_LEVELS = ["Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"]
 _SIZE_TIERS = ["27b", "12b", "4b", "1b", "270m"]
-_GEMMA4_TIERS = ["31b", "26b_a4b"]
+_MODEL_TIERS = ["31b", "26b_a4b"]
 
 
 def _build_size_items(prefix: str, tiers: List[str], suffix: str = "") -> List[str]:
@@ -785,10 +785,10 @@ def _build_size_items(prefix: str, tiers: List[str], suffix: str = "") -> List[s
 
 def build_default_registry() -> ModelRegistry:
     items: List[str] = []
-    items += _build_size_items("Gemma3", _SIZE_TIERS)
-    items += _build_size_items("Gemma4", _GEMMA4_TIERS)
-    items += _build_size_items("Gemma3", _SIZE_TIERS, suffix="_Origin")
-    items += _build_size_items("Gemma4", _GEMMA4_TIERS, suffix="_Origin")
+    items += _build_size_items("OldModel", _SIZE_TIERS)
+    items += _build_size_items("Model", _MODEL_TIERS)
+    items += _build_size_items("OldModel", _SIZE_TIERS, suffix="_Origin")
+    items += _build_size_items("Model", _MODEL_TIERS, suffix="_Origin")
     items += ["TTS1", "Emotion"]
 
     # GGUF 리포지토리 ID는 사용자가 변환/업로드하는 대로 채운다.
@@ -1523,7 +1523,7 @@ git commit -m "refactor: launch llama-cpp-python server instead of ExLlamaV3"
                </sizepolicy>
               </property>
               <property name="toolTip">
-               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;병렬 연산시 각 그래픽카드에 골고루 vram 을 할당합니다.&lt;/p&gt;&lt;p&gt;같은 사양의 그래픽카드를 여러개 사용하시거나 NvLink 사용시 추천드립니다.&lt;br/&gt;(현재 Gemma4 미지원)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
+               <string>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;병렬 연산시 각 그래픽카드에 골고루 vram 을 할당합니다.&lt;/p&gt;&lt;p&gt;같은 사양의 그래픽카드를 여러개 사용하시거나 NvLink 사용시 추천드립니다.&lt;br/&gt;(현재 일부 모델 미지원)&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</string>
               </property>
               <property name="styleSheet">
                <string notr="true"/>
@@ -2235,7 +2235,7 @@ Expected: 결과 없음 (있다면 해당 파일을 찾아 llama-cpp-python 관�
 
 ```markdown
 ### AI & ML
-*   **LLM Backend**: ExLlamaV3 (Gemma 3, Phi-4 지원)
+*   **LLM Backend**: ExLlamaV3 (Phi-4 등 지원)
 *   **TTS Engine**: GPT-SoVITS
 ```
 
@@ -2243,7 +2243,7 @@ Expected: 결과 없음 (있다면 해당 파일을 찾아 llama-cpp-python 관�
 
 ```markdown
 ### AI & ML
-*   **LLM Backend**: llama-cpp-python (GGUF, Gemma 3/4 지원)
+*   **LLM Backend**: llama-cpp-python (GGUF 지원)
 *   **TTS Engine**: GPT-SoVITS
 ```
 

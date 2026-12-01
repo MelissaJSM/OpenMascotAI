@@ -131,7 +131,7 @@ def test_read_gguf_meta_kv_heads_default_to_heads_and_array_average(tmp_path):
 
 
 def test_read_gguf_meta_reads_sliding_window(tmp_path):
-    m = _meta(arch="gemma3", extra={"gemma3.attention.sliding_window": (_T_UINT32, 1024)})
+    m = _meta(arch="swa_model", extra={"swa_model.attention.sliding_window": (_T_UINT32, 1024)})
     assert ve.read_gguf_meta(write_gguf(tmp_path / "g.gguf", m)).sliding_window == 1024
 
 
@@ -284,11 +284,11 @@ def test_estimate_per_gpu_handles_empty_gpu_list(tmp_path):
 
 
 def test_anchor_real_model_if_present():
-    """실측 앵커(server_args.py 주석): gemma-4 31B f16 KV, 총 컨텍스트 20480 → 24.7GB. 개발 PC에 모델이 없으면 skip."""
+    """실측 앵커(server_args.py 주석): 31B 모델 f16 KV, 총 컨텍스트 20480 → 24.7GB. 개발 PC에 모델이 없으면 skip."""
     import Core.runtime.server_config as sc
     path = os.path.join(str(sc.LLM.LOCATION or ""), str(sc.LLM.LOCATION_MODEL or ""))
-    if not (sc.LLM.LOCATION and os.path.isfile(path) and "gemma-4" in path.lower()):
-        pytest.skip("gemma-4 GGUF 없음")
+    if not (sc.LLM.LOCATION and os.path.isfile(path) and "31b" in path.lower()):
+        pytest.skip("31B 모델 GGUF 없음")
     est = ve.estimate_llm_mb(model_path=path, mmproj_path="", mtp_path="", lora_path="",
                              n_ctx_total=20480, cache_type="f16", n_gpu_layers=-1, backend="vulkan", swa_full=False)
     assert est["kv"] is not None

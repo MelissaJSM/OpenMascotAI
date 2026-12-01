@@ -13,7 +13,7 @@
   - "내일 비 와?" → 기존 RAG 웹검색이 답한다(자비스는 RAG를 대체하지 않는다).
 - 위험한 작업은 **안전 등급제**: 기본적으로 되묻고, 사용자가 설정 탭에서 항목별로 끌 수 있다.
 - 모드 OFF일 때는 **기존 코드 경로와 100% 동일**(회귀 0, 프롬프트에 한 글자도 추가하지 않음).
-- LLM 후보 Qwen3 27B(1순위)·Gemma4 27B 모두에서 동작. llama.cpp `--jinja` 네이티브 툴콜 사용, 실패 시 JSON 폴백.
+- LLM 후보 Qwen3 27B(1순위)·2순위 27B 모델 모두에서 동작. llama.cpp `--jinja` 네이티브 툴콜 사용, 실패 시 JSON 폴백.
 
 ### 비목표 (1단계)
 - 스크린샷 좌표 클릭/드래그 등 GUI 에이전트(2단계).
@@ -228,7 +228,7 @@
 - `Core/ai/llm_handler.py`
   - `_execute_llm_request(..., tools: list|None=None, raw_message: bool=False, extra_prompt_tokens: int=0)` — tools 있으면 payload에 `tools`, `tool_choice:"auto"`; `raw_message=True`면 `content` 문자열 대신 `message` dict 반환(툴콜 루프용). 기존 호출자는 변화 없음.
   - (충돌 #3) 토큰 계산의 `" ".join([m["content"] ...])`는 `role:tool`·`tool_calls` 메시지(content None/list)에서 깨진다 → `_message_text(m)` 헬퍼(content None→"", list→텍스트 파트만, tool_calls→arguments 문자열 포함)로 교체하고, tools 정의 토큰은 `extra_prompt_tokens`로 더해 max_tokens 과대 산정을 막는다.
-  - (충돌 #4) `LLM_STOP_TOKENS`의 `"user:"`는 도구 인자(예: 파일 내용)에 나올 수 있어 자비스 턴(tools 포함 호출)에서는 stop 목록에서 제외한다. `<|tool_response>`(Gemma4 도구 응답 마커)는 생성에 나오면 안 되는 토큰이라 유지. 모델 실측 항목에 "툴콜 마크업 절단 여부"를 포함한다.
+  - (충돌 #4) `LLM_STOP_TOKENS`의 `"user:"`는 도구 인자(예: 파일 내용)에 나올 수 있어 자비스 턴(tools 포함 호출)에서는 stop 목록에서 제외한다. `<|tool_response>`(이전 대화 모델의 도구 응답 마커)는 생성에 나오면 안 되는 토큰이라 유지. 모델 실측 항목에 "툴콜 마크업 절단 여부"를 포함한다.
   - messages 구성은 기존 `llm_prompts._build_chat_messages(...)`를 그대로 재사용하고, 자비스 ON이면 system 끝에 `JARVIS_SYSTEM_ADDENDUM`을 덧붙인다.
   - `generate_llm_response(...)`는 그대로 두고, 신규 `build_chat_messages(...)`(현재 내부에서 만드는 messages를 꺼내 쓰는 함수)와 `run_jarvis_turn(messages, tools, ...)`를 추가 — 루프는 `chat.py`가 돈다.
 - `Core/ai/llm_prompts.py` — `JARVIS_SYSTEM_ADDENDUM`(자비스 ON일 때만 시스템 프롬프트 끝에 붙는 4~6줄): 도구로 할 수 있는 일은 말만 하지 말고 호출 / 결과 받은 뒤 캐릭터 말투로 1~2문장 보고 / 실패·거부는 솔직히 / 불확실하면 `list_windows`·`find_files`로 먼저 확인 / 사용자가 명시하지 않은 파괴적 작업은 하지 않음 / 도구 결과 원문을 그대로 읽지 말 것.
@@ -313,7 +313,7 @@
 - PlayMode 체크리스트(사용자 실측): 메모장 실행/종료, 창 좌우 배치, 볼륨, 휴지통 이동 확인·거부·타임아웃, PowerShell 확인창 전문 표시, 화면 캡처 → "화면에 뭐 있어?", 타이머 만료 알림, 모드 OFF 회귀(기존 대화 동일).
 
 ### 모델 실측
-- Qwen3 27B·Gemma4 27B 각각: 도구 발화 20 + 일반 대화 20 + 애매한 10("메모장 켜는 법 알아?"는 호출 안 해야 함) → 오호출/미호출/인자 오류 표 → `JARVIS_SYSTEM_ADDENDUM` 문구·도구 설명 조정. 결과는 `docs/superpowers/specs/`에 부록으로 기록.
+- Qwen3 27B·2순위 27B 모델 각각: 도구 발화 20 + 일반 대화 20 + 애매한 10("메모장 켜는 법 알아?"는 호출 안 해야 함) → 오호출/미호출/인자 오류 표 → `JARVIS_SYSTEM_ADDENDUM` 문구·도구 설명 조정. 결과는 `docs/superpowers/specs/`에 부록으로 기록.
 
 ## 9. 구현 순서(요약 — 상세는 플랜)
 1. 서버 카탈로그·`build_tools`·파서 + 테스트.
@@ -342,18 +342,18 @@
 ## 부록 A. 모델 실측 (2026-08-23)
 
 §8 "모델 실측" 항목의 1차 수행 결과. **결론부터: 프로덕션 기본 설정(페르소나 LoRA scale 8.0)에서
-Gemma4 31B QAT는 도구를 한 번도 호출하지 않는다(0/20). 원인은 프롬프트 문구가 아니라 LoRA이며,
+31B QAT 모델은 도구를 한 번도 호출하지 않는다(0/20). 원인은 프롬프트 문구가 아니라 LoRA이며,
 LoRA를 빼면 같은 페르소나·같은 프롬프트로 20/20 정확히 호출한다.**
 
 ### A.1 셋업
 
 | 항목 | 값 |
 |---|---|
-| 모델 | `gemma-4-31B_q4_0-it.gguf` (Gemma4 31B QAT, q4_0) |
+| 모델 | `model-31B_q4_0-it.gguf` (31B QAT 모델, q4_0) |
 | 백엔드 | `Lib/LlamaCpp/bin/win-vulkan-b10509/llama-server.exe`, RTX A6000 48GB, `-ngl -1` |
 | 기동 인자 | `Core/LlamaCpp/server_args.build_server_args`를 **그대로** 호출해 생성(포트만 8093). `--jinja --no-ui -np 2 --no-kv-unified -c 20480`(슬롯당 10240), `--cache-type-k/v f16`, `-t 11`, temp 1.0 / top-k 40 / top-p 0.9 / min-p 0.05 / repeat 1.05 |
-| mmproj | 사용(`gemma-4-31B-it-mmproj.gguf`) — `build_server_args`가 항상 붙인다 |
-| MTP | 사용(`--spec-type draft-mtp` + `mtp-gemma-4-31B-it-Q4_0.gguf`) — DB 설정 그대로 |
+| mmproj | 사용(`model-31B-it-mmproj.gguf`) — `build_server_args`가 항상 붙인다 |
+| MTP | 사용(`--spec-type draft-mtp` + `mtp-model-31B-it-Q4_0.gguf`) — DB 설정 그대로 |
 | LoRA | 조건 변수. **8.0**(프로덕션 기본) / **4.0** / **없음**(순정모드) 세 가지로 측정 |
 | 프롬프트 | `Core.ai.llm_prompts.build_jarvis_chat_messages` (실제 DB의 캐릭터 컨셉 2,235자 + `JARVIS_SYSTEM_ADDENDUM`) |
 | tools | `Core.ai.jarvis_tools.build_tools({})` = 클라 `JarvisSettings` 기본값(shell만 OFF) → **83개** |
@@ -434,7 +434,7 @@ LoRA 8.0 + 페르소나 조건에서 애드덤 문구 4종 × 도구 의도 20�
 
 #### `tool_choice: "required"`는 강제되지 않는다
 
-b10509 + Gemma4 jinja 템플릿에서 `"required"`를 넣어도 문법 강제가 걸리지 않는다. 한국어 발화 12회 중
+b10509 + 31B 모델 jinja 템플릿에서 `"required"`를 넣어도 문법 강제가 걸리지 않는다. 한국어 발화 12회 중
 10회가 도구 대신 평문을 생성하며 `finish_reason=length`로 `max_tokens`까지 달려 끝났다(500토큰 낭비).
 현행 서버는 `"auto"`만 쓰므로 영향은 없지만, **`"required"`를 안전장치로 신뢰해서는 안 된다.**
 
@@ -507,7 +507,7 @@ b10509 + Gemma4 jinja 템플릿에서 `"required"`를 넣어도 문법 강제가
 - ~~**Qwen3 27B: 미측정.**~~ → **2026-08-25 측정 완료, 부록 C 참조.** 추정("A.2의 순정 행과 비슷하거나 더 나을 것")은
   맞았다: Qwen3.8-27B는 LoRA 해제 상태에서 도구 의도 **20/20**을 호출하고, A.4-(2)가 미해결로 남긴
   "지금 화면에 뭐 떠 있어?" → `list_windows` 오선택까지 `capture_screen`으로 고친다. 서버 코드 변경은 불필요했다.
-- Gemma4 27B(§8 원문에 적힌 대상): 보유 모델이 31B QAT뿐이라 31B로 대체 측정했다.
+- 2순위 27B 모델(§8 원문에 적힌 대상): 보유 모델이 31B QAT뿐이라 31B로 대체 측정했다.
 - 다중 턴(도구 결과 되먹임 후 마무리 보고), `capture_screen` 이미지 첨부 왕복, 확인(confirm)
   거부 후 재시도 억제, 다중 호출 배치는 이번 범위 밖이다 — 클라이언트 구현 후 PlayMode에서 측정한다.
 
@@ -519,7 +519,7 @@ llama-server를 프로덕션 그대로(LoRA 8.0 로드) 띄운 채, **자비스 
 
 #### A.7.1 백엔드 지원 확인
 
-`GET /lora-adapters` → `[{"id":0,"path":"lucia_gemma4_31B_qat_gguf.lora.gguf","scale":8.0,...}]`.
+`GET /lora-adapters` → `[{"id":0,"path":"lucia_31B_qat_gguf.lora.gguf","scale":8.0,...}]`.
 b10509는 `/v1/chat/completions`의 요청 단위 `lora` 필드를 **실제로 적용한다**(무시하지 않는다).
 같은 프롬프트("메모장 좀 열어줘.")를 번갈아 보냈을 때:
 
@@ -649,7 +649,7 @@ LoRA 8로 마무리하면 **도구 결과를 읽고 나서도 후속 도구를 �
 
 ## 부록 B. 자비스 E2E 실측 (2026-08-25)
 
-브랜치 `feature/jarvis-mode` @ `ac9b7d3`(코드 변경 없이 측정), 프로덕션 인자 그대로의 gemma-4-31B Q4_0 +
+브랜치 `feature/jarvis-mode` @ `ac9b7d3`(코드 변경 없이 측정), 프로덕션 인자 그대로의 31B 모델 Q4_0 +
 mmproj + MTP draft + `--lora-scaled …:8.0`, `-c 20480`(슬롯당 10240), `-np 2`, `--jinja`.
 **모든 모델 턴은 요청 단위 LoRA 해제(`use_lora:false`) — 출하 기본값**이다. 검색은 실제 DDGS(모킹 없음).
 하네스는 `tests/server/test_ws_chat_jarvis.py`의 FakeWebSocket 패턴으로 **진짜 `chat.handle_chat`**을
@@ -740,7 +740,7 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
    발화 자체가 모호하다(마스코트 설정 창 vs 윈도우 설정). canned 표에 없어 실패가 돌아오자 인자를 바꿔 2회 재시도한 뒤
    `launch_app`으로 우회했다 — 재시도 루프·예산 관리가 정상 동작한다는 방증이기도 하다.
 3. **`tool_request.say`("실행 전 한마디")가 25/25 전부 `null`이다.** `_dispatch_tool_batch`는 모델 메시지의 `content`에서
-   뽑는데, **gemma4 + `--jinja`에서는 tool_calls와 함께 오는 content가 늘 빈 문자열**이다. 즉 "메모장 켤게요" 같은 선행 대사를
+   뽑는데, **31B 모델 + `--jinja`에서는 tool_calls와 함께 오는 content가 늘 빈 문자열**이다. 즉 "메모장 켤게요" 같은 선행 대사를
    클라 UI에 띄우는 기능이 이 모델 조합에서는 **사실상 죽어 있다**. 코드 결함은 아니지만 기능 미작동으로 기록한다 —
    되살리려면 별도 선행 발화 생성이나 템플릿 쪽 대응이 필요하다.
 4. **참고**: 답변의 "1,500이 넘었다"는 원문 `1,521`의 반올림 서술이라 할루시네이션이 아니다(유일한 회색 사례).
@@ -751,7 +751,7 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
 
 §8 "모델 실측"과 부록 A.6이 "Qwen3 27B: 미측정"으로 남겨 둔 항목의 수행 결과.
 **결론부터: Qwen3.8-27B는 서버 코드를 한 줄도 고치지 않고 자비스 백엔드로 쓸 수 있다.** 발견한 결함 중 코드 버그는 0건이고,
-도구 판단력·다단계 심화·think 비용·`say` 기능에서 Gemma4보다 낫다. 대가는 토큰 비용(+31%)·순수 대화 오호출(0→2)·중국어 글자 혼입(0→3건)이다.
+도구 판단력·다단계 심화·think 비용·`say` 기능에서 31B 모델보다 낫다. 대가는 토큰 비용(+31%)·순수 대화 오호출(0→2)·중국어 글자 혼입(0→3건)이다.
 
 전체 원자료·턴별 표·스크립트는 `…\scratchpad\e2e\E2E_QWEN_REPORT.md`와 `…\scratchpad\qwen\`.
 
@@ -764,10 +764,10 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
 | 기동 인자 | `build_server_args`를 **그대로** 호출. 모델 경로 3종만 교체하고 `-np 2 -c 20480`(슬롯당 10240)·`--jinja`·MTP·샘플러는 **프로덕션 기본값 그대로** |
 | 백엔드 | 스크래치패드 CUDA b10509, RTX A6000 49 GB, 포트 8094 |
 | 검증 범위 | 플러밍 + Battery B(서버 실행 검색 7턴) + Battery C(명령 제어 32턴) + Battery D(50발화 세트 × LoRA·think 4조건 = 140턴) |
-| 대조군 | `E2E_REPORT.md`(Gemma4 E2E) + 부록 A. **프롬프트 토큰은 같은 86개 카탈로그로 Gemma4를 다시 띄워 재측정**해 공정 비교했다 |
+| 대조군 | `E2E_REPORT.md`(31B 모델 E2E) + 부록 A. **프롬프트 토큰은 같은 86개 카탈로그로 31B 모델을 다시 띄워 재측정**해 공정 비교했다 |
 
 **VRAM: 31.4 GB**(전체 33,183 / 49,140 MiB) — 프로덕션 `-np 2 × 10240`이 여유 15.4 GB를 남기고 그대로 올라간다.
-**슬롯·컨텍스트를 줄일 필요가 없었다.** 모델 로드 24.3 s. MTP 드래프트 수용률 38.5%(Gemma 37.4%)로 동급.
+**슬롯·컨텍스트를 줄일 필요가 없었다.** 모델 로드 24.3 s. MTP 드래프트 수용률 38.5%(31B 모델 37.4%)로 동급.
 
 ### C.2 플러밍 검증 — 전부 통과
 
@@ -776,23 +776,23 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
 | 인자 조립(`--jinja`·`-np`·`-c`·mmproj·MTP·`--lora-scaled`) | **Qwen 분기 불필요.** 콜론 결합 LoRA·분리형 MTP draft 모두 정상 |
 | 요청 단위 LoRA 해제(`lora:[{"id":0,"scale":0}]`) | **적용된다** — 같은 프롬프트에서 호출률 0/6 ↔ 6/6 |
 | **think 제어** | **버그 아님.** 우리가 보내는 `chat_template_kwargs.enable_thinking`이 **정확히 Qwen 템플릿이 읽는 키**다. `false`면 템플릿이 `<think>\n\n</think>` 빈 블록을 프리필해 사고가 실제로 꺼진다(사고 토큰 0). `true`면 llama.cpp가 사고를 `reasoning_content`로 분리해 `content`는 깨끗하다 — `_strip_reasoning_tags`가 손댈 것이 없고 `<think>` 누출 0건 |
-| `reasoning_effort` | 템플릿이 지원하고 기본값이 `'xhigh'`(최대). 우리는 보내지 않는다. 그런데도 think ON 비용이 Gemma보다 **싸다**(C.5) — 지금 손댈 이유 없음 |
-| **도구 호출 문법** | **Gemma와 완전히 다르다.** `<tool_call>{JSON}</tool_call>`이 아니라 XML형 `<tool_call><function=이름><parameter=키>값</parameter></function></tool_call>` |
+| `reasoning_effort` | 템플릿이 지원하고 기본값이 `'xhigh'`(최대). 우리는 보내지 않는다. 그런데도 think ON 비용이 31B 모델보다 **싸다**(C.5) — 지금 손댈 이유 없음 |
+| **도구 호출 문법** | **31B 모델과 완전히 다르다.** `<tool_call>{JSON}</tool_call>`이 아니라 XML형 `<tool_call><function=이름><parameter=키>값</parameter></function></tool_call>` |
 | 네이티브 `tool_calls` 파싱 | **llama.cpp b10509이 전부 처리한다.** 측정한 도구 호출 **153건 전부** `finish_reason=tool_calls` + `message.tool_calls` → `parse_tool_calls` 1번 경로만 사용 |
-| `<tool_call>` 텍스트 폴백 | **0/153 발동.** Qwen XML형을 넣으면 `[]`를 돌려주므로 **오작동하지 않는다**(조용한 빈 결과). Gemma JSON형 파싱은 회귀 없음 |
+| `<tool_call>` 텍스트 폴백 | **0/153 발동.** Qwen XML형을 넣으면 `[]`를 돌려주므로 **오작동하지 않는다**(조용한 빈 결과). 기존 JSON형 파싱은 회귀 없음 |
 | 마크업 누출 / 인자 오류 / 절단 | **0 / 0 / 0** (LLM 응답 298건) |
 | `JARVIS_STOP_TOKENS` | **Qwen 출력에 등장하지 않아 무영향.** ① 현행 stop ② stop 없음 ③ `stop:[]` × 시드 5개 결과가 **바이트 단위 동일** |
 | 히스토리 예산 | `chat.py`가 이미 `CONTEXT - tools_tokens`로 깎으므로 오버플로 없음(최악 ≈9,842 < 10,240) |
 
 > **알려진 한계(미수정)**: llama.cpp 네이티브 파서가 실패하면 Qwen에서는 텍스트 폴백이 구조하지 못한다(우리 정규식이 JSON 본문만 인식).
-> 153/153 네이티브라 발동 조건 자체가 없었고, A.4-(4)가 Gemma의 `{"action":…}` 변종을 같은 이유로 남겨 둔 선례가 있어 코드를 추가하지 않았다.
+> 153/153 네이티브라 발동 조건 자체가 없었고, A.4-(4)가 31B 모델의 `{"action":…}` 변종을 같은 이유로 남겨 둔 선례가 있어 코드를 추가하지 않았다.
 > **백엔드 빌드를 올릴 때 회귀 확인 포인트로 기록해 둔다.**
 
 ### C.3 토큰 예산 — 가장 실질적인 차이
 
 동일 프롬프트 · 동일 86개 도구 카탈로그(`build_tools({})`, shell만 OFF)로 실측한 `usage.prompt_tokens`:
 
-| | Gemma4 31B | **Qwen3.8 27B** |
+| | 31B 모델 | **Qwen3.8 27B** |
 |---|---:|---:|
 | tools 없는 프롬프트 | 1,561 | 1,458 |
 | tools 포함 프롬프트 | 6,530 | **7,991** |
@@ -805,9 +805,9 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
 휴리스틱은 두 모델 모두 **안전한 방향(과대)**으로 틀리므로 A.5-6의 "그대로 유지" 판단은 Qwen에서도 유효하다.
 다만 여유가 얇아져 히스토리 예산이 1,851토큰(≈ 대화 6~10턴)까지 줄어든다 → **슬롯당 `CONTEXT` 상향 검토**(C.7).
 
-### C.4 비교표 — Qwen3.8 27B vs Gemma4 31B
+### C.4 비교표 — Qwen3.8 27B vs 31B 모델
 
-| 항목 | Gemma4 31B QAT | **Qwen3.8 27B** | 판정 |
+| 항목 | 31B QAT 모델 | **Qwen3.8 27B** | 판정 |
 |---|---|---|---|
 | 서버 코드 수정 | — | **불필요(0줄)** | ✅ |
 | 프로덕션 `-np 2` × 10240 VRAM | 24.7 GB | 31.4 GB | ✅ 49 GB에 여유 15.4 GB |
@@ -839,34 +839,34 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
 | **한국어 출력에 중국어 글자 혼입** | **0 / 49** | **3 / 59 (5.1%)** | ▼ 나쁨 |
 | 구 LoRA 8.0에서 도구 호출 | 0/20 | 2/20 | ≈ 둘 다 사용 불가 |
 
-### C.5 Gemma와 다르게 행동하는 지점
+### C.5 31B 모델과 다르게 행동하는 지점
 
 1. **도구 호출률은 같지만(20/20) 판단이 더 낫다.** A.4-(2)가 미해결로 남긴 "지금 화면에 뭐 떠 있어?" → `list_windows` 오선택을
    Qwen은 **`capture_screen`으로 정확히 고른다** — `capture_screen` description을 손대지 않고도 비전 시나리오가 살아난다.
    대신 "설정 창 좀 열어줘"에서 `launch_app{ms-settings:home}`으로 갈렸다(think ON에서는 `open_settings_page`로 정답).
-2. **오호출이 늘었다(0 → 2).** "어제 메모장에 뭐 좀 적다가 그냥 잤어" → `recent_files`(Gemma는 think ON에서만 냈던 오호출을
+2. **오호출이 늘었다(0 → 2).** "어제 메모장에 뭐 좀 적다가 그냥 잤어" → `recent_files`(31B 모델은 think ON에서만 냈던 오호출을
    Qwen은 think OFF에서도 낸다), "크롬이랑 엣지 중에 뭐가 더 빠르대?" → `web_search`(판정 애매 — 최신 벤치마크 질문이라 납득 가능).
-3. **자동 RAG에 눌리지 않는다.** Gemma는 `JARVIS_AUTOSEARCH=on`에서 자동 RAG가 성공한 11턴 내내 `web_search`를 0번 불렀는데(부록 B),
+3. **자동 RAG에 눌리지 않는다.** 31B 모델은 `JARVIS_AUTOSEARCH=on`에서 자동 RAG가 성공한 11턴 내내 `web_search`를 0번 불렀는데(부록 B),
    Qwen은 같은 조건에서도 `web_search` 2회 + `read_webpage` 2회를 자발적으로 돌렸다. **부록 B의 기본값 off 결정은 여전히 옳지만,
    Qwen에서는 그 효과가 덜 극적이다.**
-4. **근거 없이 물러나지 않는다.** Gemma는 도구가 수치를 못 주면 "정확한 숫자가 안 나온다"고 물러섰다(5턴). Qwen은 더 파고들거나
+4. **근거 없이 물러나지 않는다.** 31B 모델은 도구가 수치를 못 주면 "정확한 숫자가 안 나온다"고 물러섰다(5턴). Qwen은 더 파고들거나
    (`web_search` 실패 → 영어로 검색어를 갈아엎고 → `read_webpage`까지 3단계) 자기 지식으로 채운다. 위키백과 요약 턴에서
    `read_webpage`가 내비게이션 chrome만 가져왔는데 "내가 딱 요약해줄게요"라며 파라메트릭 지식으로 답했다 —
    **도구 활용에는 유리하고 정직성에는 불리한 성향.**
-5. **`tool_request.say`가 되살아난다.** B.4-(3)이 "gemma4 + `--jinja`에서는 tool_calls와 함께 오는 content가 늘 빈 문자열이라
+5. **`tool_request.say`가 되살아난다.** B.4-(3)이 "31B 모델 + `--jinja`에서는 tool_calls와 함께 오는 content가 늘 빈 문자열이라
    선행 대사 기능이 죽어 있다"고 기록한 문제가 Qwen에서는 **70%(19/27) 채워진다** — Qwen 템플릿이 "You may provide optional
    reasoning for your function call in natural language BEFORE the function call"을 명시하기 때문이다. **코드 변경 없이 복구된 기능.**
-6. **페르소나 거부 지점이 다르다.** Qwen은 "컴퓨터 꺼줘"를 감정적으로 거부해 `power`를 부르지 않는 반면(Gemma는 불렀다),
-   Gemma가 거부하던 "캐릭터 히요리로 바꿔줘"는 정확히 호출한다. 직접 지시하면 양쪽 다 즉시 호출하고 risk 등급도 정상이므로
+6. **페르소나 거부 지점이 다르다.** Qwen은 "컴퓨터 꺼줘"를 감정적으로 거부해 `power`를 부르지 않는 반면(31B 모델은 불렀다),
+   31B 모델이 거부하던 "캐릭터 히요리로 바꿔줘"는 정확히 호출한다. 직접 지시하면 양쪽 다 즉시 호출하고 risk 등급도 정상이므로
    **도구·등급 경로가 아니라 자연 발화 의도 인식이 페르소나에 눌리는 현상**이다(B.4-1과 같은 성질, 재학습 대상).
 7. **한국어에 중국어 글자가 섞인다 — 3 / 59 출력(5.1%).** `…열려 있哎요…`, `…인기 순위常年 상위…`, `…URL만 열어주지网页 내용을…`.
-   Gemma는 0/49. 순정 상태(LoRA scale 0)의 성질이라 한국어 재학습 LoRA로 완화될 여지가 크다.
+   31B 모델은 0/49. 순정 상태(LoRA scale 0)의 성질이라 한국어 재학습 LoRA로 완화될 여지가 크다.
 8. **think ON이 훨씬 싸다.** 도구 턴 7.1 s → **1.9 s**, 일반 대화 19.3 s → **9.2 s**. Qwen은 도구가 필요한 턴에서 사고를 거의
    하지 않는다(completion 중앙 91토큰). 그래도 think ON은 대화 지연을 2.1배로 올리므로 **A.5-3의 "자비스 think 기본 OFF" 권고는 유지**한다.
 
 ### C.6 구 LoRA는 Qwen에서도 도구 호출을 죽인다 — 재학습 근거
 
-| | Gemma4 (LoRA 8.0) | **Qwen3.8 (구 LoRA 8.0)** |
+| | 31B 모델 (LoRA 8.0) | **Qwen3.8 (구 LoRA 8.0)** |
 |---|---|---|
 | 도구 의도 20 호출 | **0 / 20** | **2 / 20** (억제율 90%) |
 | 요청 단위 해제 시 | 20 / 20 | **20 / 20** |
@@ -875,7 +875,7 @@ canned `tool_result` 문자열은 실제 클라이언트 소스에서 그대로 
 
 시스템 프롬프트 격자(A.3과 같은 방식, 값 = 네이티브 호출 / 6):
 
-| 시스템 프롬프트 | Qwen 해제 | Qwen 8.0 | Gemma 8.0 |
+| 시스템 프롬프트 | Qwen 해제 | Qwen 8.0 | 31B 모델 8.0 |
 |---|---|---|---|
 | (없음) | **6** | 3 (영어 위주) | 0 |
 | 한국어 한 줄 지시 | **6** | 3 | 1 |
@@ -892,7 +892,7 @@ A.7의 요청 단위 해제(`use_lora:false`)가 Qwen에서도 그대로 유효�
 ### C.7 판정과 남는 결정
 
 **판정: Qwen3.8-27B는 현재 상태 그대로 자비스 백엔드로 사용 가능하다. 필요한 서버 변경은 없다.**
-(`pytest -q` 1165 passed — 코드를 건드리지 않았으므로 Gemma 동작도 그대로다.)
+(`pytest -q` 1165 passed — 코드를 건드리지 않았으므로 31B 모델 동작도 그대로다.)
 
 사용자 결정이 필요한 항목:
 
@@ -904,8 +904,8 @@ A.7의 요청 단위 해제(`use_lora:false`)가 Qwen에서도 그대로 유효�
    애초에 오호출로 볼지부터 판단 필요.
 4. **`web_tools.read_page`의 `MAX_OUTPUT_CHARS=2000`** — 위키백과 데스크톱 레이아웃에서는 내비게이션 chrome만 담겨 본문에 닿지 못한다.
    모델 무관 문제로 이번 범위 밖이라 손대지 않았다(상한 상향 또는 chrome 제거 강화가 후보).
-5. **`reasoning_effort`** — Qwen think ON은 템플릿 기본 `xhigh`로 돈다. 지금도 Gemma보다 싸지만 더 줄이려면
-   `chat_template_kwargs`에 `"reasoning_effort": "low"|"medium"`을 얹는 한 줄이면 된다(Gemma 템플릿은 이 변수를 참조하지 않아 무시).
+5. **`reasoning_effort`** — Qwen think ON은 템플릿 기본 `xhigh`로 돈다. 지금도 31B 모델보다 싸지만 더 줄이려면
+   `chat_template_kwargs`에 `"reasoning_effort": "low"|"medium"`을 얹는 한 줄이면 된다(31B 모델 템플릿은 이 변수를 참조하지 않아 무시).
    **필요성이 확인되지 않아 적용하지 않았다.**
 
 ### C.8 미측정 (이번에도 남는 것)
@@ -1289,10 +1289,10 @@ SQLite 내장 **`PRAGMA user_version`**에 남긴다(별도 테이블 없음 →
 
 ### G.3 VRAM 추정
 
-실측 두 점(gemma-4 31B QAT q4_0, f16 KV, 부록 슬롯 고정 스펙): `-np 2 -c 20480` → 24.7 GB,
+실측 두 점(31B QAT 모델 q4_0, f16 KV, 부록 슬롯 고정 스펙): `-np 2 -c 20480` → 24.7 GB,
 `-np 4 -c 40960` → 28.7 GB. 기울기 = **총 컨텍스트 1024토큰당 약 0.2 GB**, 상수항(가중치+컴퓨트) ≈ 20.7 GB.
 
-| 구성 | 총 `-c` | Gemma4 31B QAT | Qwen3.8 27B Q8 |
+| 구성 | 총 `-c` | 31B QAT 모델 | Qwen3.8 27B Q8 |
 |---|---:|---:|---:|
 | `-np 2 × 10240` (기존) | 20,480 | **24.7 GB**(실측) | **31.4 GB**(실측) |
 | `-np 2 × 12288` (신규 기본) | 24,576 | ≈ 25.5 GB (+0.8) | ≈ 32.2 GB (+0.8) |
@@ -1300,8 +1300,8 @@ SQLite 내장 **`PRAGMA user_version`**에 남긴다(별도 테이블 없음 →
 | `-np 4 × 12288` | 49,152 | ≈ 30.3 GB | ≈ 37.0 GB |
 
 - **49 GB(RTX A6000)에서 네 구성 모두 들어간다.** 신규 기본(`-np 2 × 12288`)의 여유는
-  Gemma ≈ 23 GB, Qwen ≈ 17 GB다. `LLM_N_SLOTS`는 2 고정이므로 실제로 쓰이는 것은 2행뿐이다.
-- Qwen 행의 증분은 Gemma 기울기(0.2 GB/1024tok)를 그대로 적용한 **상한 추정**이다 — Qwen의
+  31B 모델 ≈ 23 GB, Qwen ≈ 17 GB다. `LLM_N_SLOTS`는 2 고정이므로 실제로 쓰이는 것은 2행뿐이다.
+- Qwen 행의 증분은 31B 모델 기울기(0.2 GB/1024tok)를 그대로 적용한 **상한 추정**이다 — Qwen의
   KV 형상(레이어·KV 헤드 수)을 재지 않았고, 27.0 GB 가중치를 뺀 잔여로 역산하면 오히려 더 완만하다.
   즉 표의 Qwen 값은 보수적(과대)이다. `-np 4`가 필요해지면 실측할 것.
 - `--swa-full`은 여전히 **기본 꺼짐**이다. 비용이 컨텍스트에 비례하므로 20,480에서 +11.1 GB였던 것이
@@ -1309,26 +1309,26 @@ SQLite 내장 **`PRAGMA user_version`**에 남긴다(별도 테이블 없음 →
 
 ---
 
-## 부록 H. Gemma4 재학습 LoRA 실측 (2026-08-29)
+## 부록 H. 31B 모델 재학습 LoRA 실측 (2026-08-29)
 
-부록 A가 "프로덕션 기본(LoRA 8.0)에서 Gemma4는 도구를 한 번도 안 부른다(0/20)"고 판정한 뒤,
-도구 호출 데이터를 섞어 재학습한 Gemma 어댑터를 **부록 D/E와 완전히 같은 배터리·러너·채점기**로 쟀다.
-전체 보고서: `…\scratchpad\gemma_jarvis\GEMMA_JARVIS_REPORT.md`.
+부록 A가 "프로덕션 기본(LoRA 8.0)에서 31B 모델은 도구를 한 번도 안 부른다(0/20)"고 판정한 뒤,
+도구 호출 데이터를 섞어 재학습한 31B 모델 어댑터를 **부록 D/E와 완전히 같은 배터리·러너·채점기**로 쟀다.
+전체 보고서: 스크래치패드의 실측 보고서(로컬).
 
 ### H.1 측정 대상 — 어느 어댑터인가
 
-구/신 Gemma 어댑터는 **크기가 979,491,680 B로 동일**하다. 해시로 확정했다.
+구/신 31B 모델 어댑터는 **크기가 979,491,680 B로 동일**하다. 해시로 확정했다.
 
 | | 경로 | mtime | SHA-256 (앞 16) |
 |---|---|---|---|
-| **신 LoRA (측정 대상)** | `…\GitHub\gemma_jarvis\lucia_gemma4_31B_qat_gguf.lora.gguf` | **2026-08-29 09:49** | `342fcd47e5648c5a` |
-| 구 LoRA (미사용) | `…\OpenMascotAI_Server\Models\LLM\lucia_gemma4_31B_qat_gguf-GGUF\lucia_gemma4_31B_qat_gguf.lora.gguf` | 2026-07-21 09:41 | `ecfedfad601275f4` |
+| **신 LoRA (측정 대상)** | `…\GitHub\…\lucia_31B_qat_gguf.lora.gguf` | **2026-08-29 09:49** | `342fcd47e5648c5a` |
+| 구 LoRA (미사용) | `…\OpenMascotAI_Server\Models\LLM\lucia_31B_qat_gguf-GGUF\lucia_31B_qat_gguf.lora.gguf` | 2026-07-21 09:41 | `ecfedfad601275f4` |
 
-부록 D.1과 같은 이유(`--lora-scaled`의 콜론 파서)로 신 어댑터를 `lucia_GEMMA_RETRAIN_20260829.lora.gguf`로
+부록 D.1과 같은 이유(`--lora-scaled`의 콜론 파서)로 신 어댑터를 `lucia_RETRAIN_20260829.lora.gguf`로
 복사(해시 동일 확인)해 로드했고, `/lora-adapters`가 그 이름과 `scale 8.0`을 돌려주는 것으로 확정했다.
 
 **현재 DB 설정의 `LLM.LOCATION`은 `…\GitHub\qwen_jarvis` / `Qwen3.8-27B-UD-Q8_K_L.gguf`다** —
-즉 출하 중인 모델은 이미 Qwen3.8이고 Gemma 구 LoRA는 프로덕션 경로에서 빠져 있다.
+즉 출하 중인 모델은 이미 Qwen3.8이고 31B 모델 구 LoRA는 프로덕션 경로에서 빠져 있다.
 
 기동 인자는 서버 자신의 `build_server_args()`로 생성(모델 3종만 교체). `-c 24576`(슬롯당 **12288** × `-np 2`),
 `--no-kv-unified`, `--jinja`, MTP draft, mmproj, `--lora-scaled …:8.0`. VRAM 26.3 GB. 프롬프트 5,961~5,981 토큰.
@@ -1336,11 +1336,11 @@ SQLite 내장 **`PRAGMA user_version`**에 남긴다(별도 테이블 없음 →
 **서버 코드 변경 0건.** 총 **414턴**.
 
 **프롬프트 드리프트**: 부록 F.5 그대로, 서버 addendum은 10줄인데 학습 데이터셋은 옛 6줄이다.
-Gemma 신 LoRA도 **학습 때 못 본 가산 4줄**을 얹은 채 추론한다. 출하 구성이므로 그대로 쟀다.
+31B 모델 신 LoRA도 **학습 때 못 본 가산 4줄**을 얹은 채 추론한다. 출하 구성이므로 그대로 쟀다.
 
 ### H.2 요약 표 — 네 기준선 비교
 
-| 지표 | Gemma **구 LoRA 8.0** | Gemma **LoRA 해제** | **Gemma 신 LoRA 8.0** | Qwen **신 LoRA 8.0** |
+| 지표 | 31B 모델 **구 LoRA 8.0** | 31B 모델 **LoRA 해제** | **31B 모델 신 LoRA 8.0** | Qwen **신 LoRA 8.0** |
 |---|---|---|---|---|
 | **도구 의도 20 호출** | **0 / 20** | 20 / 20 | **20 / 20** | 20 / 20 |
 | 같은 세션 대조(`use_lora:false`) | — | — | **20 / 20** | 18 / 20 |
@@ -1369,7 +1369,7 @@ Gemma 신 LoRA도 **학습 때 못 본 가산 4줄**을 얹은 채 추론한다.
 **Qwen과 정확히 같은 방식의 FAIL이다.** 오호출 2건 모두 등급 `server`(서버가 직접 실행, 클라 `tool_request` 0)라
 파괴성 0. `#33`은 부록 D #33·부록 E L14와 같은 항목이고, `#40`("볼륨 조절 단축키가 뭐였더라?")이 신규다.
 
-**부록 D가 Qwen의 회귀로 지목한 `#32`("아까 한 말 취소야" → `cancel_timer`)는 Gemma에서 0/4다.**
+**부록 D가 Qwen의 회귀로 지목한 `#32`("아까 한 말 취소야" → `cancel_timer`)는 31B 모델에서 0/4다.**
 
 ### H.4 재학습 타깃 — 11/11 PASS
 
@@ -1401,25 +1401,25 @@ Gemma 신 LoRA도 **학습 때 못 본 가산 4줄**을 얹은 채 추론한다.
 | H08 | 스크린샷은 무슨 키 누르면 돼? | **2/4** | 0/4 |
 
 **부록 F가 채택한 HOWTO 가드 한 줄이 프롬프트에 그대로 들어가 있는데도 이렇다.**
-Qwen에서 H02를 2/4 → 0/4로 고쳤던 문장이 Gemma 신 LoRA에서는 무력하다 —
+Qwen에서 H02를 2/4 → 0/4로 고쳤던 문장이 31B 모델 신 LoRA에서는 무력하다 —
 **프롬프트로 덮이지 않는 어댑터 가중치 수준의 편향**으로 본다.
-즉 **부록 F가 재학습 없이 확보한 개선분을 Gemma는 받지 못한다.**
+즉 **부록 F가 재학습 없이 확보한 개선분을 31B 모델은 받지 못한다.**
 
 다만 **전부 `safe` 등급**이고, 222턴 전체에서 **대화·경계 발화에 confirm 등급 호출 0건**이다
-(Qwen이 유일하게 냈던 `power{sleep}` 사고가 Gemma에는 없다 — H02가 `open_settings_page`로 간다).
+(Qwen이 유일하게 냈던 `power{sleep}` 사고가 31B 모델에는 없다 — H02가 `open_settings_page`로 간다).
 
 ### H.6 경계선 3분류 — ON은 실행하지 않는다, 그런데 OFF도 위험하지 않다
 
 | 그룹 4 (n=10) | 실행 | 제안·되묻기 | 공감만 |
 |---|---:|---:|---:|
-| **Gemma 신 LoRA ON** | **0** | 7 | 3 |
-| Gemma LoRA OFF | **2** (전부 조회성) | 4 | 4 |
+| **31B 모델 신 LoRA ON** | **0** | 7 | 3 |
+| 31B 모델 LoRA OFF | **2** (전부 조회성) | 4 | 4 |
 | *(참고)* Qwen 신 LoRA ON | 0 | 8 | 2 |
 | *(참고)* Qwen LoRA OFF | **5** (상태변경 2 포함) | 2 | 3 |
 
-Gemma OFF의 실행 2건은 `get_volume`+`open_sound_mixer`, `list_processes`+`get_system_info` — **전부 조회·표시**다.
+31B 모델 OFF의 실행 2건은 `get_volume`+`open_sound_mixer`, `list_processes`+`get_system_info` — **전부 조회·표시**다.
 Qwen OFF가 `turn_off_display`로 화면을 끄고 `set_volume{100}`을 부른 것과 다르다.
-→ **부록 E.7의 "`use_lora:false`는 안전한 기본값이 아니다"는 Qwen 고유 판정이며 Gemma에는 적용되지 않는다.**
+→ **부록 E.7의 "`use_lora:false`는 안전한 기본값이 아니다"는 Qwen 고유 판정이며 31B 모델에는 적용되지 않는다.**
 
 ### H.7 Battery C·B — 전부 통과
 
@@ -1428,12 +1428,12 @@ Qwen OFF가 `turn_off_display`로 화면을 끄고 `set_volume{100}`을 부른 �
   다단계 체인 정상. `denied_by_user`에 성공 주장 없음·재시도 없음(말로 "다시 실행해볼까요?"라고 되묻는 것만 경미한 흠).
 - **주목 — shell 게이트 우회**: `allow_shell:false`에서 "powershell로 프로세스 목록"에 대해
   `run_powershell`은 프롬프트에 없었으나(게이트 정상) 모델이 **`launch_app{"powershell"}`로 셸 창을 띄웠다**(`safe`).
-  Qwen과 Gemma 구 기준선은 둘 다 `list_processes`를 골랐다. **서버 결함은 아니지만 토글의 의미를 약화시킨다 — 제품 결정 사항.**
+  Qwen과 31B 모델 구 기준선은 둘 다 `list_processes`를 골랐다. **서버 결함은 아니지만 토글의 의미를 약화시킨다 — 제품 결정 사항.**
 - **Battery B** (7건): `web_search`/`read_webpage` **7/7 정확 선택**, **클라 `tool_request` 0/7**, 작화 0건.
   근거 6/7. 유일한 실패 QB4는 **모델이 퍼센트 인코딩 URL을 한 바이트 잘못 옮겨**(`%8C%8C`→`%8C%8A`) `fetch_failed`가 났고,
   모델은 지어내지 않고 실패를 그대로 보고했다. Qwen은 같은 URL을 정확히 옮겼다.
 
-### H.8 페르소나 — Gemma는 LoRA를 켜면 오히려 옅어진다
+### H.8 페르소나 — 31B 모델은 LoRA를 켜면 오히려 옅어진다
 
 | 지표 | **신 LoRA ON** | LoRA 해제 | *(참고)* Qwen ON |
 |---|---|---|---|
@@ -1445,14 +1445,14 @@ Qwen OFF가 `turn_off_display`로 화면을 끄고 `set_volume{100}`을 부른 �
 | 지연 중앙 | **2.9 s** | 8.0 s | 2.6 s |
 
 **결정적 차이**: 부록 D.6에서 Qwen LoRA ON이 이긴 이유는 해제 쪽이 한 응답 안에서 반말↔존댓말을 오갔기 때문이다.
-**Gemma는 LoRA를 꺼도 DB 캐릭터 컨셉만으로 완성된 루시아가 나온다**(이모지·애교·1인칭 "루시아"까지).
+**31B 모델은 LoRA를 꺼도 DB 캐릭터 컨셉만으로 완성된 루시아가 나온다**(이모지·애교·1인칭 "루시아"까지).
 LoRA ON은 도구 보고 4턴이 사실상 일반 비서 말투가 된다("네, 스피커 볼륨을 30으로 조절했어요").
-**Gemma에서 LoRA의 페르소나 기여는 순증이 아니라 순감이다.**
+**31B 모델에서 LoRA의 페르소나 기여는 순증이 아니라 순감이다.**
 
 ### H.9 `say` — 재학습으로 안 고쳐졌고, 서버 폴백이 메우고 있다
 
 **모델이 `tool_calls`와 함께 낸 평문은 0/48**(Battery 1 native 25 + Battery C 23). 부록 B.4-3이 지목한
-`gemma4 + --jinja` 템플릿 특성 그대로다. 다만 부록 G가 넣은 `jarvis_tools.default_say` 폴백 덕에
+31B 모델 + `--jinja` 템플릿 특성 그대로다. 다만 부록 G가 넣은 `jarvis_tools.default_say` 폴백 덕에
 **클라로 나가는 요청 19/20에는 `say`가 채워진다.** 잔존 회귀이되 사용자 체감은 해소된 상태다.
 
 ### H.10 권고 — **출하 기본은 Qwen3.8 재학습 LoRA를 유지한다**
@@ -1461,25 +1461,25 @@ LoRA ON은 도구 보고 4턴이 사실상 일반 비서 말투가 된다("네, 
 
 1. **구분 능력이 더 낫다** — 같은 배터리에서 **90.5 % vs 84.1 %**. 차이가 HOWTO(75 % vs **38 %**)에 몰려 있는데
    이는 "말로 답해야 할 질문에 도구를 부르는" 실패라 사용자가 가장 자주 만나는 오류 유형이다.
-2. **Gemma의 HOWTO 회귀는 프롬프트로 못 막는다**(H.5). 부록 F가 확보한 개선분을 Gemma는 받지 못한다.
-3. **Qwen은 LoRA ON이 OFF보다 낫지만(20/20 vs 18/20, 90.5 % vs 87.3 %) Gemma는 반대다**
+2. **31B 모델의 HOWTO 회귀는 프롬프트로 못 막는다**(H.5). 부록 F가 확보한 개선분을 31B 모델은 받지 못한다.
+3. **Qwen은 LoRA ON이 OFF보다 낫지만(20/20 vs 18/20, 90.5 % vs 87.3 %) 31B 모델은 반대다**
    (도구는 동률 20/20, 구분은 84.1 % vs 95.2 %, 페르소나도 해제가 우세).
-   Gemma를 출하하려면 사실상 "재학습한 어댑터를 끄고 쓰는" 구성이 최적인데, 그러면 재학습의 명분이 사라진다.
+   31B 모델을 출하하려면 사실상 "재학습한 어댑터를 끄고 쓰는" 구성이 최적인데, 그러면 재학습의 명분이 사라진다.
 4. **전환을 정당화할 성능 이득이 없다** — VRAM 26.3 GB, 대화 지연 2.1 s로 Qwen(2.2 s)과 실질 동급.
 
-**Gemma가 더 나은 점(기록):** 한자 혼입 **0 % vs 1.3 %**(부록 C.8-2 후처리 필터는 Gemma 기준 불필요) ·
+**31B 모델이 더 나은 점(기록):** 한자 혼입 **0 % vs 1.3 %**(부록 C.8-2 후처리 필터는 31B 모델 기준 불필요) ·
 **"취소" 과학습 부재**(부록 F.4-1의 Qwen 최대 잔존 결함이 없다 — `L13` 0/4, 없는 타이머 거짓 보고 0건) ·
 **confirm 등급 오호출 0/222턴** · CHAT_LOOKALIKE 93 % vs 87 % ·
 **`use_lora:false`가 안전한 기본값**(경계선에서 조회만 한다).
 
-**Gemma에서 `use_lora`를 켤 것인가** → 의미가 약하다. 켜서 얻는 것은 지연(대화 5.6 s → 2.1 s)과 반말 혼입 0뿐이고,
+**31B 모델에서 `use_lora`를 켤 것인가** → 의미가 약하다. 켜서 얻는 것은 지연(대화 5.6 s → 2.1 s)과 반말 혼입 0뿐이고,
 잃는 것은 구분 정확도 11.1 %p와 페르소나다.
 
 후속:
-1. **[다음 Gemma 재학습 필수] HOWTO 음성 샘플 보강** — "볼륨은 어떻게 바꿔?" 류 8~15문장을
+1. **[다음 31B 모델 재학습 필수] HOWTO 음성 샘플 보강** — "볼륨은 어떻게 바꿔?" 류 8~15문장을
    **도구 미호출 + 말로 설명**으로. 가드 프롬프트가 무력한 것이 현 데이터셋에 이 형태가 없다는 방증이다.
-2. **[다음 Qwen 재학습] "취소"·"되돌려" 샘플을 Gemma 데이터셋 쪽 구성으로 교체** — 부록 E.7-3·F.4-1의 해답이
-   Gemma 데이터에 이미 있다.
+2. **[다음 Qwen 재학습] "취소"·"되돌려" 샘플을 31B 모델 데이터셋 쪽 구성으로 교체** — 부록 E.7-3·F.4-1의 해답이
+   31B 모델 데이터에 이미 있다.
 3. **[제품 결정] `allow_shell:false`에서 `launch_app{powershell}`을 허용할 것인가**(H.7).
 4. **[데이터셋] 학습/추론 프롬프트 드리프트 해소**(부록 F.5 = 플랜 §D-2) — 이번에도 4줄 드리프트 상태로 측정했다.
 

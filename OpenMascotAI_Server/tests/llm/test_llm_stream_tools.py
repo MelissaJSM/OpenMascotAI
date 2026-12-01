@@ -153,17 +153,6 @@ def test_unclosed_think_tail_with_toolcall_text_suppressed(monkeypatch):
     assert "<tool_call>" in msg["content"]     # 폴백 파서용 원문은 유지
 
 
-def test_think_filter_reused_by_chat_stream(monkeypatch):
-    """_ThinkFilter 추출 후에도 기존 채팅 스트리밍의 think 동작이 유지된다(회귀 앵커)."""
-    monkeypatch.setattr(llm_handler, "_build_chat_messages",
-                        lambda *a, **k: [{"role": "user", "content": "hi"}])
-    _patch(monkeypatch, [_sse_delta({"content": "<|channel>thought 궁리"}),
-                         _sse_delta({"content": "<channel|>진짜 "}),
-                         _sse_delta({"content": "답변."}), _DONE])
-    out = list(llm_handler.generate_chat_response_stream("hi", [], "", use_think=True))
-    assert "".join(out) == "진짜 답변."
-
-
 def test_assembler_keeps_extra_content_thought_signature():
     """Gemini 3(OpenAI 호환)는 도구 호출 델타에 extra_content.google.thought_signature를 싣고, 되먹일 때 이게
     없으면 400(2026-09-11 실측). 최초 델타의 extra_content를 보존한다."""

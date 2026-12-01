@@ -19,8 +19,8 @@ def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
     그 경로를 설정 디렉토리로 취급하다가 "not a valid JSON file" 오류로 실패한다.
     """
     monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(server_config.LLM, "LOCATION", "/models/gemma-4-12b")
-    monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "gemma-4-12b-it-qat-q4_0.gguf")
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "/models/qwen3.8-27b")
+    monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "Qwen3.8-27B-UD-Q4_K_XL.gguf")
 
     captured = {}
 
@@ -34,24 +34,24 @@ def test_init_tokenizer_uses_gguf_file_argument(monkeypatch):
 
     llm_handler.init_tokenizer()
 
-    assert captured["gguf_file"] == "gemma-4-12b-it-qat-q4_0.gguf", (
+    assert captured["gguf_file"] == "Qwen3.8-27B-UD-Q4_K_XL.gguf", (
         "gguf_file 인자로 GGUF 파일명을 넘기지 않으면 GGUF 내장 토크나이저를 찾지 못한다."
     )
-    assert captured["path"] == "/models/gemma-4-12b", (
+    assert captured["path"] == "/models/qwen3.8-27b", (
         "from_pretrained의 첫 인자는 폴더+파일명을 이어붙인 경로가 아니라 모델 폴더여야 한다."
     )
     assert llm_payload.GLOBAL_TOKENIZER is not None
 
 
 def test_init_tokenizer_falls_back_gracefully_on_unsupported_gguf_architecture(monkeypatch, capsys):
-    """transformers가 아직 지원하지 않는 GGUF 아키텍처(예: gemma4)를 만나도
+    """transformers가 아직 지원하지 않는 GGUF 아키텍처를 만나도
     서버가 죽지 않고 GLOBAL_TOKENIZER가 None으로 남아 기존 폴백 경로를 타야 한다."""
     monkeypatch.setattr(llm_payload, "GLOBAL_TOKENIZER", None)
-    monkeypatch.setattr(server_config.LLM, "LOCATION", "/models/gemma-4-12b")
-    monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "gemma-4-12b-it-qat-q4_0.gguf")
+    monkeypatch.setattr(server_config.LLM, "LOCATION", "/models/qwen3.8-27b")
+    monkeypatch.setattr(server_config.LLM, "LOCATION_MODEL", "Qwen3.8-27B-UD-Q4_K_XL.gguf")
 
     def raise_unsupported(path, *args, **kwargs):
-        raise ValueError("GGUF model with architecture gemma4 is not supported yet.")
+        raise ValueError("GGUF model with architecture qwen35 is not supported yet.")
 
     monkeypatch.setattr(llm_payload, "_auto_tokenizer_cls",
                         lambda: SimpleNamespace(from_pretrained=raise_unsupported))
@@ -75,40 +75,6 @@ def test_init_tokenizer_skips_when_transformers_missing(monkeypatch, capsys):
 
     assert llm_payload.GLOBAL_TOKENIZER is None
     assert "transformers 미설치" in capsys.readouterr().out
-
-
-def test_strip_reasoning_tags_removes_entire_thought_block_content():
-    """think 모드가 켜지면 Gemma-4는 실제로 <|channel>thought ... <channel|> 블록 안에
-    사고 과정 전체를 생성한다. 태그 문자열만 지우면 그 안의 사고 내용(초안, 페르소나 분석
-    등)이 최종 답변 앞에 그대로 남아 사용자에게 노출된다.
-
-    회귀 재현: 기존 코드는 "<|channel>thought"/"<channel|>" 문자열만 치환하고, 그 사이의
-    실제 사고 내용은 지우지 않는다.
-    """
-    raw = (
-        "<|channel>thought\n"
-        "The user is checking if the AI persona is active.\n"
-        "*Drafting the content:* ...\n"
-        "<channel|>"
-        "서버 테스트? 멜리사니이임~! 지금 저를 무슨 기계 부품 취급하는 거예요?"
-    )
-
-    cleaned = llm_handler._strip_reasoning_tags(raw)
-
-    assert "Drafting the content" not in cleaned
-    assert "checking if the AI persona" not in cleaned
-    assert cleaned == "서버 테스트? 멜리사니이임~! 지금 저를 무슨 기계 부품 취급하는 거예요?"
-
-
-def test_strip_reasoning_tags_still_strips_standalone_legacy_tags():
-    raw = "<bos>안녕<end_of_turn><eos>"
-    cleaned = llm_handler._strip_reasoning_tags(raw)
-    assert cleaned == "안녕"
-
-
-def test_strip_reasoning_tags_noop_when_no_thinking_present():
-    raw = "그냥 평범한 답변이에요."
-    assert llm_handler._strip_reasoning_tags(raw) == raw
 
 
 def test_build_chat_messages_injects_memory_block_into_system(monkeypatch):

@@ -252,7 +252,7 @@ async def _finish_chat_stream(result: _ChatStreamResult) -> None:
     if was_cancelled or result.stream_err is not None:
         full_text = " ".join(result.emitter.emitted)       # 클라가 실제로 받은 데까지만 (스펙 §7)
     else:
-        full_text = (llm_handler._strip_reasoning_tags(result.raw_text or "")
+        full_text = ((result.raw_text or "").strip()
                      or " ".join(result.emitter.emitted))
     cs._log_llm_reply(full_text, cancelled=was_cancelled)
 

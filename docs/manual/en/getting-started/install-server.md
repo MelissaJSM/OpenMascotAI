@@ -113,7 +113,7 @@ If you turn the voice on without this step, the server stops while starting and 
 
 ## Choose a chat model
 
-The chat model is downloaded separately. In the same **Downloads** tab, open the 'Chat models' sub-tab and pick a size that fits your graphics memory. While no chat model is downloaded, [Go download a chat model] on step ② of 'First-time setup' opens this sub-tab directly. The table on the [Downloads](../server/library.md#chat-models) page tells you which one. The character style (LoRA), which gives the character its way of talking, is on the 'Character style (LoRA)' sub-tab; download the one of the same size after the model. Rows marked `Not uploaded yet` have no files uploaded yet and cannot be downloaded for now. Until then, add a model you obtained yourself or use an [external service](../server/api-mode.md).
+The chat model is downloaded separately. In the same **Downloads** tab, open the 'Qwen3.8 27B' sub-tab and pick one size that fits your graphics memory (even the smallest, 4-bit, needs around 24GB). While no chat model is downloaded, [Go download a chat model] on step ② of 'First-time setup' opens this sub-tab directly. The table on the [Downloads](../server/library.md#chat-models) page tells you which one. If your graphics memory is short, add a smaller model you obtained yourself or use an [external service](../server/api-mode.md). The character style (LoRA), which gives the character its way of talking, is on the 'Character style (LoRA)' sub-tab; download the row of the same size after the model (currently Hiyori's style). Without one, the character talks in its original style.
 
 To use a model you obtained elsewhere, drop it into `Models/LLM` **as a folder**. One folder is one model.
 

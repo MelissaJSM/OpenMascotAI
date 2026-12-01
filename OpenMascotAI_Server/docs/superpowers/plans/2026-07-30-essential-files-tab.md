@@ -748,7 +748,7 @@ Expected: 새 테스트 4개 FAIL (탭 제목 "필수 파일" 없음, TTS/Etc �
 
 **(3-2) Etc 탭(tab_5)을 "필수 파일"로 개명** — `<string>Etc</string>`(ModelTabList 내부의 것)을 `<string>필수 파일</string>`로 바꾼다.
 
-**(3-3) tab_5 블록을 첫 탭으로 이동** — `<widget class="QWidget" name="tab_5">`부터 짝 `</widget>`(그 뒤가 ModelTabList의 닫는 `</widget>`인 지점)까지 잘라서, `<widget class="QWidget" name="tab_7">`(제목 Gemma3_Hiyori) 바로 앞에 붙여 넣는다.
+**(3-3) tab_5 블록을 첫 탭으로 이동** — `<widget class="QWidget" name="tab_5">`부터 짝 `</widget>`(그 뒤가 ModelTabList의 닫는 `</widget>`인 지점)까지 잘라서, `<widget class="QWidget" name="tab_7">`(기존 첫 서브탭) 바로 앞에 붙여 넣는다.
 
 **(3-4) 일괄 다운로드 버튼 + 새 행 2개 삽입** — tab_5의 `<layout class="QVBoxLayout" name="etcTabLayout">` 여는 태그 바로 뒤(`<item><widget class="QGroupBox" name="groupBox_41">` 앞)에 아래 XML을 삽입한다:
 

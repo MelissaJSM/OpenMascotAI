@@ -3507,8 +3507,8 @@ index.html — 목록 카드 → 접기 '사용한 라이브러리와 모델':
 
         <h4 style="font-size:13px;margin:12px 0 0;color:var(--muted)">AI 모델</h4>
         <ul style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
-          <li><a href="https://ai.google.dev/gemma?hl=ko" target="_blank" rel="noopener">Google / Gemma 4</a> — 대화·관찰·요약 LLM (QAT GGUF, Gemma 이용약관)</li>
-          <li><a href="https://huggingface.co/MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF" target="_blank" rel="noopener">MelissaJ / Lucia LoRA (Gemma 4)</a> — 루시아 페르소나 파인튜닝 LoRA (런타임 로드)</li>
+          <li>대화 모델 — 대화·관찰·요약 LLM (QAT GGUF, 모델 이용약관)</li>
+          <li>MelissaJ / Lucia LoRA — 루시아 페르소나 파인튜닝 LoRA (런타임 로드)</li>
           <li><a href="https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF" target="_blank" rel="noopener">Qwen / Qwen3-ASR 0.6B · 1.7B</a> — 음성인식 (GGUF by ggml-org, Apache-2.0)</li>
           <li><a href="https://huggingface.co/MelissaJ/koelectra-emotion-7-emotion-base-onnx" target="_blank" rel="noopener">MelissaJ / koelectra-emotion-7-emotion-base-onnx</a> — 감정 분석 (7분류, ONNX, Apache-2.0)</li>
           <li><a href="https://github.com/monologg/KoELECTRA" target="_blank" rel="noopener">monologg / KoELECTRA</a> — 위 감정 분석 모델의 베이스 모델 (Apache-2.0)</li>
@@ -3543,8 +3543,8 @@ index.html — 목록 카드 → 접기 '사용한 라이브러리와 모델':
           <summary>사용한 라이브러리와 모델</summary>
           <h4 style="font-size:13px;margin:12px 0 0;color:var(--muted)">AI 모델</h4>
           <ul style="margin:6px 0 0;padding-left:22px;font-size:14px;line-height:1.9">
-            <li><a href="https://ai.google.dev/gemma?hl=ko" target="_blank" rel="noopener">Google / Gemma 4</a> — 대화·관찰·요약 LLM (QAT GGUF, Gemma 이용약관)</li>
-            <li><a href="https://huggingface.co/MelissaJ/lucia_gemma4_31B_qat_gguf-GGUF" target="_blank" rel="noopener">MelissaJ / Lucia LoRA (Gemma 4)</a> — 루시아 페르소나 파인튜닝 LoRA (런타임 로드)</li>
+            <li>대화 모델 — 대화·관찰·요약 LLM (QAT GGUF, 모델 이용약관)</li>
+            <li>MelissaJ / Lucia LoRA — 루시아 페르소나 파인튜닝 LoRA (런타임 로드)</li>
             <li><a href="https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF" target="_blank" rel="noopener">Qwen / Qwen3-ASR 0.6B · 1.7B</a> — 음성인식 (GGUF by ggml-org, Apache-2.0)</li>
             <li><a href="https://huggingface.co/MelissaJ/koelectra-emotion-7-emotion-base-onnx" target="_blank" rel="noopener">MelissaJ / koelectra-emotion-7-emotion-base-onnx</a> — 감정 분석 (7분류, ONNX, Apache-2.0)</li>
             <li><a href="https://github.com/monologg/KoELECTRA" target="_blank" rel="noopener">monologg / KoELECTRA</a> — 위 감정 분석 모델의 베이스 모델 (Apache-2.0)</li>

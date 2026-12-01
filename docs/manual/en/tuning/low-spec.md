@@ -10,9 +10,9 @@ Start by finding out whether your machine can run the chat model at all. Choose 
 |---|---|
 | Fits within capacity | Use it as is |
 | Slightly over | Trim it using [Fitting into VRAM](vram.md) |
-| Far over | Download a smaller model, or go to an [external service](../server/api-mode.md) |
+| Far over | Download a smaller size, [add a smaller model yourself](../server/llm.md#adding-a-model-yourself), or go to an [external service](../server/api-mode.md) |
 
-The smallest model (Gemma4 E2B) runs with 6~8GB of graphics memory. On a 6GB-class card, check with the estimate above first. With no graphics card at all, or only integrated graphics, an external service is effectively the only route.
+The chat model on the Downloads tab (Qwen3.8 27B) needs around 24GB of graphics memory even at its smallest, 4-bit. On a smaller card, add a smaller model yourself and check it with the estimate above first. With no graphics card at all, or only integrated graphics, an external service is effectively the only route.
 
 ## The Low spec button
 

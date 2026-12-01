@@ -254,11 +254,11 @@ def test_js_named_imports_resolve_to_exports():
 
 def test_library_tab_lora_rows_use_server_title_and_tooltip():
     """캐릭터 말투(LoRA) 줄(스펙 2026-10-13 control-panel-ui §4-3) — 서버 lora_items를 캐릭터별로 묶고(character — 값이라 번역하지 않는다)
-    줄 이름은 짝이 되는 대화 모델 이름("Gemma4 31B용" — 서버 model 키), 저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
+    줄 이름은 짝이 되는 대화 모델 이름("Qwen3.8 27B 8비트용" — 서버 model 키, 이름에 '8비트' 같은 말이 있어 t()로 옮긴다), 저장 위치·파일 이름 규칙(서버 tooltip)은 그 줄의 '▸ 자세히'.
     서버 글은 textContent·tMsg로만 — innerHTML 금지. 서버 제목("… LoRA — …")은 LoRA 단독 표기라 쓰지 않는다."""
     js = _read("tabs/library.js")
     assert 'tMsg(item, "tooltip")' in js and "item.title" not in js and "row.title = item.tooltip" not in js
-    assert 't("{0}용", modelName(item.model))' in js and "heads[i].textContent = name" in js
+    assert 't("{0}용", t(modelName(item.model)))' in js and "heads[i].textContent = name" in js
     assert "${item.title}" not in js and "${item.tooltip}" not in js   # innerHTML 경유 금지
     assert '<h4 class="lib-group" data-user-text></h4>' in js, "캐릭터 이름 머리글은 비워 두고 textContent로 넣는다"
 
@@ -1121,7 +1121,7 @@ def test_library_cancel_confirm_and_failed_rows():
     """U12: 받은 양이 있으면 취소 전에 묻고, 실패 줄은 빨강(상태 칸·상태 줄 — '실패'라는 글자로도 말한다) + [다시 시도](같은 항목을
     다시 요청). 서버 상태 글이 없을 때만 코드별 문구(DOWNLOAD_ERROR_TEXT)로 대신한다(줄 그리기 — tabs/library/rows.js).
     5b 마무리: 다시 받기·업데이트가 실패해도 받아 둔 것(실패 뒤 서버가 다시 본 installed)은 그대로 쓸 수 있다는 안내 줄, 확인 창·알림의
-    캐릭터 말투 줄 이름은 캐릭터 이름까지("루시아(Gemma4 31B용)" — 줄에 보이는 "Gemma4 31B용"만으로는 어느 캐릭터인지 모른다)."""
+    캐릭터 말투 줄 이름은 캐릭터 이름까지("루시아(Qwen3.8 27B 8비트용)" — 줄에 보이는 "Qwen3.8 27B 8비트용"만으로는 어느 캐릭터인지 모른다)."""
     lib = _read("tabs/library.js")
     start = lib.index('cancel.addEventListener("click"')
     cancel = lib[start:lib.index("});", start)]
@@ -1129,7 +1129,7 @@ def test_library_cancel_confirm_and_failed_rows():
     assert cancel.index("await confirmDialog(") < cancel.index("/cancel`")
     assert "rowTitle(key)" in cancel
     title = _fn_body(lib, "function rowTitle(")
-    assert 't("{0}({1}용)", item.character, modelName(item.model))' in title and "loraItems(state)" in title
+    assert 't("{0}({1}용)", item.character, t(modelName(item.model)))' in title and "loraItems(state)" in title
     row = _fn_body(_read("tabs/library/rows.js"), "export function paintRow(")
     assert 'state = t("실패")' in row and '"lib-status log-error"' in row and "row.dataset.state = kind" in row
     assert 't("다시 시도")' in row and 't("받기")' in row and "setText(start," in row, "실패 줄 버튼은 [다시 시도]"
@@ -1139,7 +1139,7 @@ def test_library_cancel_confirm_and_failed_rows():
     assert '.lib-row[data-state="failed"] .lib-state' in _read_css("style.css")
     with open(os.path.join(WEB, "..", "i18n", "en.json"), encoding="utf-8") as f:
         en = {e["ko"]: e["en"] for e in json.load(f)["entries"] if not e.get("ctx")}
-    assert en["{0}({1}용)"] == "{0} for {1}", "영어 확인 창도 'Cancel downloading Lucia for Gemma4 31B?' 꼴"
+    assert en["{0}({1}용)"] == "{0} for {1}", "영어 확인 창도 'Cancel downloading Lucia for Qwen3.8 27B 8-bit?' 꼴"
 
 
 def test_library_error_codes_match_server_download_codes():
@@ -1390,7 +1390,7 @@ def test_getting_started_card_and_start_check():
         assert needle in paint, f"paint: {needle} 누락"
     start_btn = _fn_body(card, "function paintStart(")
     assert "steps.files.done && steps.model.done" in start_btn and "v.running" in start_btn, "⑤ [시작]은 ①·②가 끝나고 꺼져 있을 때만"
-    for old in ("라이브러리 탭", "LLM 탭", "Gemma4_QAT", "모델 ID", "API 모드"):
+    for old in ("라이브러리 탭", "LLM 탭", "모델 ID", "API 모드"):
         assert old not in card, f"setup_card.js에 옛 이름 {old!r} — 새 탭 이름·쉬운 말로(3b 후속)"
     mon = _read("tabs/monitoring.js")
     for needle in ("setupCard.cardHtml()", "setupCard.reopenHtml()", "setupCard.init(", "setupCard.render(", "appsSeen",
@@ -1856,7 +1856,7 @@ def _real_diagnosis_lines():
     diagnoses.append(fd.diagnose("Main", 1, ["Traceback (most recent call last):",
                                              f"OSError: {OSError(22, 'Invalid argument', db)}"]))
     # 기동 실패(supervisor_launch) — 모델 파일 검증 실패(server_args.resolve_model_files의 mmproj 사유, 한글 사용자 이름)
-    model_dir = str(PureWindowsPath("C:/Users/김민지/Documents/GitHub/OpenMascotAI/OpenMascotAI_Server/Models/LLM/gemma4"))
+    model_dir = str(PureWindowsPath("C:/Users/김민지/Documents/GitHub/OpenMascotAI/OpenMascotAI_Server/Models/LLM/mymodel"))
     try:
         server_args.resolve_model_files(model_dir, "", "", True)
     except ValueError as e:
@@ -1866,7 +1866,7 @@ def _real_diagnosis_lines():
         "C:/Users/minji.kim/OpenMascotAI/OpenMascotAI_Server/Models/ASR/Qwen3-ASR-0.6B-Q8_0.gguf"))
     # 비정상 종료 — llama-server 근거 줄(리눅스·macOS 홈)
     for raw in ("gguf_init_from_file: failed to open GGUF file "
-                "'/home/jane/OpenMascotAI/OpenMascotAI_Server/Models/LLM/gemma4/core.gguf'",
+                "'/home/jane/OpenMascotAI/OpenMascotAI_Server/Models/LLM/mymodel/core.gguf'",
                 "llama_model_load: error loading model: failed to open /Users/jdoe/OpenMascotAI/Models/LLM/x/core.gguf"):
         diagnoses.append(fd.diagnose("LLM", 1, [raw]))
 
@@ -2201,15 +2201,15 @@ def test_setup_card_names_the_real_download_all_button():
 
 # ── 2026-11-17 점검: 관리 패널 친숙도(PU-01~22·S-3 문구) ───────────────────────────────────────
 def test_audit_setup_card_sends_to_downloads_counts_and_next_step():
-    """점검 PU-01·08·14·20 — 홈 '처음 설정': ② 받아 둔 대화 모델이 하나도 없으면 다운로드 탭의 '대화 모델' 하위 탭으로 바로 보낸다(버튼
+    """점검 PU-01·08·14·20 — 홈 '처음 설정': ② 받아 둔 대화 모델이 하나도 없으면 다운로드 탭의 대화 모델 하위 탭('Qwen3.8 27B' — 2026-12-01)으로 바로 보낸다(버튼
     [대화 모델 받으러 가기] — 탭을 열기 전에 window 이벤트 oma:library-subtab, 다운로드 탭은 아는 하위 탭 이름만 받는다. 받아 둔 것이 있으면
     지금처럼 대화 모델 탭), ①은 세는 기준을 말하고, ⑥ 버튼은 다른 기기에서 쓸 때만 필요하다는 이름, 다 마쳐 접힌 뒤에는 꺼져 있는 목소리·
     음성 인식을 켜는 길 한 줄(이 페이지에서 막 마쳤을 때만 — 늘 떠 있는 잔소리가 되지 않게)."""
     card = _read("tabs/monitoring/setup_card.js")
     compute = _fn_body(card, "function computeSteps(")
     for needle in ("v.modelsInstalled === false", "v.modelsInstalled === true",
-                   'modelGo = { go: "library", sub: "qat", label: t("대화 모델 받으러 가기") };', "...(modelGo || {})",
-                   "t(\"받은 대화 모델이 없습니다 — 다운로드 탭 '대화 모델'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요.",
+                   'modelGo = { go: "library", sub: "qwen", label: t("대화 모델 받으러 가기") };', "...(modelGo || {})",
+                   "t(\"받은 대화 모델이 없습니다 — 다운로드 탭 '{0}'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요.",
                    't("받은 대화 모델이 있습니다 — 대화 모델 탭에서 고르고 [설정 적용]을 누르세요")',
                    "t(\"(지금 설정에 꼭 필요한 것만 셉니다 — '선택' 항목과 꺼 둔 기능의 파일은 빼고)\")",
                    'label: t("다른 기기 연결 설정")'):
@@ -2224,9 +2224,11 @@ def test_audit_setup_card_sends_to_downloads_counts_and_next_step():
     lib = _read("tabs/library.js")
     listen = lib[lib.index('window.addEventListener("oma:library-subtab"'):]
     assert "if (e.detail && SUBTABS.includes(e.detail.name)) switchSubtab(e.detail.name);" in listen[:listen.index("});")]
-    assert 'const SUBTABS = ["essential", "qat", "lora"];' in lib, "② 가 여는 하위 탭 이름 'qat'은 다운로드 탭의 그 이름"
+    assert 'const SUBTABS = ["essential", "qwen", "lora"];' in lib, "② 가 여는 하위 탭 이름 'qwen'은 다운로드 탭의 그 이름"
     mon = _read("tabs/monitoring.js")
     assert "modelsInstalled: modelsInstalled() });" in mon and "asrOn: savedCfg.asrOn" in _fn_body(mon, "function renderSetup(")
+    assert 'const MODEL_DOWNLOAD_PREFIX = "Qwen38_";' in mon, "대화 모델 줄은 Qwen3.8 27B 키(등록부 build_qwen38_items)"
+    assert "modelsSubtab" not in mon
     assert 'if (typeof p.installed === "boolean") modelInstalled.set(p.key, p.installed);' in _fn_body(mon, "function trackModelDownload(")
     installed = _fn_body(mon, "function modelsInstalled(")
     assert "if (!modelInstalled.size) return null;" in installed, "모르면 null — 그때는 예전 안내 그대로(다운로드 탭으로 돌리지 않는다)"
@@ -2243,23 +2245,24 @@ def test_audit_setup_card_sends_to_downloads_counts_and_next_step():
 
 
 def test_audit_downloads_tab_tells_models_apart_and_marks_matching_styles():
-    """점검 PU-02·11 — 다운로드 탭 대화 모델 다섯 줄은 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js MODEL_FIT — 서로 다른 글, 키는
-    등록부와 같다)를 붙이고 E2B·E4B의 필요한 메모리도 같은 글이 아니다. 캐릭터 말투(LoRA) 줄은 짝이 되는 대화 모델을 받아 두었는지 한 줄."""
-    from Core.manager.registry import build_default_registry
+    """점검 PU-02·11 — 다운로드 탭 대화 모델(Qwen3.8 27B) 네 줄은 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js QWEN_MODELS fit —
+    서로 다른 글, 키는 등록부와 같다)를 붙이고 필요한 메모리도 줄마다 다른 글이다. 캐릭터 말투(LoRA) 줄은 짝이 되는 대화 모델을 받아
+    두었는지 한 줄(2026-12-01)."""
+    from Core.manager.registry import QWEN38_KEYS
     cat = _read("tabs/library/catalog.js")
-    block = cat[cat.index("export const MODEL_FIT = {"):]
-    fit = dict(re.findall(r'^\s*([A-Za-z0-9_]+): "([^"]+)", // loc-key', block[:block.index("\n};")], re.M))
-    assert list(fit) == list(build_default_registry().items), "누구에게 맞는지 한마디는 대화 모델마다(등록부 순서)"
-    assert len(set(fit.values())) == len(fit), "다섯 줄의 한마디는 서로 다르다"
-    need = dict((m[0], m[2]) for m in re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)" \}', cat))
-    assert need["Gemma4_e2b"] != need["Gemma4_e4b"], "E2B·E4B의 필요한 메모리가 같은 글이면 가를 수 없다"
+    block = cat[cat.index("export const QWEN_MODELS = ["):]
+    block = block[:block.index("\n];")]
+    rows = re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)", // loc-key\s*fit: "([^"]+)" \}', block)
+    assert [r[0] for r in rows] == list(QWEN38_KEYS), "누구에게 맞는지 한마디는 대화 모델마다(등록부 순서)"
+    assert len({r[3] for r in rows}) == len(rows), "네 줄의 한마디는 서로 다르다"
+    assert len({r[2] for r in rows}) == len(rows), "필요한 메모리가 같은 글이면 가를 수 없다"
     lib = _read("tabs/library.js")
-    assert "MODEL_FIT" in lib and 't("필요한 그래픽카드 메모리: {0}", t(m.need)) + (fit ? ` — ${fit}` : "")' in lib
+    assert 't("필요한 그래픽카드 메모리: {0}", t(m.need)) + ` — ${t(m.fit)}`' in lib and "MODEL_FIT" not in lib
     lora = _fn_body(lib, "function paintLoraFit(")
     for needle in ("(rowState.get(item.model) || {}).installed", 't("받아 둔 대화 모델과 짝이 맞습니다")',
-                   't("{0}용", modelName(item.model))', "installed === false"):
+                   't("{0}용", t(modelName(item.model)))', "installed === false"):
         assert needle in lora, f"paintLoraFit: {needle} 누락"
-    assert "QAT_KEYS.includes(payload.key)) paintLoraFit();" in _fn_body(lib, "function onDownloadProgress(")
+    assert "QWEN_KEYS.includes(payload.key)) paintLoraFit();" in _fn_body(lib, "function onDownloadProgress(")
 
 
 def test_audit_chat_model_tab_cheapest_fix_presets_note_and_split_notes():
@@ -4075,7 +4078,7 @@ def test_downloads_tab_plain_rows_subtabs_and_focus():
     공용 js/busy.js로 바쁨(aria-disabled — 포커스 유지). 줄은 알림 영역이 아니다(받는 중에는 0.5초마다 바뀐다).
     5b 마무리: 두 버튼은 줄 이름을 설명으로 가리키고(aria-describedby — 같은 [받기]가 줄마다 있다), [전부 받기]는 필수 파일 줄이 하나라도
     받는 중인 동안에도 바쁨(일괄 받기가 도는 동안 다시 눌러 같은 일을 겹쳐 시키지 않게)."""
-    from Core.manager.registry import build_default_registry, build_essential_registry
+    from Core.manager.registry import QWEN38_KEYS, build_essential_registry
     lib = _read("tabs/library.js")
     for needle in ('id="lib-subtab-essential" class="active" aria-pressed="true"', 'class="seg" id="lib-subtabs" role="group"',
                    'btn.setAttribute("aria-pressed", String(active))', "t(ESSENTIAL_NAMES[key])", "roleText(key)",
@@ -4091,7 +4094,7 @@ def test_downloads_tab_plain_rows_subtabs_and_focus():
     assert "setBusy(btn, allRequesting || ESSENTIAL_KEYS.some((key) => (rowState.get(key) || {}).running));" in \
         _fn_body(lib, "function paintDownloadAll(")
     assert "ESSENTIAL_KEYS.includes(payload.key)) paintDownloadAll();" in _fn_body(lib, "function onDownloadProgress(")
-    for old in ("Gemma4_QAT", '"전부 다운로드"', "진행률:", "남은시간", "LLM 탭", "ROW_TITLES", "humanTime"):
+    for old in ('"전부 다운로드"', "진행률:", "남은시간", "LLM 탭", "ROW_TITLES", "humanTime"):
         assert old not in lib, f"library.js에 옛 문구·이름 {old!r}"
     rows = _read("tabs/library/rows.js")
     row = _fn_body(rows, "export function paintRow(")
@@ -4107,10 +4110,12 @@ def test_downloads_tab_plain_rows_subtabs_and_focus():
     block = cat[cat.index("export const ROLES = {"):]
     roles = dict(re.findall(r'^\s*([A-Za-z]+): "([^"]+)", // loc-key', block[:block.index("\n};")], re.M))
     assert list(roles) == [i.key for i in build_essential_registry(system="Windows")], "하는 일 한 줄은 필수 파일마다(등록부 순서)"
-    models = re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)" \}', cat)
-    assert [m[0] for m in models] == list(build_default_registry().items), "대화 모델 줄은 등록부와 같은 키·순서"
-    for word in ("llama.cpp", "GptSoVits", "GPT-SoVITS", "FFmpeg", "Vulkan", "CUDA", "QAT", "ONNX", "Qwen"):
+    models = re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)"', cat)
+    assert [m[0] for m in models] == list(QWEN38_KEYS), "대화 모델 줄은 등록부와 같은 키·순서"
+    for word in ("llama.cpp", "GptSoVits", "GPT-SoVITS", "FFmpeg", "Vulkan", "CUDA", "QAT", "ONNX", "GGUF", "UD-Q"):
         assert not any(word in text for text in list(roles.values()) + [m[1] for m in models]), f"줄 이름·하는 일에 {word}"
+    # 'Qwen'은 대화 모델 이름(고유명사 — 줄 이름에 쓴다)이지만, 필수 파일 줄의 하는 일에는 음성 인식 원래 이름(Qwen3-ASR)을 쓰지 않는다
+    assert not any("Qwen" in text for text in roles.values()), "하는 일에 Qwen"
     assert 'from "' not in cat, "catalog.js는 아무것도 import하지 않는다"
 
 
@@ -4163,7 +4168,7 @@ def test_downloads_tab_engine_update_pc_memory_and_hints():
                    't("캐릭터의 말투를 입히는 파일입니다. 받은 대화 모델과 같은 크기의 것을 받으세요'):
         assert needle in lib, f"library.js: {needle} 누락"
     hints = _fn_body(lib, "function paintHints(")
-    assert ".available === false" in hints and "none(QAT_KEYS)" in hints
+    assert ".available === false" in hints and "none(QWEN_KEYS)" in hints
     assert "if (before.available !== payload.available) paintHints();" in _fn_body(lib, "function onDownloadProgress(")
     assert "LoRA 드롭다운" not in lib and "LLM 탭" not in lib
 

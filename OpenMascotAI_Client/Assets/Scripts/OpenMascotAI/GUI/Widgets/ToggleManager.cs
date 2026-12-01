@@ -224,7 +224,6 @@ namespace OpenMascotAI.GUI.Widgets
 
         /// <summary>
         /// 추론 기능 활성화 여부를 설정합니다.
-        /// 다만 gemma3 는 활성화 하던 말던 동작 안합니다.
         /// </summary>
         public void IsThink()
         {

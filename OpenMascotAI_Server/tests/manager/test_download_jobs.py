@@ -275,7 +275,7 @@ def test_progress_throttle_updates_pct_without_publishing():
 
 def test_hf_job_reports_missing_repo_id():
     bus = FakeBus()
-    job = HfRepoJob(bus=bus, key="Gemma4_e2b", repo_id="", save_dir="X:/nope")
+    job = HfRepoJob(bus=bus, key="Custom_model", repo_id="", save_dir="X:/nope")
     job.run()
     last = bus.events[-1][1]
     assert last["running"] is False and "준비 중" in last["status_text"]
@@ -1217,8 +1217,7 @@ def test_hf_save_dir_routing(tmp_path, monkeypatch):
         return HfRepoJob(FakeBus(), key, "org/x", models).save_dir
 
     assert save_dir_of("Emotion") == str(lib / "Emotion")
-    assert save_dir_of("Gemma4_31b") == os.path.join(models, "LLM", "Gemma4_31b")
-    assert save_dir_of("Phi4_mini") == os.path.join(models, "LLM", "Phi4_mini")
+    assert save_dir_of("Custom_model") == os.path.join(models, "Custom_model")   # 대화 모델·LoRA는 파일을 골라 받는 HfFilesJob
     assert save_dir_of("SomeTTSKey") == os.path.join(models, "SomeTTSKey")
 
 

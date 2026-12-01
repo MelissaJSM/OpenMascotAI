@@ -225,9 +225,9 @@ def test_hf_files_job_reports_not_uploaded_when_repo_empty(tmp_path, monkeypatch
     bus = _FakeBus()
     monkeypatch.setattr(jobs, "HfApi",
                         lambda: (_ for _ in ()).throw(AssertionError("네트워크 금지")))
-    job = jobs.HfFilesJob(bus, "Lora_lucia_Gemma4_31b", "", str(tmp_path / "LLM" / "Gemma4_31b"),
-                          ("lucia-gemma4_31b.lora.gguf",))
+    job = jobs.HfFilesJob(bus, "Lora_hiyori_Qwen38_27b_q8", "", str(tmp_path / "LLM" / "Qwen38_27b_q8"),
+                          ("hiyori-qwen38_27b_q8.lora.gguf",))
     job.run()
     statuses = [p["status_text"] for t, p in bus.events if t == "download_progress"]
     assert jobs.NOT_UPLOADED_TEXT in statuses
-    assert not (tmp_path / "LLM" / "Gemma4_31b").exists()      # 안내만 — 폴더도 만들지 않는다
+    assert not (tmp_path / "LLM" / "Qwen38_27b_q8").exists()      # 안내만 — 폴더도 만들지 않는다

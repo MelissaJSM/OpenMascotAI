@@ -108,7 +108,7 @@ resolve_server_binary(base_dir) -> ServerBinary
   바꾼다.
 - **응답 파싱**: 표준 OpenAI 응답. `--jinja` 환경에서 reasoning이
   `message.reasoning_content`로 분리되는 경우 `content`만 취하고, 기존
-  `_strip_reasoning_tags` 안전망은 유지한다(Gemma4의 인라인 사고 토큰 방어).
+  `_strip_reasoning_tags` 안전망은 유지한다(이전 대화 모델의 인라인 사고 토큰 방어).
   `content`가 비고 `finish_reason=length`인 경우는 파싱 오류가 아니라 응답 소진으로
   로그를 남긴다.
 - `check_llm_backend_status`: 1토큰 생성 핑 → GET `/health` (200=ok, 503=loading,

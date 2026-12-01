@@ -3,17 +3,18 @@
 # 기동 전 예상 VRAM(스펙 4차 §3). 순수 함수 — 파일 stat·GGUF 헤더(KV 메타데이터)만 읽고 텐서는 건드리지 않는다.
 # LLM = 가중치(GGUF 파일 크기 합) + KV 캐시(레이어×KV헤드×(K+V 차원)×타입 바이트×총 컨텍스트) + 컴퓨트 고정비.
 # 레이어 구조는 헤더가 알려 주는 만큼 반영한다(실제 GGUF 덤프 2026-09-10):
-#   · gemma4: `attention.sliding_window_pattern`(bool 배열, True=SWA)·레이어별 `head_count_kv`(SWA 16/전역 4)·
-#     `key_length_swa`(256, 전역 512) — 균일 가정이면 KV가 5배 과대.
+#   · SWA 모델: `attention.sliding_window_pattern`(bool 배열, True=SWA)·레이어별 `head_count_kv`(SWA·전역 그룹이 다르다)·
+#     `key_length_swa` — 균일 가정이면 KV가 몇 배 과대.
 #   · qwen35(하이브리드): `full_attention_interval`=4 → 4층 중 1층만 토큰별 KV. 나머지 층의 SSM 상태(시퀀스당
 #     고정, 토큰 무관·수십 MB)는 세지 않는다.
-#   패턴이 없는 SWA 모델(gemma3 등)은 절반을 SWA로 가정한다(근사).
+#   패턴이 없는 SWA 모델은 절반을 SWA로 가정한다(근사).
 # SWA 레이어 캐시(--swa-full 아님)는 llama.cpp iswa 규칙으로 센다(swa_cache_tokens 참고).
-# 컴퓨트 고정비 512MB ≈ n_ubatch × (n_embd + n_vocab) × 4B(512 × (5376 + 262144) × 4 ≈ 522MiB, gemma-4 31B 기준).
+# 컴퓨트 고정비 512MB ≈ n_ubatch × (n_embd + n_vocab) × 4B(512 × (5376 + 262144) × 4 ≈ 522MiB, 어휘 26만급 31B 모델 기준).
 # mmproj가 있으면 clip 컴퓨트 버퍼(MMPROJ_COMPUTE_MB)를 더한다 — SigLIP 896px mmproj의 llama.cpp
 # "clip … compute allocated memory ≈ 1132MB" 로그 근거.
 # 보조 모델은 실측 상수(2026-09-10, 메모 aux-model-vram): TTS GPU 1.94GB·감정 0.58GB·ASR 0.6b 1.9GB(-c 2048 -np 1)·
 # 1.7b 3.2GB·화자 0. CUDA 컨텍스트 고정비 ≈ 250MB(Vulkan 대비).
+# 여러 조각으로 나뉜 본체(…-00001-of-0000N.gguf — Qwen3.8 27B 16비트 등)는 같은 폴더의 조각 크기를 모두 더한다(_model_file_mb).
 # 근사치다 — 드라이버·데스크톱·다른 프로그램 사용분은 포함하지 않는다(UI 안내 문구).
 # 진입점: estimate_per_gpu(cfg, gpus) — manager/routes/vram.py(POST /api/vram/estimate, 웹 LLM 탭의
 # "예상 VRAM" 카드)가 폼 config와 최신 GPU 목록으로 부른다.
@@ -22,6 +23,7 @@
 #     with gpu_roles. Pure functions (stat + header read only); entry point is estimate_per_gpu via routes/vram.py.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
+import re
 import struct
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
@@ -225,7 +227,7 @@ def _parse_gguf(path: str) -> Optional[GgufMeta]:
             if key_len <= 0 or val_len <= 0:
                 return None
             # SWA 레이어 패턴: bool 배열(True=SWA) → 레이어 수 + 레이어별 KV 헤드를 SWA/전역 그룹별 평균.
-            # 정수 스칼라 N(gemma-embedding류)이면 N층마다 1층이 전역 → SWA = layers - layers//N.
+            # 정수 스칼라 N이면 N층마다 1층이 전역 → SWA = layers - layers//N.
             swa_layers, kv_swa, kv_full = -1, 0, 0
             pattern = kv.get(f"{arch}.attention.sliding_window_pattern")
             if isinstance(pattern, list) and pattern:
@@ -316,6 +318,21 @@ def _file_mb(path: str) -> float:
         return 0.0
 
 
+# 나뉜 GGUF의 첫 조각 이름(llama.cpp gguf-split 규칙: <이름>-00001-of-<총 조각 수 다섯 자리>.gguf)
+_SPLIT_FIRST = re.compile(r"^(?P<stem>.+)-00001-of-(?P<count>\d{5})\.gguf$", re.IGNORECASE)
+
+
+def _model_file_mb(path: str) -> float:
+    """본체 크기(MB). 첫 조각(…-00001-of-0000N.gguf)이면 같은 폴더의 조각 N개를 모두 더한다 — llama-server는 첫 조각 경로를 받아
+    나머지를 같은 폴더에서 읽으므로 그래픽카드에 올라가는 것도 전부다. 빠진 조각은 0(기동도 실패한다)."""
+    m = _SPLIT_FIRST.match(os.path.basename(path or ""))
+    if not m:
+        return _file_mb(path)
+    folder, count = os.path.dirname(path), m.group("count")
+    return sum(_file_mb(os.path.join(folder, f"{m.group('stem')}-{i:05d}-of-{count}.gguf"))
+               for i in range(1, int(count) + 1))
+
+
 def _truthy(v: Any) -> bool:
     """라우트가 임의 JSON을 받으므로 bool/숫자/"true"/"1"/"yes"를 모두 참으로 정규화."""
     if isinstance(v, str):
@@ -327,8 +344,8 @@ def estimate_llm_mb(*, model_path: str, mmproj_path: str, mtp_path: str, lora_pa
                     n_ctx_total: int, cache_type: str, n_gpu_layers: int, backend: str, swa_full: bool) -> dict:
     """{"weights", "kv"(None=헤더 미상), "overhead", "total", "meta_ok"} (MB).
     n_gpu_layers 비율은 모델 파일에만 적용 — mmproj·LoRA·MTP는 -ngl과 무관하게 전량 GPU."""
-    meta = read_gguf_meta(model_path)
-    model_mb = _file_mb(model_path)
+    meta = read_gguf_meta(model_path)       # 나뉜 모델은 첫 조각이 KV 메타데이터를 모두 갖는다
+    model_mb = _model_file_mb(model_path)
     extra_mb = _file_mb(mmproj_path) + _file_mb(mtp_path) + _file_mb(lora_path)
     kv: Optional[float] = None
     if meta is not None:

@@ -1,9 +1,9 @@
 # ──────────────────────────────────────────────────────────────────────────────
 # devtools/dataset/make_jarvis_notebooks.py
-# 루시아 자비스 노트북 2종(Qwen38·Gemma4)에서 자비스 전용(페르소나 없음) 학습 노트북을 만든다.
+# 루시아 자비스 노트북(Qwen38)에서 자비스 전용(페르소나 없음) 학습 노트북을 만든다.
 #   - 데이터셋 → MelissaJ/OpenMascotAI_Jarvis (tools config만; default config 없음 → 대화 데이터 경로 비활성화)
 #   - 페르소나 상수 → step_j_jarvis_only.NEUTRAL_PERSONA (자리표시자 {{PERSONA}} 치환값)
-#   - 어댑터 이름 → jarvis_qwen38_27b_gguf / jarvis_gemma4_31B_qat_gguf
+#   - 어댑터 이름 → jarvis_qwen38_27b_gguf
 # 치환은 앵커 문자열 정확히 1회 일치를 확인하며, 하나라도 어긋나면 아무 파일도 쓰지 않는다.
 #   실행: python -m devtools.dataset.make_jarvis_notebooks [--dir <노트북 폴더>] [--dry-run]
 # ──────────────────────────────────────────────────────────────────────────────
@@ -22,9 +22,6 @@ TARGETS = {
     "Qwen38_Lucia_jarvis_unsloth_gguf.ipynb": ("Qwen38_Jarvis_unsloth_gguf.ipynb", "lucia_qwen38_27b_gguf", "jarvis_qwen38_27b_gguf",
                                               "### Project Lucia — Qwen3.8 27B 파인튜닝 (Colab 전용)",
                                               "### OpenMascotAI Jarvis — Qwen3.8 27B 자비스 전용 LoRA 파인튜닝 (Colab 전용)"),
-    "Gemma4_Lucia_jarvis_unsloth_gguf.ipynb": ("Gemma4_Jarvis_unsloth_gguf.ipynb", "lucia_gemma4_31B_qat_gguf", "jarvis_gemma4_31B_qat_gguf",
-                                              "### Project Lucia — Gemma 4 파인튜닝 (Colab 전용)",
-                                              "### OpenMascotAI Jarvis — Gemma 4 31B 자비스 전용 LoRA 파인튜닝 (Colab 전용)"),
 }
 INTRO_NOTE = """
 > **자비스 전용 노트북.** 캐릭터 페르소나 없이 **도구 호출(자비스 모드) 행동만** 가르치는 LoRA를 만듭니다.

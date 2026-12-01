@@ -90,7 +90,7 @@ QFileDialog 대체는 서버 측 파일 목록 API(`GET /api/browse?dir=...`) �
 
 ## 프런트 구성
 
-- 탭 7개 유지: 모니터링 / LLM / TTS·필터 / 라이브러리(필수 파일·Gemma4_QAT
+- 탭 7개 유지: 모니터링 / LLM / TTS·필터 / 라이브러리(필수 파일·QAT 모델
   서브탭) / 캐릭터 / SQL / About Me.
 - `index.html` 하나 + 탭별 JS 모듈(`js/tabs/*.js`) + 공용 `js/api.js`(REST 래퍼),
   `js/ws.js`(이벤트 버스 구독). 프레임워크·빌드 도구 없이 ES 모듈만 사용.

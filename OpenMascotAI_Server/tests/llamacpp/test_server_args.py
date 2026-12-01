@@ -120,7 +120,7 @@ def test_api_key_included_only_when_set():
 
 
 def test_mtp_enabled_with_separate_file():
-    """분리형(Gemma4류): --spec-type draft-mtp + --spec-draft-model <경로>.
+    """분리형(Qwen3.8 27B의 mtp-*.gguf 등): --spec-type draft-mtp + --spec-draft-model <경로>.
     --spec-draft-model은 일반 단일 인자라 LoRA의 FNAME:SCALE 콜론 문제가 없다 —
     절대경로를 그대로 넘긴다."""
     args = build_server_args(**_base_kwargs(mtp_enabled=True, mtp_path="D:/m/model.mtp.gguf"))
@@ -169,7 +169,7 @@ def test_resolve_uses_explicit_mmproj(tmp_path):
 
 def test_resolve_autodiscovers_mmproj_from_model_dir(tmp_path):
     """UI 미지정 시 모델 폴더에서 *mmproj*.gguf를 자동 탐색한다 (구 server.py 동작 이관)."""
-    auto = _touch(tmp_path / "gemma-mmproj-f16.gguf")
+    auto = _touch(tmp_path / "model-mmproj-f16.gguf")
     got_mmproj, _, _ = resolve_model_files(str(tmp_path), "", "", stock_mode=False)
     assert got_mmproj == auto
 
@@ -258,7 +258,7 @@ def test_total_context_multiplies_by_slot_count():
 
 def test_total_context_at_the_shipped_default():
     """기본 설정(슬롯당 13,312)에서 llama-server가 받는 -c — VRAM 추정의 기준값이다.
-    실측 기울기(총 컨텍스트 1024토큰당 약 0.2GB, gemma-4 31B f16 KV)로 -np 2 → 약 25.9GB."""
+    실측 기울기(총 컨텍스트 1024토큰당 약 0.2GB, 31B 모델 f16 KV)로 -np 2 → 약 25.9GB."""
     import Core.db.sql_schema as sql_schema
     assert llm_total_context(sql_schema.DEFAULT_SLOT_CONTEXT) == 26624
 

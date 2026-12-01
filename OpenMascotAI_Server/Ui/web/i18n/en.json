@@ -281,13 +281,23 @@
       "ctx": ""
     },
     {
-      "ko": "24GB 이상",
-      "en": "24GB or more",
+      "ko": "32GB 안팎",
+      "en": "around 32GB",
       "ctx": ""
     },
     {
-      "ko": "8GB 안팎",
-      "en": "around 8GB",
+      "ko": "40GB 이상",
+      "en": "40GB or more",
+      "ctx": ""
+    },
+    {
+      "ko": "4비트와 8비트 사이입니다. 32GB 그래픽카드 한 장에 맞춘 크기입니다",
+      "en": "Between 4-bit and 8-bit. Sized for a single 32GB graphics card",
+      "ctx": ""
+    },
+    {
+      "ko": "64GB 이상",
+      "en": "64GB or more",
       "ctx": ""
     },
     {
@@ -516,11 +526,6 @@
       "ctx": ""
     },
     {
-      "ko": "E2B보다 한 단계 큰 모델입니다. 가볍고 빠릅니다",
-      "en": "One step up from E2B. Light and fast",
-      "ctx": ""
-    },
-    {
       "ko": "GGUF를 읽을 수 없습니다: {0}",
       "en": "Cannot read the GGUF: {0}",
       "ctx": ""
@@ -723,6 +728,26 @@
     {
       "ko": "PK가 없는 테이블은 편집할 수 없습니다.",
       "en": "Tables without a PK can't be edited.",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 16비트 (원본)",
+      "en": "Qwen3.8 27B 16-bit (original)",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 4비트",
+      "en": "Qwen3.8 27B 4-bit",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 6비트",
+      "en": "Qwen3.8 27B 6-bit",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 8비트",
+      "en": "Qwen3.8 27B 8-bit",
       "ctx": ""
     },
     {
@@ -1476,8 +1501,8 @@
       "ctx": ""
     },
     {
-      "ko": "— LoRA 파인튜닝 · QAT GGUF 배포본 (Apache-2.0)",
-      "en": "- LoRA fine-tuning · QAT GGUF builds (Apache-2.0)",
+      "ko": "— LoRA 파인튜닝 · GGUF 배포본 (Apache-2.0)",
+      "en": "- LoRA fine-tuning · GGUF builds (Apache-2.0)",
       "ctx": ""
     },
     {
@@ -1506,18 +1531,13 @@
       "ctx": ""
     },
     {
-      "ko": "— 대화·리얼톡·요약 LLM (QAT GGUF, Gemma 이용약관)",
-      "en": "- LLM for chat, RealTalk and summaries (QAT GGUF, Gemma Terms of Use)",
+      "ko": "— 대화·리얼톡·요약 LLM (GGUF by Unsloth, Apache-2.0)",
+      "en": "- LLM for chat, RealTalk and summaries (GGUF by Unsloth, Apache-2.0)",
       "ctx": ""
     },
     {
       "ko": "— 대화용 모델 —",
       "en": "- Chat models -",
-      "ctx": ""
-    },
-    {
-      "ko": "— 루시아 페르소나 파인튜닝 LoRA (런타임 로드)",
-      "en": "- Lucia persona fine-tuned LoRA (loaded at runtime)",
       "ctx": ""
     },
     {
@@ -1571,6 +1591,11 @@
       "ctx": ""
     },
     {
+      "ko": "— 히요리 페르소나 파인튜닝 LoRA (런타임 로드)",
+      "en": "- Hiyori persona fine-tuned LoRA (loaded at runtime)",
+      "ctx": ""
+    },
+    {
       "ko": "⏸️ 리얼톡 멈춤 — {0}",
       "en": "⏸️ RealTalk paused - {0}",
       "ctx": ""
@@ -1581,11 +1606,6 @@
       "ctx": ""
     },
     {
-      "ko": "가장 똑똑하고 가장 무겁습니다",
-      "en": "The smartest and the heaviest",
-      "ctx": ""
-    },
-    {
       "ko": "가장 새 버전을 받아 바꿉니다 — 서버를 다시 시작하면 새 버전을 씁니다",
       "en": "Downloads the newest version - the server uses it after a restart",
       "ctx": ""
@@ -1593,11 +1613,6 @@
     {
       "ko": "가장 새 빌드: {0}",
       "en": "Newest build: {0}",
-      "ctx": ""
-    },
-    {
-      "ko": "가장 작고 가볍습니다. 6GB급 그래픽카드에서도 돌아가지만, 말이 단순하고 자비스 모드(컴퓨터 일 시키기)가 불안정할 수 있습니다",
-      "en": "The smallest and lightest. Runs even on a 6GB-class graphics card, but replies are simpler and Jarvis Mode (having it do things on your computer) can be unreliable",
       "ctx": ""
     },
     {
@@ -1648,6 +1663,11 @@
     {
       "ko": "같은 단어 줄이기",
       "en": "Fewer repeated words",
+      "ctx": ""
+    },
+    {
+      "ko": "같은 모델을 네 가지 크기로 받을 수 있습니다. 그래픽카드 메모리에 맞는 것 하나만 받으세요 — 그림을 보는 파일과 답을 빨리 뽑는 파일도 같은 폴더에 함께 받습니다.",
+      "en": "The same model comes in four sizes. Download just the one that fits your graphics memory - the picture file and the file that makes replies faster are downloaded into the same folder with it.",
       "ctx": ""
     },
     {
@@ -1973,11 +1993,6 @@
     {
       "ko": "그래픽카드 메모리가 부족할 때 외부 서비스를 빌려 대화합니다",
       "en": "Chats through an external service when graphics memory is short",
-      "ctx": ""
-    },
-    {
-      "ko": "그래픽카드 메모리에 맞는 크기를 받으세요. 필요한 메모리는 대략적인 값입니다 — 받은 뒤 대화 모델 탭의 예상이 더 정확합니다.",
-      "en": "Pick a size that fits your graphics memory. The memory needed is a rough figure - the estimate on the Chat model tab is more accurate once downloaded.",
       "ctx": ""
     },
     {
@@ -2391,6 +2406,11 @@
       "ctx": ""
     },
     {
+      "ko": "넷 가운데 가장 작습니다. 24GB 그래픽카드 한 장에 맞춘 크기입니다",
+      "en": "The smallest of the four. Sized for a single 24GB graphics card",
+      "ctx": ""
+    },
+    {
       "ko": "노출",
       "en": "In use",
       "ctx": ""
@@ -2468,11 +2488,6 @@
     {
       "ko": "다른 프로그램이 서버가 쓰는 통로(포트)를 쓰고 있습니다",
       "en": "Another program is already using a network channel (port) the server needs",
-      "ctx": ""
-    },
-    {
-      "ko": "다섯 가운데 중간 크기입니다",
-      "en": "The middle size of the five",
       "ctx": ""
     },
     {
@@ -2764,11 +2779,6 @@
       "ko": "대화 모델",
       "en": "Chat model",
       "ctx": ""
-    },
-    {
-      "ko": "대화 모델",
-      "en": "Chat models",
-      "ctx": "다운로드 하위 탭"
     },
     {
       "ko": "대화 모델 고르기",
@@ -3966,8 +3976,8 @@
       "ctx": ""
     },
     {
-      "ko": "받은 대화 모델이 없습니다 — 다운로드 탭 '대화 모델'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요. 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누릅니다 (직접 구한 모델을 넣었다면 대화 모델 탭에서 바로 고르세요)",
-      "en": "No chat model downloaded yet - under 'Chat models' on the Downloads tab, download one that fits your graphics memory. Then choose it on the Chat model tab and click [Apply settings] (if you added a model you downloaded yourself, choose it on the Chat model tab right away)",
+      "ko": "받은 대화 모델이 없습니다 — 다운로드 탭 '{0}'에서 그래픽카드 메모리에 맞는 것 하나를 받으세요. 받은 뒤 대화 모델 탭에서 고르고 [설정 적용]을 누릅니다 (직접 구한 모델을 넣었다면 대화 모델 탭에서 바로 고르세요)",
+      "en": "No chat model downloaded yet - under '{0}' on the Downloads tab, download one that fits your graphics memory. Then choose it on the Chat model tab and click [Apply settings] (if you added a model you downloaded yourself, choose it on the Chat model tab right away)",
       "ctx": ""
     },
     {
@@ -4208,6 +4218,11 @@
     {
       "ko": "본문은 설정 객체여야 합니다",
       "en": "Request body must be a settings object",
+      "ctx": ""
+    },
+    {
+      "ko": "본체가 두 조각으로 나뉘어 있습니다 — 둘 다 같은 폴더에 받아야 켜집니다",
+      "en": "The main file is split into two parts - both must be in the same folder for it to start",
       "ctx": ""
     },
     {
@@ -6076,6 +6091,11 @@
       "ctx": ""
     },
     {
+      "ko": "원본에 가까운 품질입니다. 24GB 그래픽카드 두 장에 나눠 올리는 크기입니다",
+      "en": "Quality close to the original. Sized to be split across two 24GB graphics cards",
+      "ctx": ""
+    },
+    {
       "ko": "원인을 자동으로 찾지 못했습니다",
       "en": "The cause could not be found automatically",
       "ctx": ""
@@ -6506,11 +6526,6 @@
       "ctx": ""
     },
     {
-      "ko": "일부만 계산에 참여하는 구조라 크기에 비해 빠릅니다",
-      "en": "Only part of it takes part in each calculation, so it is fast for its size",
-      "ctx": ""
-    },
-    {
       "ko": "읽을 언어",
       "en": "Voice language",
       "ctx": ""
@@ -6713,6 +6728,11 @@
     {
       "ko": "저장 위치: Models/LLM/{0}/ · 파일명: {1} · 리포: {2} · 규칙: {3}",
       "en": "Location: Models/LLM/{0}/ · File name: {1} · Repo: {2} · Rule: {3}",
+      "ctx": ""
+    },
+    {
+      "ko": "저장 위치: {0}",
+      "en": "Location: {0}",
       "ctx": ""
     },
     {
@@ -7123,6 +7143,11 @@
     {
       "ko": "준비할 녹음: 한 사람이 그 감정으로 말한 3~10초짜리 목소리 파일(wav — 다른 형식이면 녹음 프로그램에서 wav로 다시 저장)과 거기서 실제로 말한 내용입니다. 하나뿐이면 '보통' 줄에만 넣어도 됩니다. 기본 목소리는 일본어 음성이라, 한국어로 말한 파일을 넣으면 한국어가 더 자연스럽습니다.",
       "en": "What to record: a 3-10 second voice file of one person speaking with that emotion (wav - if it is another format, save it again as wav in a recording program) and the exact words spoken in it. If you have only one, putting it in the 'Normal' row alone is fine. The default voice is a Japanese recording, so a file spoken in Korean makes Korean sound more natural.",
+      "ctx": ""
+    },
+    {
+      "ko": "줄이지 않은 원본입니다. 아주 큰 메모리가 필요해 대부분은 8비트로 충분합니다",
+      "en": "The original, not reduced. It needs a very large amount of memory - 8-bit is enough for most people",
       "ctx": ""
     },
     {
@@ -8471,6 +8496,11 @@
       "ctx": ""
     },
     {
+      "ko": "필요한 메모리는 대략적인 값입니다 — 받은 뒤 대화 모델 탭의 예상이 더 정확합니다.",
+      "en": "The memory needed is a rough figure - the estimate on the Chat model tab is more accurate after downloading.",
+      "ctx": ""
+    },
+    {
       "ko": "필요한 파일 {0}/{1} — 빠진 것: {2}(다운로드 탭에서 받습니다)",
       "en": "Required files {0}/{1} - missing: {2} (get them on the Downloads tab)",
       "ctx": ""
@@ -8521,8 +8551,13 @@
       "ctx": ""
     },
     {
-      "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · GPL · LGPL · Gemma 이용약관 등)를 따릅니다.",
-      "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · GPL · LGPL · Gemma Terms of Use, etc.).",
+      "ko": "함께 받는 파일: 그림을 보는 파일 {0} · 답을 빨리 뽑는 파일 {1}",
+      "en": "Also downloaded: picture file {0} · faster-replies file {1}",
+      "ctx": ""
+    },
+    {
+      "ko": "함께 쓰이는 외부 라이브러리·모델은 각자의 라이선스(MIT · Apache-2.0 · BSD · GPL · LGPL 등)를 따릅니다.",
+      "en": "The external libraries and models used alongside it follow their own licenses (MIT · Apache-2.0 · BSD · GPL · LGPL, etc.).",
       "ctx": ""
     },
     {

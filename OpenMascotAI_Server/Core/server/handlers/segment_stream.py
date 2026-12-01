@@ -20,7 +20,6 @@ from typing import Optional
 
 from fastapi import WebSocket
 
-import Core.llm.handler as llm_handler
 import Core.memory.facts as memory
 import Core.runtime.server_config as server_config
 from Core.emotion.analyzer import analyze_emotion
@@ -63,13 +62,11 @@ class SegmentEmitter:
         self.first_sent_at = None   # 첫 세그먼트 전송 시각(perf_counter) — 첫 소리 지연 지표
 
     async def emit(self, sentence: str) -> bool:
-        """문장 하나를 방출한다: 잔여 사고 태그 제거 → (첫 문장이면) 감정 분석 → TTS(스레드) → chat_segment 전송.
+        """문장 하나를 방출한다: 앞뒤 공백 정리 → (첫 문장이면) 감정 분석 → TTS(스레드) → chat_segment 전송.
         취소·빈 문장·전송 실패면 False. 이벤트 루프에서만 부른다(감정·TTS는 to_thread)."""
         if self._cancel_ev.is_set():
             return False
-        # 비-think 모드 잔여 태그 방어. 한계: 사고 블록이 문장 경계에 걸쳐 갈라지면
-        # 양쪽 다 패턴 불일치로 새어나갈 수 있다(enable_thinking=False 기본에선 발생 희박).
-        sent_text = llm_handler._strip_reasoning_tags(sentence)
+        sent_text = sentence.strip()
         if not sent_text:
             return False
         if self.emo is None:
