@@ -76,8 +76,8 @@
 | `ttsfilter.png` | 목소리·듣기 | server/tts-filter-rag.md | 새 화면 — 완료 |
 | `library.png` | 다운로드 — 필수 파일 | server/library.md, getting-started/install-server.md | 새 화면 — 완료(2026-12-01 다시 찍음 — 하위 탭 셋) |
 | `library-qat.png` | 옛 다운로드 — 대화 모델(옛 다섯 줄) | 쓰는 곳 없음 — 2026-12-01 사용자 결정으로 옛 대화 모델 하위 탭을 뺐다 | 지움 |
-| `library-qwen.png` | 다운로드 — Qwen3.8 27B(대화 모델 4·6·8·16비트, 2026-12-01 새 하위 탭) | server/library.md | 새 그림 — 완료(2026-12-01) |
-| `library-lora.png` | 다운로드 — 캐릭터 말투(LoRA, 히요리 × Qwen 크기) | server/library.md | 새 화면 — 완료(2026-12-02 다시 찍음 — 히요리만, 받을 수 있음) |
+| `library-qwen.png` | 다운로드 — Qwen3.8 27B(대화 모델 1·2·3·4·5·6·8·16비트, 2026-12-01 새 하위 탭) | server/library.md | 새 그림 — 완료(2026-12-02 다시 찍음 — 여덟 크기) |
+| `library-lora.png` | 다운로드 — 캐릭터 말투(LoRA, 히요리 × Qwen 크기) | server/library.md | 새 화면 — 완료(2026-12-02 다시 찍음 — 히요리만, 받을 수 있음, 여덟 크기) |
 | `devices.png` | 기기 연결 | server/devices.md | 새 그림 — 완료(페이지 첫 문단 아래 그림 줄) |
 | `sql.png` | 데이터 | server/maintenance.md | 새 화면 — 완료 |
 | `update.png` | 업데이트 | server/maintenance.md | 새 화면 — 완료 |

@@ -124,30 +124,33 @@ def test_manager_builds_jobs_and_snapshot(tmp_path):
     bus = FakeBus()
     mgr = DownloadManager(bus=bus, save_dir=str(tmp_path))
     snap = mgr.snapshot()
-    # 필수 7 + 선택(Asr17) 1 + Qwen3.8 27B 4 + LoRA 4(히요리 × Qwen 크기 4) = 16키가 스냅샷에 존재(2026-12-01)
-    assert len(snap) == 16 and "LlamaCpp" in snap
+    # 필수 7 + 선택(Asr17) 1 + Qwen3.8 27B 8 + LoRA 8(히요리 × Qwen 크기 8) = 24키가 스냅샷에 존재(2026-12-02 — 1·2·3·5비트 추가)
+    assert len(snap) == 24 and "LlamaCpp" in snap
     assert "Asr" in snap and "Asr17" in snap
-    assert {"Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"} <= set(snap)
-    assert "Lora_hiyori_Qwen38_27b_q4" in snap and "Lora_hiyori_Qwen38_27b_bf16" in snap
+    from Core.manager.registry import QWEN38_KEYS
+    assert set(QWEN38_KEYS) <= set(snap)
+    assert {f"Lora_hiyori_{k}" for k in QWEN38_KEYS} <= set(snap)
 
 
 def test_manager_wires_qwen38_items_into_flat_model_folders(tmp_path):
-    """Qwen3.8 27B 네 줄은 hf_files 잡 — 저장 위치는 크기마다 따로인 모델 폴더(본체는 폴더당 하나), 일괄(essentials)에는 들지 않고, 리포가
+    """Qwen3.8 27B 여덟 줄은 hf_files 잡 — 저장 위치는 크기마다 따로인 모델 폴더(본체는 폴더당 하나), 일괄(essentials)에는 들지 않고, 리포가
     정해져 있어 처음부터 받을 수 있다(available)."""
     from Core.manager.downloads import HfFilesJob
+    from Core.manager.registry import QWEN38_KEYS
     mgr = DownloadManager(bus=FakeBus(), save_dir=str(tmp_path))
-    keys = ("Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16")
-    q4, q6, q8, bf16 = (mgr.get(k) for k in keys)
-    for key, job in zip(keys, (q4, q6, q8, bf16)):
+    jobs = {k: mgr.get(k) for k in QWEN38_KEYS}
+    for key, job in jobs.items():
         assert isinstance(job, HfFilesJob) and job.repo_id == "unsloth/Qwen3.8-27B-GGUF"
         assert job.save_dir == os.path.join(str(tmp_path), "LLM", key)
         assert job.last["available"] is True
         assert all("/" not in name for name in job.files)                 # 하위 폴더 없이 평평하게
         assert job.files[-2:] == ("mmproj-F16.gguf", "mtp-Qwen3.8-27B-Q4_0.gguf")
-    assert q4.files[0] == "Qwen3.8-27B-UD-Q4_K_XL.gguf"
-    assert q6.files[0] == "Qwen3.8-27B-UD-Q6_K_XL.gguf"
-    assert q8.files[0] == "Qwen3.8-27B-UD-Q8_K_L.gguf"
-    assert bf16.files[:2] == ("Qwen3.8-27B-BF16-00001-of-00002.gguf", "Qwen3.8-27B-BF16-00002-of-00002.gguf")
+    assert {k: jobs[k].files[0] for k in QWEN38_KEYS if k != "Qwen38_27b_bf16"} == {
+        "Qwen38_27b_q1": "Qwen3.8-27B-UD-IQ1_M.gguf", "Qwen38_27b_q2": "Qwen3.8-27B-UD-Q2_K_XL.gguf",
+        "Qwen38_27b_q3": "Qwen3.8-27B-UD-Q3_K_XL.gguf", "Qwen38_27b_q4": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+        "Qwen38_27b_q5": "Qwen3.8-27B-UD-Q5_K_XL.gguf", "Qwen38_27b_q6": "Qwen3.8-27B-UD-Q6_K_XL.gguf",
+        "Qwen38_27b_q8": "Qwen3.8-27B-UD-Q8_K_L.gguf"}
+    assert jobs["Qwen38_27b_bf16"].files[:2] == ("Qwen3.8-27B-BF16-00001-of-00002.gguf", "Qwen3.8-27B-BF16-00002-of-00002.gguf")
     assert not [k for k in mgr.essential_keys() if k.startswith("Qwen38_")]
 
 

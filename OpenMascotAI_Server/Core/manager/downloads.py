@@ -158,7 +158,7 @@ class DownloadManager:
         opt = build_asr_optional_item()
         self.jobs[opt.key] = self._make_hf_files_job(opt)
 
-        # 선택 다운로드: Qwen3.8 27B 네 크기 — 다운로드 탭 "Qwen3.8 27B" 하위 탭이 단건 기동. 본체·mmproj·MTP를 리포 하위 폴더에서
+        # 선택 다운로드: Qwen3.8 27B 여덟 크기(1~16비트) — 다운로드 탭 "Qwen3.8 27B" 하위 탭이 단건 기동. 본체·mmproj·MTP를 리포 하위 폴더에서
         # 골라 모델 폴더(LLM/<키>) 바로 아래에 둔다 — 대화 모델 탭 목록에 그 폴더가 바로 나타난다.
         for item in build_qwen38_items(save_dir):
             self.jobs[item.key] = self._make_hf_files_job(item)

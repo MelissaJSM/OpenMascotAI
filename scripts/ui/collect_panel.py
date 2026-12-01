@@ -186,7 +186,8 @@ def _ui(name: str, text: str) -> dict:
 
 # 다운로드 줄 키 — tabs/library.js의 ESSENTIAL_KEYS·QWEN_KEYS와 같은 순서(테스트가 대조한다)
 ESSENTIAL_KEYS = ("LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker")
-MODEL_KEYS = ("Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16")
+MODEL_KEYS = ("Qwen38_27b_q1", "Qwen38_27b_q2", "Qwen38_27b_q3", "Qwen38_27b_q4", "Qwen38_27b_q5",
+              "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16")
 DOWNLOADING_KEY = "Emotion"     # 받는 중 상태의 줄 — 감정 분석 모델(허깅페이스 저장소 — 파일마다 "받는 중 (i/n번째 파일)")
 
 # 꺼진 서버(감독자 Core/manager/supervisor.py snapshot — 처음 켠 패널, 이 컴퓨터 모드라 llm_backend는 결정 전)

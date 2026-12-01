@@ -13,7 +13,7 @@
 //     안내 한 줄. 기동 점검이 아직이거나(checked false) 지난 다시 읽기가 실패했으면 이 탭을 열 때 다시 읽고(20초에 한 번까지 — 부팅 때 읽은 것은
 //     세지 않는다), 탭이 그대로 보이면 10초 뒤 한 번 더 읽는다. 늦게 온 옛 응답은 버린다.
 //   · Qwen3.8 27B 하위 탭 맨 위에 이 컴퓨터의 그래픽카드 메모리(/api/state.gpu·ws gpu — 목록 구성이 같으면 다시 그리지 않고, 조회가 한두 번
-//     실패해도 마지막 정상 목록을 둔다). 네 줄(4·6·8·16비트)은 한 리포에서 본체·mmproj·MTP를 골라 받는다(서버 build_qwen38_items). 받을 수
+//     실패해도 마지막 정상 목록을 둔다). 여덟 줄(1·2·3·4·5·6·8·16비트)은 한 리포에서 본체·mmproj·MTP를 골라 받는다(서버 build_qwen38_items). 받을 수
 //     있는 대화 모델·캐릭터 말투가 아직 없으면 그 하위 탭에 길 안내(직접 구한 모델 넣기·외부 서비스 — 설명서 링크).
 //   · 캐릭터 말투(LoRA) 줄은 /api/state.lora_items(서버 등록부 — 캐릭터 × Qwen 크기)로 캐릭터별로 묶어 그린다 — 줄 이름은 짝이 되는 대화 모델
 //     이름("Qwen3.8 27B 8비트용"), 확인 창·알림에서는 캐릭터 이름까지("루시아(Qwen3.8 27B 8비트용)"), 저장 위치·파일 이름 규칙(서버 tooltip)은
@@ -46,7 +46,7 @@ import { paintRow, rowHtml, setRowText, sizeText } from "./library/rows.js";
 
 // 필수 파일 7줄·Qwen3.8 27B 4줄 — 서버 등록부(build_essential_registry·build_qwen38_items)와 같은 순서(tests/manager/test_registry.py가 대조)
 const ESSENTIAL_KEYS = ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"];
-const QWEN_KEYS = ["Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"];
+const QWEN_KEYS = ["Qwen38_27b_q1", "Qwen38_27b_q2", "Qwen38_27b_q3", "Qwen38_27b_q4", "Qwen38_27b_q5", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"];
 const ENGINE_KEYS = ["LlamaCpp", "LlamaCppCuda"];   // 대화 엔진 두 줄 — 설치 빌드·새 버전을 /api/state에서 본다
 
 // 하위 탭 이름 — 버튼 id(lib-subtab-<name>)·화면 id(lib-view-<name>) 접미와 같다
@@ -127,7 +127,7 @@ export function init(s) {
       <div class="card" id="lib-model-card">
         <div class="row card-head"><h3>Qwen3.8 27B</h3></div>
         <div class="lib-pc"><span class="muted">${t("이 컴퓨터의 그래픽카드 메모리:")}</span> <span id="lib-pc-mem"></span></div>
-        <div class="card-note">${t("같은 모델을 네 가지 크기로 받을 수 있습니다. 그래픽카드 메모리에 맞는 것 하나만 받으세요 — 그림을 보는 파일과 답을 빨리 뽑는 파일도 같은 폴더에 함께 받습니다.")}</div>
+        <div class="card-note">${t("같은 모델을 여러 크기로 받을 수 있습니다. 숫자가 작을수록 가볍지만 답의 품질이 떨어집니다. 그래픽카드 메모리에 맞는 것 하나만 받으세요 — 그림을 보는 파일과 답을 빨리 뽑는 파일도 같은 폴더에 함께 받습니다.")}</div>
         <div class="card-note">${t("필요한 메모리는 대략적인 값입니다 — 받은 뒤 대화 모델 탭의 예상이 더 정확합니다.")}</div>
         <div class="row lib-hint" id="lib-model-none" hidden>
           <span class="muted">${t("아직 받을 수 있는 대화 모델이 없습니다 — 직접 구한 모델을 넣거나 외부 서비스를 쓸 수 있습니다")}</span>

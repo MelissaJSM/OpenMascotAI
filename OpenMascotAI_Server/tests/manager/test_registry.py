@@ -18,7 +18,7 @@ def _js_string_array(source: str, name: str) -> list[str]:
 
 def test_registry_importable_from_core():
     from Core.manager.registry import QWEN38_KEYS, build_essential_registry
-    assert len(QWEN38_KEYS) == 4 and all(k.startswith("Qwen38_") for k in QWEN38_KEYS)
+    assert len(QWEN38_KEYS) == 8 and all(k.startswith("Qwen38_") for k in QWEN38_KEYS)
     items = build_essential_registry(system="Windows")
     assert [i.key for i in items] == \
         ["LlamaCpp", "LlamaCppCuda", "GptSoVits", "Ffmpeg", "Emotion", "Asr", "Speaker"]
@@ -51,13 +51,14 @@ def test_frontend_row_keys_match_registry():
 
 
 def test_qwen38_items_take_core_mmproj_and_mtp_flat():
-    """Qwen3.8 27B 항목(4·6·8·16비트) — 크기마다 본체(16비트는 두 조각) + mmproj-F16 + MTP를 리포 경로에서 골라 같은 이름으로 평평하게 둔다.
+    """Qwen3.8 27B 항목(1·2·3·4·5·6·8·16비트) — 크기마다 본체(16비트는 두 조각) + mmproj-F16 + MTP를 리포 경로에서 골라 같은 이름으로 평평하게 둔다.
     폴더 바로 안의 이름만 보는 autoselect가 셋을 가를 수 있어야 한다(본체 이름에 mmproj·mtp·lora가 없다)."""
     import posixpath
     from Core.manager.registry import QWEN38_REPO, build_qwen38_items
 
     items = {i.key: i for i in build_qwen38_items(download_dir="D")}
-    assert list(items) == ["Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"]
+    assert list(items) == ["Qwen38_27b_q1", "Qwen38_27b_q2", "Qwen38_27b_q3", "Qwen38_27b_q4", "Qwen38_27b_q5",
+                           "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"]
     for key, item in items.items():
         assert item.kind == "hf_files" and item.source == QWEN38_REPO and item.enabled
         assert item.save_dir == os.path.join("D", "LLM", key)
@@ -67,7 +68,11 @@ def test_qwen38_items_take_core_mmproj_and_mtp_flat():
         for core in item.files[:-2]:
             low = core.lower()
             assert low.endswith(".gguf") and not any(word in low for word in ("mmproj", "mtp", "lora")), core
+    assert items["Qwen38_27b_q1"].remote_files[0] == "Qwen3.8-27B-UD-IQ1_M.gguf"
+    assert items["Qwen38_27b_q2"].remote_files[0] == "Qwen3.8-27B-UD-Q2_K_XL.gguf"
+    assert items["Qwen38_27b_q3"].remote_files[0] == "Qwen3.8-27B-UD-Q3_K_XL.gguf"
     assert items["Qwen38_27b_q4"].remote_files[0] == "Qwen3.8-27B-UD-Q4_K_XL.gguf"
+    assert items["Qwen38_27b_q5"].remote_files[0] == "Qwen3.8-27B-UD-Q5_K_XL.gguf"
     assert items["Qwen38_27b_q6"].remote_files[0] == "Qwen3.8-27B-UD-Q6_K_XL.gguf"
     assert items["Qwen38_27b_q8"].remote_files[0] == "Qwen3.8-27B-UD-Q8_K_L.gguf"
     assert items["Qwen38_27b_bf16"].remote_files[:2] == ("BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf",
@@ -198,7 +203,7 @@ def test_downloads_wire_pinned_hash_into_archive_jobs(tmp_path):
 
 
 # ── LoRA 파일 고르기(R3) ───────────────────────────────────────────────────────
-# ── 캐릭터 말투(LoRA) 고르기 — Qwen3.8 27B 네 크기 줄이 캐릭터의 Qwen용 파일 하나를 함께 받는다(2026-12-01) ──────────────
+# ── 캐릭터 말투(LoRA) 고르기 — Qwen3.8 27B 크기 줄 모두가 캐릭터의 Qwen용 파일 하나를 함께 받는다(2026-12-01) ──────────────
 def test_pick_lora_file_prefers_exact_registered_name():
     from Core.manager.registry import pick_lora_file
     names = ["hiyori-qwen38_27b_q4.lora.gguf", "hiyori-qwen38_27b_q8.lora.gguf", "README.md"]
@@ -207,7 +212,7 @@ def test_pick_lora_file_prefers_exact_registered_name():
 
 
 def test_pick_lora_file_takes_one_qwen_file_for_every_size():
-    """히요리 리포의 파일(hiyori_qwen38_27b_gguf.lora.gguf)처럼 크기 표기가 없는 Qwen용 파일 하나를 네 크기 줄이 모두 받는다 —
+    """히요리 리포의 파일(hiyori_qwen38_27b_gguf.lora.gguf)처럼 크기 표기가 없는 Qwen용 파일 하나를 모든 크기 줄이 모두 받는다 —
     LoRA는 본체를 얼마나 줄였든 같은 모델이면 맞는다."""
     from Core.manager.registry import QWEN38_KEYS, pick_lora_file
     names = [".gitattributes", "hiyori_qwen38_27b_gguf.lora.gguf"]

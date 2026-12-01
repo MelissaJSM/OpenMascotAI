@@ -12,7 +12,7 @@ Start by finding out whether your machine can run the chat model at all. Choose 
 | Slightly over | Trim it using [Fitting into VRAM](vram.md) |
 | Far over | Download a smaller size, [add a smaller model yourself](../server/llm.md#adding-a-model-yourself), or go to an [external service](../server/api-mode.md) |
 
-The chat model on the Downloads tab (Qwen3.8 27B) needs around 24GB of graphics memory even at its smallest, 4-bit. On a smaller card, add a smaller model yourself and check it with the estimate above first. With no graphics card at all, or only integrated graphics, an external service is effectively the only route.
+The chat model on the Downloads tab (Qwen3.8 27B) needs around 12GB of graphics memory at 1-bit, 16GB at 2-bit, 20GB at 3-bit and 24GB at 4-bit. Smaller sizes give worse replies, so pick the largest your memory allows. On a card smaller than 12GB, add a smaller model yourself and check it with the estimate above first. With no graphics card at all, or only integrated graphics, an external service is effectively the only route.
 
 ## The Low spec button
 

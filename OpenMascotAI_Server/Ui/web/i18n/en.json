@@ -276,8 +276,43 @@
       "ctx": ""
     },
     {
+      "ko": "12GB 안팎",
+      "en": "around 12GB",
+      "ctx": ""
+    },
+    {
+      "ko": "16GB 그래픽카드 한 장에 맞춘 크기입니다. 3비트보다 답의 품질이 눈에 띄게 떨어집니다",
+      "en": "Sized for a single 16GB graphics card. Replies are noticeably worse than 3-bit",
+      "ctx": ""
+    },
+    {
+      "ko": "16GB 안팎",
+      "en": "around 16GB",
+      "ctx": ""
+    },
+    {
+      "ko": "20GB 그래픽카드 한 장에 맞춘 크기입니다. 24GB보다 작은 카드라면 이것부터 써 보세요",
+      "en": "Sized for a single 20GB graphics card. With a card smaller than 24GB, try this one first",
+      "ctx": ""
+    },
+    {
+      "ko": "20GB 안팎",
+      "en": "around 20GB",
+      "ctx": ""
+    },
+    {
+      "ko": "24GB 그래픽카드 한 장에 맞춘 크기입니다. 품질과 크기의 균형이 좋습니다",
+      "en": "Sized for a single 24GB graphics card. A good balance of quality and size",
+      "ctx": ""
+    },
+    {
       "ko": "24GB 안팎",
       "en": "around 24GB",
+      "ctx": ""
+    },
+    {
+      "ko": "28GB 안팎",
+      "en": "around 28GB",
       "ctx": ""
     },
     {
@@ -291,8 +326,13 @@
       "ctx": ""
     },
     {
-      "ko": "4비트와 8비트 사이입니다. 32GB 그래픽카드 한 장에 맞춘 크기입니다",
-      "en": "Between 4-bit and 8-bit. Sized for a single 32GB graphics card",
+      "ko": "4비트와 6비트 사이입니다. 24GB 카드에는 빠듯하고 32GB 카드에는 넉넉합니다",
+      "en": "Between 4-bit and 6-bit. Tight on a 24GB card, roomy on a 32GB card",
+      "ctx": ""
+    },
+    {
+      "ko": "5비트와 8비트 사이입니다. 32GB 그래픽카드 한 장에 맞춘 크기입니다",
+      "en": "Between 5-bit and 8-bit. Sized for a single 32GB graphics card",
       "ctx": ""
     },
     {
@@ -736,8 +776,28 @@
       "ctx": ""
     },
     {
+      "ko": "Qwen3.8 27B 1비트",
+      "en": "Qwen3.8 27B 1-bit",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 2비트",
+      "en": "Qwen3.8 27B 2-bit",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 3비트",
+      "en": "Qwen3.8 27B 3-bit",
+      "ctx": ""
+    },
+    {
       "ko": "Qwen3.8 27B 4비트",
       "en": "Qwen3.8 27B 4-bit",
+      "ctx": ""
+    },
+    {
+      "ko": "Qwen3.8 27B 5비트",
+      "en": "Qwen3.8 27B 5-bit",
       "ctx": ""
     },
     {
@@ -1616,6 +1676,11 @@
       "ctx": ""
     },
     {
+      "ko": "가장 작습니다. 12GB 그래픽카드에도 들어가지만 답이 많이 어색해질 수 있습니다",
+      "en": "The smallest. It fits even a 12GB graphics card, but replies can get quite awkward",
+      "ctx": ""
+    },
+    {
       "ko": "가장 최근: {0} · {1}개 보관 중",
       "en": "Latest: {0} · {1} kept",
       "ctx": ""
@@ -1666,8 +1731,8 @@
       "ctx": ""
     },
     {
-      "ko": "같은 모델을 네 가지 크기로 받을 수 있습니다. 그래픽카드 메모리에 맞는 것 하나만 받으세요 — 그림을 보는 파일과 답을 빨리 뽑는 파일도 같은 폴더에 함께 받습니다.",
-      "en": "The same model comes in four sizes. Download just the one that fits your graphics memory - the picture file and the file that makes replies faster are downloaded into the same folder with it.",
+      "ko": "같은 모델을 여러 크기로 받을 수 있습니다. 숫자가 작을수록 가볍지만 답의 품질이 떨어집니다. 그래픽카드 메모리에 맞는 것 하나만 받으세요 — 그림을 보는 파일과 답을 빨리 뽑는 파일도 같은 폴더에 함께 받습니다.",
+      "en": "The same model comes in several sizes. A smaller number is lighter but gives worse replies. Download just the one that fits your graphics memory - the picture file and the file that makes replies faster are downloaded into the same folder with it.",
       "ctx": ""
     },
     {
@@ -2403,11 +2468,6 @@
     {
       "ko": "네트워크에 있는 파일은 미리 들을 수 없습니다 — 이 컴퓨터에 있는 파일을 고르세요",
       "en": "Files on the network can't be previewed - choose a file on this computer",
-      "ctx": ""
-    },
-    {
-      "ko": "넷 가운데 가장 작습니다. 24GB 그래픽카드 한 장에 맞춘 크기입니다",
-      "en": "The smallest of the four. Sized for a single 24GB graphics card",
       "ctx": ""
     },
     {

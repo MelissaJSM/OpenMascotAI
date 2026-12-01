@@ -2245,7 +2245,7 @@ def test_audit_setup_card_sends_to_downloads_counts_and_next_step():
 
 
 def test_audit_downloads_tab_tells_models_apart_and_marks_matching_styles():
-    """점검 PU-02·11 — 다운로드 탭 대화 모델(Qwen3.8 27B) 네 줄은 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js QWEN_MODELS fit —
+    """점검 PU-02·11 — 다운로드 탭 대화 모델(Qwen3.8 27B) 줄마다 필요한 메모리 뒤에 누구에게 맞는지 한마디(catalog.js QWEN_MODELS fit —
     서로 다른 글, 키는 등록부와 같다)를 붙이고 필요한 메모리도 줄마다 다른 글이다. 캐릭터 말투(LoRA) 줄은 짝이 되는 대화 모델을 받아
     두었는지 한 줄(2026-12-01)."""
     from Core.manager.registry import QWEN38_KEYS
@@ -2254,7 +2254,7 @@ def test_audit_downloads_tab_tells_models_apart_and_marks_matching_styles():
     block = block[:block.index("\n];")]
     rows = re.findall(r'\{ key: "([A-Za-z0-9_]+)", name: "([^"]+)", need: "([^"]+)", // loc-key\s*fit: "([^"]+)" \}', block)
     assert [r[0] for r in rows] == list(QWEN38_KEYS), "누구에게 맞는지 한마디는 대화 모델마다(등록부 순서)"
-    assert len({r[3] for r in rows}) == len(rows), "네 줄의 한마디는 서로 다르다"
+    assert len({r[3] for r in rows}) == len(rows), "줄마다 한마디는 서로 다르다"
     assert len({r[2] for r in rows}) == len(rows), "필요한 메모리가 같은 글이면 가를 수 없다"
     lib = _read("tabs/library.js")
     assert 't("필요한 그래픽카드 메모리: {0}", t(m.need)) + ` — ${t(m.fit)}`' in lib and "MODEL_FIT" not in lib

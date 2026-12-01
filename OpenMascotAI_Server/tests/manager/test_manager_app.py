@@ -252,8 +252,8 @@ def test_state_carries_lora_items_for_library_tab(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
         body = c.get("/api/state").json()
     items = body["lora_items"]
-    assert len(items) == 4 and items[0]["key"] == "Lora_hiyori_Qwen38_27b_q4"
-    assert items[0]["title"] == "히요리 LoRA — Qwen3.8 27B 4비트"
+    assert len(items) == 8 and items[0]["key"] == "Lora_hiyori_Qwen38_27b_q1"
+    assert items[0]["title"] == "히요리 LoRA — Qwen3.8 27B 1비트"
     assert all(k in body["downloads"] for k in (i["key"] for i in items))   # 잡 스냅샷과 1:1
 
 

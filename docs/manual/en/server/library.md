@@ -60,18 +60,22 @@ Where everything is downloaded from is listed in [Privacy and network](../privac
 
 ![Qwen3.8 27B sub-tab](../images/server/library-qwen.png)
 
-Where you download the model used for conversations (the 'Qwen3.8 27B' sub-tab). It is the Qwen3.8 27B model reduced to four sizes, so download **just one** that fits your graphics memory. A bigger number is closer to the original and a bigger file. `Graphics memory on this computer:` at the top lets you compare with the 'Graphics memory needed' on each row.
+Where you download the model used for conversations (the 'Qwen3.8 27B' sub-tab). It is the Qwen3.8 27B model reduced to eight sizes (1, 2, 3, 4, 5, 6, 8 and 16-bit), so download **just one** that fits your graphics memory. A bigger number is closer to the original and a bigger file. A smaller number is lighter but gives worse replies, and 1-bit and 2-bit can sound noticeably awkward. `Graphics memory on this computer:` at the top lets you compare with the 'Graphics memory needed' on each row.
 
 | Row | Graphics memory needed | In a word |
 |---|---|---|
-| Qwen3.8 27B 4-bit | around 24GB | The smallest of the four. Sized for a single 24GB graphics card |
-| Qwen3.8 27B 6-bit | around 32GB | Between 4-bit and 8-bit. Sized for a single 32GB graphics card |
+| Qwen3.8 27B 1-bit | around 12GB | The smallest. It fits even a 12GB graphics card, but replies can get quite awkward |
+| Qwen3.8 27B 2-bit | around 16GB | Sized for a single 16GB graphics card. Replies are noticeably worse than 3-bit |
+| Qwen3.8 27B 3-bit | around 20GB | Sized for a single 20GB graphics card. With a card smaller than 24GB, try this one first |
+| Qwen3.8 27B 4-bit | around 24GB | Sized for a single 24GB graphics card. A good balance of quality and size |
+| Qwen3.8 27B 5-bit | around 28GB | Between 4-bit and 6-bit. Tight on a 24GB card, roomy on a 32GB card |
+| Qwen3.8 27B 6-bit | around 32GB | Between 5-bit and 8-bit. Sized for a single 32GB graphics card |
 | Qwen3.8 27B 8-bit | 40GB or more | Quality close to the original. Sized to be split across two 24GB graphics cards |
 | Qwen3.8 27B 16-bit (original) | 64GB or more | The original, not reduced. It needs a very large amount of memory - 8-bit is enough for most people |
 
-Each row shows that line after the memory it needs, as in `Graphics memory needed: around 24GB — The smallest of the four…`. Including the two files that come with the main file, the download is about 18.6GB for 4-bit, 25.7GB for 6-bit, 28.3GB for 8-bit and 53.0GB for 16-bit.
+Each row shows that line after the memory it needs, as in `Graphics memory needed: around 24GB — Sized for a single 24GB graphics card…`. Including the two files that come with the main file, the download is about 8.4GB for 1-bit, 11.4GB for 2-bit, 14.4GB for 3-bit, 18.6GB for 4-bit, 21.7GB for 5-bit, 25.7GB for 6-bit, 28.3GB for 8-bit and 53.0GB for 16-bit.
 
-The memory needed is a rough figure. Once downloaded, the [graphics memory estimate](llm.md#graphics-memory-estimate) on the Chat model tab is more accurate. It varies a lot with the context length and the voice and speech recognition settings, so treat the table as a starting point. If it does not fit, go one size down. A big model squeezed in until memory is full is actually slower than a smaller model with room to spare. With a graphics card smaller than 24GB, [add a smaller model yourself](llm.md#adding-a-model-yourself) or use [Chat model - external service](api-mode.md).
+The memory needed is a rough figure. Once downloaded, the [graphics memory estimate](llm.md#graphics-memory-estimate) on the Chat model tab is more accurate. It varies a lot with the context length and the voice and speech recognition settings, so treat the table as a starting point. If it does not fit, go one size down. A big model squeezed in until memory is full is actually slower than a smaller model with room to spare. With a graphics card smaller than 24GB, try 3-bit first. Below 12GB, [add a smaller model yourself](llm.md#adding-a-model-yourself) or use [Chat model - external service](api-mode.md).
 
 Each row downloads two files into the same folder along with the main file.
 
@@ -88,7 +92,7 @@ The 16-bit main file is split into two parts (`…-00001-of-00002.gguf` and `…
 
 ![Character style sub-tab](../images/server/library-lora.png)
 
-Files that give the character its way of talking. There is currently one, Hiyori's (the group heading shows the Korean name `히요리`), and each row is named after the chat model size it pairs with (such as `For Qwen3.8 27B 8-bit`). There is one style file per character and it fits all four sizes - each size has its own row because the file has to go into that size's model folder.
+Files that give the character its way of talking. There is currently one, Hiyori's (the group heading shows the Korean name `히요리`), and each row is named after the chat model size it pairs with (such as `For Qwen3.8 27B 8-bit`). There is one style file per character and it fits every size - each size has its own row because the file has to go into that size's model folder.
 
 A character style must match its chat model. **Download the chat model you want first, then the row for the same size.** It is saved inside that chat model's folder and can then be chosen under 'Character style (LoRA)' on the Chat model tab. Under its name, each row says whether you have its chat model: `Matches a chat model you have downloaded`, or `Its chat model is not downloaded yet - you need that model to use this`. The save location and the file naming rules for files you add yourself are under the row's '▸ Details'. Without a character style, the character talks in its original style.
 

@@ -7,11 +7,12 @@ from Core.manager.registry import (
     lora_filename, lora_items_payload, LORA_CHARACTERS, LORA_FILENAME_RULE,
 )
 
-_QWEN_KEYS = ["Qwen38_27b_q4", "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"]
+_QWEN_KEYS = ["Qwen38_27b_q1", "Qwen38_27b_q2", "Qwen38_27b_q3", "Qwen38_27b_q4", "Qwen38_27b_q5",
+              "Qwen38_27b_q6", "Qwen38_27b_q8", "Qwen38_27b_bf16"]
 
 
-def test_chat_models_are_exactly_the_four_qwen_sizes():
-    """다운로드 탭 대화 모델은 Qwen3.8 27B 네 크기뿐이다(2026-12-01 사용자 결정)."""
+def test_chat_models_are_exactly_the_eight_qwen_sizes():
+    """다운로드 탭 대화 모델은 Qwen3.8 27B 여덟 크기뿐이다(2026-12-01 사용자 결정 — Qwen만, 2026-12-02 1·2·3·5비트 추가)."""
     assert list(QWEN38_KEYS) == _QWEN_KEYS
     assert [i.key for i in build_qwen38_items()] == _QWEN_KEYS
     assert all(i.source == "unsloth/Qwen3.8-27B-GGUF" for i in build_qwen38_items())
@@ -111,7 +112,7 @@ def test_lora_items_cover_characters_times_sizes_in_order():
     items = build_lora_items()
     sizes = _QWEN_KEYS
     assert [c for c, _ in LORA_CHARACTERS] == ["hiyori"]          # 2026-12-01 사용자 결정 — 히요리만
-    assert len(items) == 4
+    assert len(items) == 8
     assert [i.key for i in items] == [f"Lora_hiyori_{s}" for s in sizes]
     for item in items:
         _, character, size_key = item.key.split("_", 2)
@@ -124,7 +125,7 @@ def test_lora_items_cover_characters_times_sizes_in_order():
 def test_lora_items_take_explicit_download_dir():
     """DownloadManager는 자기 save_dir을 넘긴다 — 전역 DOWNLOAD_DIR 대신 그 루트 아래 LLM/<사이즈>."""
     items = build_lora_items("X:/Models")
-    assert items[0].save_dir == os.path.join("X:/Models", "LLM", "Qwen38_27b_q4")
+    assert items[0].save_dir == os.path.join("X:/Models", "LLM", "Qwen38_27b_q1")
 
 
 def test_lora_filename_rule_is_character_dash_lowercase_size():
@@ -141,7 +142,7 @@ def test_lora_items_are_not_in_essential_registry():
 
 def test_lora_items_payload_has_title_and_tooltip_from_rule():
     payload = lora_items_payload()
-    assert [p["key"] for p in payload][0] == "Lora_hiyori_Qwen38_27b_q4"
+    assert [p["key"] for p in payload][0] == "Lora_hiyori_Qwen38_27b_q1"
     last = payload[-1]
     assert last["key"] == "Lora_hiyori_Qwen38_27b_bf16"
     assert last["title"] == "히요리 LoRA — Qwen3.8 27B 16비트 (원본)"
@@ -153,7 +154,7 @@ def test_lora_items_payload_has_title_and_tooltip_from_rule():
     # 짝이 되는 대화 모델의 다운로드 키 — 다운로드 탭이 캐릭터별로 묶은 줄에 그 모델의 쉬운 이름을 붙인다(스펙 2026-10-13 control-panel-ui §4-3)
     assert [p["model"] for p in payload] == _QWEN_KEYS
     # 받은 파일을 캐릭터 이름으로 보이는 재료(웹 js/lora_names.js — 스펙 2026-10-13 control-panel-ui §4-1·§8): 규칙 이름과 캐릭터 이름
-    assert (payload[0]["character"], payload[0]["file"]) == ("히요리", "hiyori-qwen38_27b_q4.lora.gguf")
+    assert (payload[0]["character"], payload[0]["file"]) == ("히요리", "hiyori-qwen38_27b_q1.lora.gguf")
     assert (last["character"], last["file"]) == ("히요리", "hiyori-qwen38_27b_bf16.lora.gguf")
     assert all(p["file"] == lora_filename(p["key"].split("_", 2)[1], p["key"].split("_", 2)[2]) for p in payload)
     # 번역 템플릿 — 캐릭터 이름·파일명·리포는 값(번역 안 함), 모델 이름('16비트'가 든다)·규칙 표기는 중첩 템플릿(웹 tMsg)

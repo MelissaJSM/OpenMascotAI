@@ -162,13 +162,17 @@ def build_asr_optional_item() -> EssentialItem:
 # 한 리포(unsloth GGUF)에서 크기마다 본체 + 그림을 보는 파일(mmproj, 필수) + 답을 빨리 뽑는 파일(MTP draft, 선택)을 골라 받는다.
 # 리포 안에서는 MTP/·BF16/ 하위 폴더에 있지만 저장은 모델 폴더(Models/LLM/<키>/) 바로 아래 평평하게 둔다 — autoselect가 폴더 바로
 # 안의 *.gguf만 보고, 본체는 폴더당 하나여야 하므로 크기마다 폴더를 따로 쓴다(키 = 폴더 이름).
-# 고른 파일(2026-12-01 리포 기준, 크기는 소수점 둘째 자리 GB):
+# 고른 파일(2026-12-01 리포 기준, 크기는 소수점 둘째 자리 GB). 1·2·3·5비트는 2026-12-02 사용자 요청("넣을 수 있는 건 넣어 두자")으로 더했다:
+#   · 1비트  UD-IQ1_M   6.73 — 리포의 1비트 둘(IQ1_S 6.19·IQ1_M) 가운데 큰 쪽. 12GB 카드용이지만 답의 품질이 크게 떨어진다
+#   · 2비트  UD-Q2_K_XL 9.95 — UD 2비트 가운데 가장 큰 파일(16GB 카드 한 장)
+#   · 3비트  UD-Q3_K_XL 13.15 — UD 3비트 가운데 가장 큰 파일(20GB 카드 한 장)
 #   · 4비트  UD-Q4_K_XL 17.66 — Unsloth 동적 양자화(UD)의 4비트 가운데 가장 큰 파일(24GB 카드 한 장에 대화 길이 몫을 남기는 크기)
+#   · 5비트  UD-Q5_K_XL 20.98 — UD 5비트 가운데 가장 큰 파일(24GB와 32GB 사이)
 #   · 6비트  UD-Q6_K_XL 25.30 — 4비트와 같은 기준(UD 6비트 가운데 가장 큰 파일, 32GB 카드 한 장에 맞춘 크기)
 #   · 8비트  UD-Q8_K_L  28.05 — 개발 실측 조건(2026-11-17 점검·루시아 LoRA)과 같은 파일
 #   · 16비트 BF16 두 조각 49.99 + 4.67 — 리포에 F16 본체는 없고 BF16만 있다. 첫 조각이 본체로 잡히고 llama-server가 같은 폴더의
 #     나머지 조각을 읽는다(그래픽카드 메모리 예상도 조각을 모두 더한다 — hardware/vram_estimate).
-#   · mmproj-F16 0.93 — 리포에는 BF16·F16 두 가지가 있다. F16은 모든 백엔드(Vulkan·CUDA·CPU)가 받는 형식이라 세 크기 모두 이것.
+#   · mmproj-F16 0.93 — 리포에는 BF16·F16 두 가지가 있다. F16은 모든 백엔드(Vulkan·CUDA·CPU)가 받는 형식이라 모든 크기가 이것.
 #   · MTP/mtp-Qwen3.8-27B-Q4_0 1.37 — 리포에 하나뿐이다. 본체 양자화와 상관없이 같은 모델이면 짝이 맞는다.
 # 이 MTP 파일은 대화 모델 탭의 'MTP' 칸에 잡히지만 켜고 끄기(MTP_ENABLED)는 사용자 몫이다(기본 꺼짐).
 # ──────────────────────────────────────────────────────────────────────────────
@@ -177,7 +181,11 @@ _QWEN38_MMPROJ = "mmproj-F16.gguf"
 _QWEN38_MTP = "MTP/mtp-Qwen3.8-27B-Q4_0.gguf"
 # 다운로드 키(= Models/LLM 아래 폴더 이름) → 리포 안 본체 경로(조각이면 순서대로 전부). 순서가 다운로드 탭 줄 순서다(작은 것 → 큰 것)
 _QWEN38_CORES = {
+    "Qwen38_27b_q1": ("Qwen3.8-27B-UD-IQ1_M.gguf",),
+    "Qwen38_27b_q2": ("Qwen3.8-27B-UD-Q2_K_XL.gguf",),
+    "Qwen38_27b_q3": ("Qwen3.8-27B-UD-Q3_K_XL.gguf",),
     "Qwen38_27b_q4": ("Qwen3.8-27B-UD-Q4_K_XL.gguf",),
+    "Qwen38_27b_q5": ("Qwen3.8-27B-UD-Q5_K_XL.gguf",),
     "Qwen38_27b_q6": ("Qwen3.8-27B-UD-Q6_K_XL.gguf",),
     "Qwen38_27b_q8": ("Qwen3.8-27B-UD-Q8_K_L.gguf",),
     "Qwen38_27b_bf16": ("BF16/Qwen3.8-27B-BF16-00001-of-00002.gguf",
@@ -186,7 +194,11 @@ _QWEN38_CORES = {
 QWEN38_KEYS = tuple(_QWEN38_CORES)
 # 크기 키 → 쉬운 이름(웹 catalog.js QWEN_MODELS의 name과 같다 — 캐릭터 말투 줄 제목 "{캐릭터} LoRA — {이 이름}"에 쓴다)
 _QWEN38_LABELS = {
+    "Qwen38_27b_q1": ui_text("Qwen3.8 27B 1비트"),
+    "Qwen38_27b_q2": ui_text("Qwen3.8 27B 2비트"),
+    "Qwen38_27b_q3": ui_text("Qwen3.8 27B 3비트"),
     "Qwen38_27b_q4": ui_text("Qwen3.8 27B 4비트"),
+    "Qwen38_27b_q5": ui_text("Qwen3.8 27B 5비트"),
     "Qwen38_27b_q6": ui_text("Qwen3.8 27B 6비트"),
     "Qwen38_27b_q8": ui_text("Qwen3.8 27B 8비트"),
     "Qwen38_27b_bf16": ui_text("Qwen3.8 27B 16비트 (원본)"),
@@ -194,7 +206,7 @@ _QWEN38_LABELS = {
 
 
 def build_qwen38_items(download_dir: Optional[str] = None) -> List[EssentialItem]:
-    """Qwen3.8 27B 네 크기(4비트 → 6비트 → 8비트 → 16비트)의 선택 다운로드 항목 — 각각 본체·mmproj·MTP를 Models/LLM/<키>/에 평평하게 받는다.
+    """Qwen3.8 27B 여덟 크기(1·2·3·4·5·6·8·16비트, 작은 것부터)의 선택 다운로드 항목 — 각각 본체·mmproj·MTP를 Models/LLM/<키>/에 평평하게 받는다.
     download_dir: 저장 루트(기본 server_config.DOWNLOAD_DIR) — DownloadManager가 자기 save_dir을 넘긴다."""
     base = download_dir or server_config.DOWNLOAD_DIR
     items: List[EssentialItem] = []
@@ -211,9 +223,9 @@ def build_qwen38_items(download_dir: Optional[str] = None) -> List[EssentialItem
 
 # ──────────────────────────────────────────────────────────────────────────────
 # LoRA 등록부 (다운로드 탭 "캐릭터 말투(LoRA)" 하위 탭) — 스펙 2026-09-02 llm-model-dropdown §5, 2026-12-01 Qwen3.8 27B로 바꿈
-# 줄은 캐릭터(히요리 — 2026-12-01 사용자 결정으로 히요리만) × Qwen3.8 27B 크기(4·6·8·16비트). LoRA는 본체를 얼마나 줄였든 같은
+# 줄은 캐릭터(히요리 — 2026-12-01 사용자 결정으로 히요리만) × Qwen3.8 27B 크기(1·2·3·4·5·6·8·16비트). LoRA는 본체를 얼마나 줄였든 같은
 # 모델이면 맞으므로 캐릭터 리포의 Qwen용 파일
-# 하나를 네 크기 줄이 함께 받는다 — 저장 위치가 그 크기의 모델 폴더(Models/LLM/<크기 키>/)라 대화 모델 탭의 캐릭터 말투(LoRA)
+# 하나를 모든 크기 줄이 함께 받는다 — 저장 위치가 그 크기의 모델 폴더(Models/LLM/<크기 키>/)라 대화 모델 탭의 캐릭터 말투(LoRA)
 # 드롭다운(폴더 안 *lora*.gguf)에 바로 뜬다. 쓰는 크기의 줄만 받으면 된다.
 # 리포 ID가 빈 문자열이면 미업로드 — 잡은 안내만 보고하고 상태 available=False(웹은 "준비 중").
 # 리포 안의 파일 이름은 규칙과 달라도 된다 — pick_lora_file이 이 캐릭터의 Qwen용 *.lora.gguf를 골라 저장은 규칙 이름(lora_filename)으로
@@ -244,7 +256,7 @@ def pick_lora_file(names, character: str, size_key: str):
 
     1) 등록 이름(lora_filename — 이 크기 줄의 이름)과 같으면(대소문자 무시) 그것. 그 밖의 후보는 파일 이름에 캐릭터(예: hiyori)가 든
     것만이다 — 다른 캐릭터 LoRA를 고르지 않는다. 2) 후보 중 모델 표지(qwen)가 든 것 — 여럿이면 등록 이름과 가장 비슷한 것.
-    3) 표지가 없는 후보가 하나뿐이면 그것. 크기는 가리지 않는다 — 한 파일을 네 크기 줄이 함께 쓴다.
+    3) 표지가 없는 후보가 하나뿐이면 그것. 크기는 가리지 않는다 — 한 파일을 모든 크기 줄이 함께 쓴다.
     """
     loras = [n for n in names if n.lower().endswith(_LORA_SUFFIX)]
     want = lora_filename(character, size_key)
