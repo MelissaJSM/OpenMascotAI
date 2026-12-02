@@ -6,6 +6,8 @@ namespace OpenMascotAI.Characters.Tests
 {
     public class CharacterLibraryTests
     {
+        /// <summary>동봉 기본 캐릭터 id(폴더 이름) — 기본값이 바뀌어도(2026-12-02 Lucia → hiyori) 이 시험들은 기본 캐릭터를 따라간다.</summary>
+        const string D = CharacterPaths.DefaultId;
         string _root, _runtime, _packs, _external;
 
         [SetUp]
@@ -17,8 +19,8 @@ namespace OpenMascotAI.Characters.Tests
             _external = Path.Combine(_root, "Downloads");
             Directory.CreateDirectory(_runtime); Directory.CreateDirectory(_packs); Directory.CreateDirectory(_external);
             // 동봉 기본 캐릭터(가짜: 파싱만 되면 된다)
-            WriteFake(Path.Combine(_packs, "Lucia"), "lucia");
-            new CharacterManifest { displayName = "Lucia", model3 = "lucia.model3.json" }.Save(Path.Combine(_packs, "Lucia"));
+            WriteFake(Path.Combine(_packs, D), "lucia");
+            new CharacterManifest { displayName = "Lucia", model3 = "lucia.model3.json" }.Save(Path.Combine(_packs, D));
         }
 
         [TearDown]
@@ -42,20 +44,20 @@ namespace OpenMascotAI.Characters.Tests
         {
             var lib = Lib();
             Assert.IsTrue(lib.EnsureDefault(out var err), err);
-            Assert.IsTrue(File.Exists(Path.Combine(_runtime, "Lucia", "lucia.model3.json")));
-            File.WriteAllText(Path.Combine(_runtime, "Lucia", "marker.txt"), "x");
+            Assert.IsTrue(File.Exists(Path.Combine(_runtime, D, "lucia.model3.json")));
+            File.WriteAllText(Path.Combine(_runtime, D, "marker.txt"), "x");
             Assert.IsTrue(lib.EnsureDefault(out err));
-            Assert.IsTrue(File.Exists(Path.Combine(_runtime, "Lucia", "marker.txt")));   // 이미 있으면 건드리지 않음
+            Assert.IsTrue(File.Exists(Path.Combine(_runtime, D, "marker.txt")));   // 이미 있으면 건드리지 않음
         }
 
         [Test]
         public void RestoreDefault_OverwritesRuntimeCopy()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            File.WriteAllText(Path.Combine(_runtime, "Lucia", "marker.txt"), "x");
+            File.WriteAllText(Path.Combine(_runtime, D, "marker.txt"), "x");
             Assert.IsTrue(lib.RestoreDefault(out var err), err);
-            Assert.IsFalse(File.Exists(Path.Combine(_runtime, "Lucia", "marker.txt")));
-            Assert.IsTrue(File.Exists(Path.Combine(_runtime, "Lucia", CharacterManifest.FileName)));
+            Assert.IsFalse(File.Exists(Path.Combine(_runtime, D, "marker.txt")));
+            Assert.IsTrue(File.Exists(Path.Combine(_runtime, D, CharacterManifest.FileName)));
         }
 
         // 리뷰 결함: 삭제부터 하고 나서 원본이 없다고 실패하면 사용자의 런타임 사본만 날리고 복구 불가.
@@ -64,10 +66,10 @@ namespace OpenMascotAI.Characters.Tests
         public void RestoreDefault_ReturnsFalse_WhenPackMissing_AndKeepsRuntimeCopy()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            Directory.Delete(Path.Combine(_packs, "Lucia"), true);
+            Directory.Delete(Path.Combine(_packs, D), true);
             Assert.IsFalse(lib.RestoreDefault(out var err));
             Assert.IsNotEmpty(err);
-            Assert.IsTrue(Directory.Exists(Path.Combine(_runtime, "Lucia")));
+            Assert.IsTrue(Directory.Exists(Path.Combine(_runtime, D)));
         }
 
         [Test]
@@ -75,11 +77,11 @@ namespace OpenMascotAI.Characters.Tests
         {
             var lib = Lib(); lib.EnsureDefault(out _);
             WriteFake(Path.Combine(_runtime, "Manual"), "m");        // 매니페스트 없이 수동 배치
-            WriteFake(Path.Combine(_runtime, "Aaa"), "a");           // 서수 정렬상 "Lucia"보다 앞선다
+            WriteFake(Path.Combine(_runtime, "Aaa"), "a");           // 서수 정렬상 기본 캐릭터 폴더("Lucia"·"hiyori")보다 앞선다
             Directory.CreateDirectory(Path.Combine(_runtime, "Empty"));
             var entries = lib.Scan();
-            CollectionAssert.AreEquivalent(new[] { "Lucia", "Manual", "Aaa" }, entries.Select(e => e.Id));
-            Assert.AreEqual("Lucia", entries[0].Id);   // 기본 캐릭터는 서수 정렬과 무관하게 항상 맨 앞
+            CollectionAssert.AreEquivalent(new[] { D, "Manual", "Aaa" }, entries.Select(e => e.Id));
+            Assert.AreEqual(D, entries[0].Id);   // 기본 캐릭터는 서수 정렬과 무관하게 항상 맨 앞
             var manual = entries.First(e => e.Id == "Manual");
             Assert.AreEqual("m.model3.json", manual.Manifest.model3);
             Assert.IsTrue(File.Exists(Path.Combine(_runtime, "Manual", CharacterManifest.FileName)));
@@ -108,15 +110,16 @@ namespace OpenMascotAI.Characters.Tests
         public void Import_CopiesFolder_Automaps_AndSuffixesOnConflict()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            var src = Path.Combine(_external, "Hiyori"); WriteFake(src, "hiyori");
-            var r1 = lib.Import(Path.Combine(src, "hiyori.model3.json"));
+            // 가져올 폴더 이름은 기본 캐릭터 폴더(hiyori)와 겹치지 않게 — 윈도우 폴더는 대소문자를 가리지 않아 'Hiyori'면 첫 가져오기부터 _2가 붙는다.
+            var src = Path.Combine(_external, "Mao"); WriteFake(src, "mao");
+            var r1 = lib.Import(Path.Combine(src, "mao.model3.json"));
             Assert.IsTrue(r1.Success, r1.Error);
-            Assert.AreEqual("Hiyori", r1.Entry.Id);
-            Assert.IsTrue(File.Exists(Path.Combine(_runtime, "Hiyori", "tex", "t.png")));
-            Assert.AreEqual("hiyori", r1.Entry.Manifest.displayName);
-            var r2 = lib.Import(Path.Combine(src, "hiyori.model3.json"));
+            Assert.AreEqual("Mao", r1.Entry.Id);
+            Assert.IsTrue(File.Exists(Path.Combine(_runtime, "Mao", "tex", "t.png")));
+            Assert.AreEqual("mao", r1.Entry.Manifest.displayName);
+            var r2 = lib.Import(Path.Combine(src, "mao.model3.json"));
             Assert.IsTrue(r2.Success, r2.Error);
-            Assert.AreEqual("Hiyori_2", r2.Entry.Id);
+            Assert.AreEqual("Mao_2", r2.Entry.Id);
         }
 
         [Test]
@@ -135,7 +138,7 @@ namespace OpenMascotAI.Characters.Tests
         public void Import_RejectsSourceInsideRuntimeRoot()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            var r = lib.Import(Path.Combine(_runtime, "Lucia", "lucia.model3.json"));
+            var r = lib.Import(Path.Combine(_runtime, D, "lucia.model3.json"));
             Assert.IsFalse(r.Success);
             Assert.AreEqual(CharacterLibrary.AlreadyInLibraryMessage, r.Error, "캐릭터 카드가 이 이유로 할 일을 고른다(C4a 검토 후속)");
         }
@@ -236,7 +239,7 @@ namespace OpenMascotAI.Characters.Tests
             var lib = Lib(); lib.EnsureDefault(out _);
             WriteFake(Path.Combine(_runtime, "Gone"), "g");
             Assert.IsFalse(lib.Delete(CharacterPaths.DefaultId, out var err)); Assert.IsNotEmpty(err);
-            Assert.IsFalse(lib.Delete("lucia", out err));   // 기본 ID 비교는 대소문자 무관
+            Assert.IsFalse(lib.Delete(D.ToUpperInvariant(), out err));   // 기본 ID 비교는 대소문자 무관
             Assert.IsFalse(lib.Delete("..", out err));
             Assert.IsTrue(lib.Delete("Gone", out err), err);
             Assert.IsFalse(Directory.Exists(Path.Combine(_runtime, "Gone")));
@@ -246,10 +249,10 @@ namespace OpenMascotAI.Characters.Tests
         public void Get_ReturnsEntry_WithRelativeFileList()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            var e = lib.Get("Lucia");
+            var e = lib.Get(D);
             Assert.IsNotNull(e);
             Assert.IsTrue(CharacterPaths.IsInside(_runtime, e.Dir));
-            Assert.AreEqual("Lucia", Path.GetFileName(e.Dir));
+            Assert.AreEqual(D, Path.GetFileName(e.Dir));
             CollectionAssert.Contains(CharacterLibrary.RelativeFiles(e.Dir).ToList(), "tex/t.png");
             Assert.IsNull(lib.Get("Nope"));
         }
@@ -261,11 +264,11 @@ namespace OpenMascotAI.Characters.Tests
         public void Get_UnreadableManifest_ReturnsNull_AndDoesNotOverwriteFile()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            var manifestPath = Path.Combine(_runtime, "Lucia", CharacterManifest.FileName);
+            var manifestPath = Path.Combine(_runtime, D, CharacterManifest.FileName);
             var original = File.ReadAllText(manifestPath);
             using (new FileStream(manifestPath, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                var e = lib.Get("Lucia");
+                var e = lib.Get(D);
                 Assert.IsNull(e);
             }
             Assert.AreEqual(original, File.ReadAllText(manifestPath));
@@ -288,14 +291,14 @@ namespace OpenMascotAI.Characters.Tests
         public void ValidateImport_ThenFinishImport_ProducesEntry()
         {
             var lib = Lib(); lib.EnsureDefault(out _);
-            var src = Path.Combine(_external, "Hiyori"); WriteFake(src, "hiyori");
-            Assert.IsTrue(lib.ValidateImport(Path.Combine(src, "hiyori.model3.json"), out var plan, out var err), err);
-            Assert.AreEqual("Hiyori", plan.Id);
+            var src = Path.Combine(_external, "Mao"); WriteFake(src, "mao");
+            Assert.IsTrue(lib.ValidateImport(Path.Combine(src, "mao.model3.json"), out var plan, out var err), err);
+            Assert.AreEqual("Mao", plan.Id);
             CharacterLibrary.CopyDirectory(plan.SourceDir, plan.DestinationDir);
             var r = lib.FinishImport(plan);
             Assert.IsTrue(r.Success, r.Error);
-            Assert.AreEqual("Hiyori", r.Entry.Id);
-            Assert.AreEqual("hiyori", r.Entry.Manifest.displayName);
+            Assert.AreEqual("Mao", r.Entry.Id);
+            Assert.AreEqual("mao", r.Entry.Manifest.displayName);
         }
 
         [Test]
@@ -303,8 +306,8 @@ namespace OpenMascotAI.Characters.Tests
         {
             // 결정 G3(P23): 새로 가져오는 Live2D 캐릭터의 텍스처 기본은 4096 축소 — 매니페스트에 명시해 저장한다.
             var lib = Lib(); lib.EnsureDefault(out _);
-            var src = Path.Combine(_external, "Hiyori"); WriteFake(src, "hiyori");
-            Assert.IsTrue(lib.ValidateImport(Path.Combine(src, "hiyori.model3.json"), out var plan, out var err), err);
+            var src = Path.Combine(_external, "Mao"); WriteFake(src, "mao");
+            Assert.IsTrue(lib.ValidateImport(Path.Combine(src, "mao.model3.json"), out var plan, out var err), err);
             CharacterLibrary.CopyDirectory(plan.SourceDir, plan.DestinationDir);
             var r = lib.FinishImport(plan);
             Assert.IsTrue(r.Success, r.Error);
@@ -318,7 +321,7 @@ namespace OpenMascotAI.Characters.Tests
         {
             // 동봉 기본 캐릭터는 팩 매니페스트 값 그대로 — 가져오기 기본값 변경(G3)이 기존·동봉 캐릭터에 닿지 않는다.
             var lib = Lib(); lib.EnsureDefault(out _);
-            Assert.AreEqual(TextureQuality.Original, lib.Get("Lucia").Manifest.TextureQuality);
+            Assert.AreEqual(TextureQuality.Original, lib.Get(D).Manifest.TextureQuality);
         }
     }
 }

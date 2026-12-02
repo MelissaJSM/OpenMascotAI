@@ -15,7 +15,7 @@ namespace OpenMascotAI.Characters.Tests
         [SetUp]
         public void SetUp()
         {
-            LuciaPack.RequireOrIgnore();
+            DefaultPack.RequireOrIgnore();
             _runtime = Path.Combine(Path.GetTempPath(), "lucia-host-" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_runtime);
             SettingsService.ResetForTests();
@@ -33,37 +33,45 @@ namespace OpenMascotAI.Characters.Tests
             if (Directory.Exists(_runtime)) Directory.Delete(_runtime, true);
         }
 
+        /// <summary>기본 캐릭터 폴더를 복제해 가져오기 경로로 두 번째 캐릭터를 등록한다(매니페스트를 지워 자동 매핑을 태운다).</summary>
+        ImportResult ImportCloneOfDefault(string cloneName)
+        {
+            var clone = Path.Combine(_runtime, cloneName);
+            CharacterLibrary.CopyDirectory(Path.Combine(_runtime, "Characters", CharacterPaths.DefaultId), clone);
+            var model3 = _host.Current.Manifest.model3;   // 루시아면 멜리사3.model3.json, 히요리면 hiyori_free_t08.model3.json
+            File.Delete(Path.Combine(clone, CharacterManifest.FileName));
+            return _host.Library.Import(Path.Combine(clone, model3));
+        }
+
         [Test]
-        public void Initialize_LoadsCurrentId_DefaultLucia_AndRaisesEvent()
+        public void Initialize_LoadsCurrentId_DefaultCharacter_AndRaisesEvent()
         {
             int raised = 0; LoadedCharacter got = null;
             _host.CharacterChanged += c => { raised++; got = c; };
             _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
             Assert.IsNotNull(_host.Current);
-            Assert.AreEqual("Lucia", _host.Current.Id);
+            Assert.AreEqual(CharacterPaths.DefaultId, _host.Current.Id);
             Assert.AreEqual(1, raised);
             Assert.AreSame(_host.Current, got);
-            Assert.AreEqual("Lucia", SettingsService.Current.characters.currentId);
-            Assert.IsTrue(Directory.Exists(Path.Combine(_runtime, "Characters", "Lucia")));
+            Assert.AreEqual(CharacterPaths.DefaultId, SettingsService.Current.characters.currentId);
+            Assert.IsTrue(Directory.Exists(Path.Combine(_runtime, "Characters", CharacterPaths.DefaultId)));
         }
 
         [Test]
-        public void Initialize_UnknownCurrentId_FallsBackToLucia()
+        public void Initialize_UnknownCurrentId_FallsBackToDefault()
         {
             SettingsService.Current.characters.currentId = "Nope";
             _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
-            Assert.AreEqual("Lucia", _host.Current.Id);
-            Assert.AreEqual("Lucia", SettingsService.Current.characters.currentId);
+            Assert.AreEqual(CharacterPaths.DefaultId, _host.Current.Id);
+            Assert.AreEqual(CharacterPaths.DefaultId, SettingsService.Current.characters.currentId);
         }
 
         [Test]
         public void SwitchToSync_ReplacesModel_DisposesPrevious_SavesCurrentId()
         {
             _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
-            // 두 번째 캐릭터 = Lucia 복제(가져오기 경로로 등록)
-            var clone = Path.Combine(_runtime, "Clone"); CharacterLibrary.CopyDirectory(Path.Combine(_runtime, "Characters", "Lucia"), clone);
-            File.Delete(Path.Combine(clone, CharacterManifest.FileName));
-            var imported = _host.Library.Import(Path.Combine(clone, "멜리사3.model3.json"));
+            // 두 번째 캐릭터 = 기본 캐릭터 복제(가져오기 경로로 등록)
+            var imported = ImportCloneOfDefault("Clone");
             Assert.IsTrue(imported.Success, imported.Error);
             var prevRoot = _host.Current.Root;
             int raised = 0; _host.CharacterChanged += _ => raised++;
@@ -105,7 +113,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsFalse(_host.SwitchToSync("Missing", out var err));
             Assert.IsNotEmpty(err);
             Assert.AreSame(before, _host.Current);
-            Assert.AreEqual("Lucia", SettingsService.Current.characters.currentId);
+            Assert.AreEqual(CharacterPaths.DefaultId, SettingsService.Current.characters.currentId);
         }
 
         /// <summary>
@@ -114,13 +122,13 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Initialize_DoesNotRewriteSettings_WhenCurrentIdUnchanged()
         {
-            SettingsService.Current.characters.currentId = "Lucia";
+            SettingsService.Current.characters.currentId = CharacterPaths.DefaultId;
             Assert.IsTrue(SettingsService.Save());
             var path = SettingsService.FilePath;
             var before = File.GetLastWriteTimeUtc(path);
             System.Threading.Thread.Sleep(30);
             _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
-            Assert.AreEqual("Lucia", _host.Current.Id);
+            Assert.AreEqual(CharacterPaths.DefaultId, _host.Current.Id);
             Assert.AreEqual(before, File.GetLastWriteTimeUtc(path), "currentId가 같으면 부팅 Adopt가 settings.json을 다시 쓰지 않는다");
         }
 
@@ -129,9 +137,7 @@ namespace OpenMascotAI.Characters.Tests
         public void SwitchToSync_DifferentId_WritesSettings()
         {
             _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
-            var clone = Path.Combine(_runtime, "Clone2"); CharacterLibrary.CopyDirectory(Path.Combine(_runtime, "Characters", "Lucia"), clone);
-            File.Delete(Path.Combine(clone, CharacterManifest.FileName));
-            var imported = _host.Library.Import(Path.Combine(clone, "멜리사3.model3.json"));
+            var imported = ImportCloneOfDefault("Clone2");
             Assert.IsTrue(imported.Success, imported.Error);
             Assert.IsTrue(SettingsService.Save());
             var before = File.GetLastWriteTimeUtc(SettingsService.FilePath);

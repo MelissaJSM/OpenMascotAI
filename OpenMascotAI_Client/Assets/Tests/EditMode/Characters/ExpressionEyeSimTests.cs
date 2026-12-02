@@ -32,9 +32,7 @@ namespace OpenMascotAI.Characters.Tests
             LuciaPack.RequireOrIgnore();
             _runtime = Path.Combine(Path.GetTempPath(), "lucia-eyesim-" + System.Guid.NewGuid().ToString("N"));
             _parent = new GameObject("Live2D Character");
-            var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            Assert.IsTrue(lib.EnsureDefault(out var err), err);
-            Assert.IsTrue(CharacterLoader.TryLoadSync(lib.Get(CharacterPaths.DefaultId), new LoaderContext { Parent = _parent.transform }, out _c, out err), err);
+            Assert.IsTrue(CharacterLoader.TryLoadSync(LuciaPack.Stage(_runtime), new LoaderContext { Parent = _parent.transform }, out _c, out var err), err);
 
             const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Instance;
             _modelUpdate = typeof(CubismModel).GetMethod("Update", F);

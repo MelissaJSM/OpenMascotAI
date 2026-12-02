@@ -37,9 +37,7 @@ namespace OpenMascotAI.Characters.Tests
 
         LoadedCharacter LoadLucia()
         {
-            var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            Assert.IsTrue(lib.EnsureDefault(out var err), err);
-            var entry = lib.Get(CharacterPaths.DefaultId);
+            var entry = LuciaPack.Stage(_runtime);
             var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, SortingOrder = 22 };
             Assert.IsTrue(CharacterLoader.TryLoadSync(entry, ctx, out _loaded, out var loadErr), loadErr);
             return _loaded;
@@ -51,7 +49,7 @@ namespace OpenMascotAI.Characters.Tests
             var c = LoadLucia();
             var root = c.Root;
             Assert.AreEqual(_parent.transform, root.transform.parent);
-            Assert.AreEqual(CharacterPaths.DefaultId, root.name);
+            Assert.AreEqual(LuciaPack.Id, root.name);
             Assert.IsNotNull(c.Model);
             Assert.Greater(c.Model.Drawables.Length, 100);
             // 렌더 설정(씬 실측)
@@ -162,9 +160,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Lucia_LoadAsync_ManualMoveNext_LoadsLikeSync()
         {
-            var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            Assert.IsTrue(lib.EnsureDefault(out var err), err);
-            var entry = lib.Get(CharacterPaths.DefaultId);
+            var entry = LuciaPack.Stage(_runtime);
             var ctx = new LoaderContext { Parent = _parent.transform, AudioInput = null, LookTarget = null, SortingOrder = 22 };
 
             LoadedCharacter result = null; string loadErr = null; int calls = 0;
@@ -176,7 +172,7 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsNotNull(result, loadErr);
             _loaded = result;
             Assert.AreEqual(_parent.transform, result.Root.transform.parent);
-            Assert.AreEqual(CharacterPaths.DefaultId, result.Root.name);
+            Assert.AreEqual(LuciaPack.Id, result.Root.name);
             Assert.IsNotNull(result.Model);
             Assert.Greater(result.Model.Drawables.Length, 100);
             Assert.IsNotNull(result.Driver); Assert.IsTrue(result.Driver.IsBound);
@@ -187,9 +183,9 @@ namespace OpenMascotAI.Characters.Tests
         public void MissingMoc_FailsWithoutCreatingObjects()
         {
             var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            lib.EnsureDefault(out _);
-            File.Delete(Path.Combine(_runtime, "Lucia", "멜리사3.moc3"));
-            var entry = lib.Get(CharacterPaths.DefaultId);
+            LuciaPack.CopyTo(_runtime);
+            File.Delete(Path.Combine(_runtime, LuciaPack.Id, "멜리사3.moc3"));
+            var entry = lib.Get(LuciaPack.Id);
             var ok = CharacterLoader.TryLoadSync(entry, new LoaderContext { Parent = _parent.transform }, out _loaded, out var err);
             Assert.IsFalse(ok);
             StringAssert.Contains("moc3", err);
@@ -200,8 +196,8 @@ namespace OpenMascotAI.Characters.Tests
         public void CorruptMoc_FailsBeforeCreatingObjects()
         {
             var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            lib.EnsureDefault(out _);
-            var moc = Path.Combine(_runtime, "Lucia", "멜리사3.moc3");
+            LuciaPack.CopyTo(_runtime);
+            var moc = Path.Combine(_runtime, LuciaPack.Id, "멜리사3.moc3");
             var original = File.ReadAllBytes(moc);
             var rng = new System.Random(1234);
 
@@ -209,7 +205,7 @@ namespace OpenMascotAI.Characters.Tests
             var junk = new byte[16];
             rng.NextBytes(junk);
             File.WriteAllBytes(moc, junk);
-            var entry = lib.Get(CharacterPaths.DefaultId);
+            var entry = lib.Get(LuciaPack.Id);
             var ok = CharacterLoader.TryLoadSync(entry, new LoaderContext { Parent = _parent.transform }, out _loaded, out var err);
             Assert.IsFalse(ok, "짧은 쓰레기 moc3가 통과했다");
             StringAssert.Contains("moc3", err);
@@ -219,7 +215,7 @@ namespace OpenMascotAI.Characters.Tests
             var broken = (byte[])original.Clone();
             for (int i = 0; i < 32; i++) broken[i] = (byte)(original[i] ^ 0xFF);
             File.WriteAllBytes(moc, broken);
-            entry = lib.Get(CharacterPaths.DefaultId);
+            entry = lib.Get(LuciaPack.Id);
             ok = CharacterLoader.TryLoadSync(entry, new LoaderContext { Parent = _parent.transform }, out _loaded, out var err2);
             Assert.IsFalse(ok, "헤더가 깨진 moc3가 통과했다");
             StringAssert.Contains("moc3", err2);
@@ -237,9 +233,10 @@ namespace OpenMascotAI.Characters.Tests
         public void EmotionImages_LoadedFromManifest_OwnedAndDisposed()
         {
             // 런타임 폴더에 Lucia를 준비한 뒤 매니페스트에 이미지 1장을 지정하고 로드한다.
+            LuciaPack.CopyTo(_runtime);
             var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            Assert.IsTrue(lib.EnsureDefault(out var err), err);
-            var dir = lib.DirOf(CharacterPaths.DefaultId);   // = <_runtime>/Lucia
+            string err;
+            var dir = lib.DirOf(LuciaPack.Id);   // = <_runtime>/Lucia
             Directory.CreateDirectory(Path.Combine(dir, "emotion"));
             CharacterEmotionImageLoaderTests.WritePng(Path.Combine(dir, "emotion", "Happy.png"), 4, 4, new Color32(0, 255, 0, 255));
             Assert.IsTrue(CharacterManifest.TryLoad(dir, out var m, out err), err);
@@ -247,7 +244,7 @@ namespace OpenMascotAI.Characters.Tests
             m.SetEmotionImage(EmotionImageSlots.Sad, "emotion/Missing.png");      // 파일 없음 → Library.Get의 Validate가 비움
             m.SetEmotionImage(EmotionImageSlots.Angry, "../outside.png");         // 부재 파일(폴더 밖) → 마찬가지로 Validate가 비움
             Assert.IsTrue(m.Save(dir));
-            var entry = lib.Get(CharacterPaths.DefaultId);
+            var entry = lib.Get(LuciaPack.Id);
             var ctx = new LoaderContext { Parent = _parent.transform };
             Assert.IsTrue(CharacterLoader.TryLoadSync(entry, ctx, out _loaded, out var loadErr), loadErr);
             var c = _loaded;

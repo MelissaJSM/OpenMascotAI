@@ -255,9 +255,9 @@ namespace OpenMascotAI.Characters.Tests
             Assert.IsTrue(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Broken", "Lucia"));
             Assert.IsTrue(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Broken", ""), "지금 캐릭터가 없어도");
             Assert.IsTrue(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Broken", null));
-            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(CharacterPaths.DefaultId, "Hiyori"), "기본 캐릭터는 지우지 않는다");
-            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(CharacterPaths.DefaultId.ToLowerInvariant(), "Hiyori"));
-            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Hiyori", "hiyori"), "지금 떠 있는 캐릭터는 [삭제]가 맡는다");
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(CharacterPaths.DefaultId, "Mao"), "기본 캐릭터는 지우지 않는다");
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(CharacterPaths.DefaultId.ToUpperInvariant(), "Mao"), "기본 id 비교는 대소문자 무관");
+            Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure("Mao", "mao"), "지금 떠 있는 캐릭터는 [삭제]가 맡는다");
             Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure("", "Lucia"));
             Assert.IsFalse(CharacterUiModel.CanOfferDeleteAfterLoadFailure(null, "Lucia"));
             Assert.AreEqual("'히요리' 캐릭터를 불러오지 못했어요. 이 캐릭터를 지울까요? 캐릭터 폴더가 통째로 지워지고 되돌릴 수 없어요.",

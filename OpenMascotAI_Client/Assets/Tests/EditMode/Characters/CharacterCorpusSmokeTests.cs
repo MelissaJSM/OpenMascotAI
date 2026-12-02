@@ -83,10 +83,10 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Corpus_IsDiscovered_AndIncludesDefaultCharacter()
         {
-            LuciaPack.RequireOrIgnore();
+            DefaultPack.RequireOrIgnore();
             var ids = PackIds().ToList();
             TestContext.Out.WriteLine("코퍼스: " + string.Join(", ", ids));
-            Assert.IsTrue(ids.Contains(CharacterPaths.DefaultId), "기본 캐릭터(Lucia)는 항상 코퍼스에 있어야 한다");
+            Assert.IsTrue(ids.Contains(CharacterPaths.DefaultId), $"기본 캐릭터({CharacterPaths.DefaultId})는 항상 코퍼스에 있어야 한다");
             Assert.IsFalse(ids.Contains(CharacterPaths.DefaultVrmaDirName), "모션 전용 폴더는 캐릭터가 아니다");
         }
 
