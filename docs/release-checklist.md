@@ -306,7 +306,7 @@
 - [ ] 릴리스 설명 `docs/release-notes/v<버전>.md` 를 쓴다(한국어 → 영어, `v1.0.0.md` 와 같은 꼴)
 - [ ] 프리릴리스로 올리기 — `.\scripts\publish-release.ps1 -Version <x.y.z> -NotesFile docs\release-notes\v<x.y.z>.md -Prerelease`(GitHub CLI `gh` 필요 — 처음 한 번 `gh auth login`). 스크립트가 자산 4개·사이드카·태그 중복·대상 커밋(원격 main)을 먼저 검사하고, 올린 뒤 API 크기·digest와 로그인 없이 받은 파일의 해시를 대조한다. 프리릴리스는 `releases/latest` 에 잡히지 않아 앱의 업데이트 확인에 보이지 않는다
 - [ ] 정식으로 바꾸기 — `.\scripts\publish-release.ps1 -Version <x.y.z> -Promote` → 로그인 없이 `releases/latest` 가 그 태그
-- [ ] 복구 — 프리릴리스 단계에서 실패했거나 잘못 올렸으면 `gh release delete v<x.y.z> --repo MelissaJSM/OpenMascotAI --cleanup-tag --yes` 뒤 다시 올린다. 정식으로 바꾼 뒤에는 같은 태그의 파일을 바꾸지 않는다(이미 받은 사람과 해시가 어긋난다) — 고친 것은 다음 패치 버전으로 낸다
+- [ ] 복구 — 올리기가 6/6(올라간 자산 확인)에서 실패했으면(예: 로그인 없이 받기가 잠깐 안 됨) 릴리스를 지우지 말고 `.\scripts\publish-release.ps1 -Version <x.y.z> -VerifyOnly` 로 확인만 다시 한다(만들거나 지우지 않고, 같은 `dist/` 자산이 있어야 한다). 프리릴리스 단계에서 실패했거나 잘못 올렸으면 `gh release delete v<x.y.z> --repo MelissaJSM/OpenMascotAI --cleanup-tag --yes` 뒤 다시 올린다. 정식으로 바꾼 뒤에는 같은 태그의 파일을 바꾸지 않는다(이미 받은 사람과 해시가 어긋난다) — 고친 것은 다음 패치 버전으로 낸다
 - [ ] 이전 버전 클라이언트·서버에서 업데이트 확인 → 받기 → 적용
 - [ ] 사용설명서 스크린샷: `docs/manual/SHOTLIST.md` 의 미촬영·재촬영 표시 확인
 - [ ] 저장소를 공개한 뒤 클라이언트 가이드 창에 설명서 그림이 나옴 (K4)

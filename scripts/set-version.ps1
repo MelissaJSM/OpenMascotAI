@@ -4,7 +4,8 @@
 .DESCRIPTION
   -Version 은 x.y.z(앞자리 0 없는 숫자 셋)만 받는다 — 앞의 v 는 뗀다. 두 파일에서 바꿀 줄이 각각 정확히 하나여야 하고,
   하나라도 어긋나면 아무것도 쓰지 않고 멈춘다(두 값이 어긋난 채 남지 않게 둘 다 먼저 계산한 뒤 쓴다).
-  줄 끝(CRLF/LF)과 BOM 유무는 그대로 두고, 임시 파일에 쓴 뒤 바꿔치기한다(원자적 쓰기).
+  줄 끝(CRLF/LF)과 BOM 유무는 그대로 두고, 임시 파일에 쓴 뒤 바꿔치기한다(원자적 쓰기). 두 번째 파일 쓰기가 실패하면
+  (예: 읽기 전용) 먼저 쓴 파일을 원래 글로 되돌리고 임시 파일을 남기지 않은 채 그 오류로 멈춘다.
   -Root 는 시험용(기본값 = 이 스크립트가 든 저장소). 도트 소싱하면 함수만 싣고 끝난다(scripts/release/test_release_scripts.py).
 .EXAMPLE
   .\scripts\set-version.ps1 -Version 1.0.1
@@ -43,11 +44,17 @@ function Read-TextFile {
 }
 
 function Write-TextFileAtomic {
-  <# .SYNOPSIS $Text 를 UTF-8(Bom 이면 BOM 을 붙여)로 '<Path>.tmp' 에 쓴 뒤 원본과 바꿔치기한다 — 중간에 죽어도 원본은 온전하다. #>
+  <# .SYNOPSIS $Text 를 UTF-8(Bom 이면 BOM 을 붙여)로 '<Path>.tmp' 에 쓴 뒤 원본과 바꿔치기한다 — 중간에 죽어도 원본은 온전하다.
+     실패하면(예: 원본이 읽기 전용이라 바꿔치기가 거부됨) 임시 파일을 지우고 그 오류를 그대로 던진다. #>
   param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text, [bool]$Bom = $false)
   $tmp = "$Path.tmp"
-  [System.IO.File]::WriteAllText($tmp, $Text, (New-Object System.Text.UTF8Encoding($Bom)))
-  [System.IO.File]::Replace($tmp, $Path, [NullString]::Value)
+  try {
+    [System.IO.File]::WriteAllText($tmp, $Text, (New-Object System.Text.UTF8Encoding($Bom)))
+    [System.IO.File]::Replace($tmp, $Path, [NullString]::Value)
+  } catch {
+    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    throw
+  }
 }
 
 # 도트 소싱이면 함수만 싣고 끝낸다(시험용).
@@ -63,7 +70,20 @@ $targets = @(
 # 둘 다 먼저 계산 — 하나라도 실패하면 아무 파일도 쓰지 않는다.
 $planned = @(foreach ($t in $targets) {
   $f = Read-TextFile -Path $t.Path
-  [pscustomobject]@{ Path = $t.Path; Bom = $f.Bom; Text = (Set-VersionInText -Text $f.Text -Pattern $t.Pattern -Version $v -Label $t.Label) }
+  [pscustomobject]@{ Path = $t.Path; Bom = $f.Bom; Original = $f.Text
+                     Text = (Set-VersionInText -Text $f.Text -Pattern $t.Pattern -Version $v -Label $t.Label) }
 })
-foreach ($p in $planned) { Write-TextFileAtomic -Path $p.Path -Text $p.Text -Bom $p.Bom }
+# 쓰다가 실패하면 이미 쓴 파일을 원래 글(같은 BOM)로 되돌린 뒤 그 오류를 다시 던진다 — 두 값이 어긋난 채 남지 않게.
+$written = New-Object System.Collections.Generic.List[object]
+try {
+  foreach ($p in $planned) { Write-TextFileAtomic -Path $p.Path -Text $p.Text -Bom $p.Bom; $written.Add($p) }
+} catch {
+  $failure = $_
+  for ($i = $written.Count - 1; $i -ge 0; $i--) {
+    $w = $written[$i]
+    try { Write-TextFileAtomic -Path $w.Path -Text $w.Original -Bom $w.Bom; Write-Warning "쓰기 실패로 되돌림: $($w.Path)" }
+    catch { Write-Warning "되돌리지 못함 — 손으로 원래 버전으로 고칠 것: $($w.Path) ($($_.Exception.Message))" }
+  }
+  throw $failure
+}
 Write-Host "버전 $v 로 바꿈 — $ClientVersionFile · $ServerVersionFile"
