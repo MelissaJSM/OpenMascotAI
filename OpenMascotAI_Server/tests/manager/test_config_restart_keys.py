@@ -145,7 +145,7 @@ def test_put_without_changes_still_restarts_like_before(tmp_path, monkeypatch, r
 
 def test_put_while_stopped_reports_restart_required_without_restarting(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
-        body = c.put("/api/config", json={"CHARACTER_NAME": "히요리"}).json()
+        body = c.put("/api/config", json={"CHARACTER_NAME": "시험용 캐릭터"}).json()   # 기본값(히요리)·개발 PC 저장값과 다른 이름
         assert body["restarted"] is False                     # 서버가 꺼져 있다 — 다음 시작 때 반영
         assert body["restart_required"] is True and body["restart_keys"] == ["CHARACTER_NAME"]
 
@@ -270,7 +270,7 @@ def test_deferred_put_with_nothing_changed_does_not_ask_for_a_restart(tmp_path, 
 
 def test_deferred_put_while_stopped_has_nothing_to_defer(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as c:
-        body = c.put("/api/config?defer_restart=1", json={"CHARACTER_NAME": "히요리"}).json()
+        body = c.put("/api/config?defer_restart=1", json={"CHARACTER_NAME": "시험용 캐릭터"}).json()   # 기본값과 다른 이름
         assert body["restart_required"] is True and body["restarted"] is False
         assert body["restart_deferred"] is False                            # 꺼져 있으면 다음 시작 때 반영 — 물을 재시작이 없다
 

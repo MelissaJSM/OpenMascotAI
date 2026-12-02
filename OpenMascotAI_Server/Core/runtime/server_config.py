@@ -52,6 +52,29 @@ DB_PATH = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "data", "lucia.db")
 )
 
+# 새 설치의 기본 캐릭터(스펙 2026-12-02 release-1.0.0 §3-0) — DB에 값이 없을 때(DB·행 없음, 칸 NULL)만 쓰는 코드 기본값.
+# 저장된 값(빈 문자열 포함)은 그대로다. 설명 글은 파이썬 문자열이 아니라 Core/llm/default_concept.txt(UTF-8)에 둔다.
+DEFAULT_CHARACTER_NAME = "히요리"   # loc-ignore — 캐릭터 이름 설정값(사용자 데이터, 번역하지 않는다)
+DEFAULT_CONCEPT_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "llm", "default_concept.txt")
+)
+
+
+def _read_default_concept(path: str = DEFAULT_CONCEPT_PATH) -> str:
+    """기본 캐릭터 설명 글(앞뒤 공백 제거) — 파일이 없거나 못 읽으면 "".
+
+    모듈 import 때 불리므로 어떤 예외도 올리지 않는다(서버·관리 패널 기동을 막지 않는다 — reload()와 같은 규칙).
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception as e:   # 없음·권한·인코딩 오류 모두 같은 처리
+        logger.warning("기본 캐릭터 설명 파일을 읽지 못했습니다(%s): %s", path, e)   # loc-ignore — 로그
+        return ""
+
+
+DEFAULT_CHARACTER_CONCEPT = _read_default_concept()
+
 class PORTS:
     """서버 포트 및 호스트 설정"""
     LLAMA_HOST = "127.0.0.1"
@@ -111,8 +134,8 @@ class LLM:
     CONTEXT = 13312
 
     # 프롬프트 템플릿 (DB 또는 config.json에서 로드)
-    LLM_CHAT_FORMAT: str = ""
-    LLM_CHARACTER_NAME: str = ""
+    LLM_CHAT_FORMAT: str = DEFAULT_CHARACTER_CONCEPT     # 새 설치 기본 = 히요리 설명(default_concept.txt)
+    LLM_CHARACTER_NAME: str = DEFAULT_CHARACTER_NAME     # 새 설치 기본 = "히요리"
     LLM_USER_NAME: str = ""
     USER_GENDER: str = ""     # 유저 성별 (프롬프트 인적 정보용, 자유 문자열)
     USER_BIRTH: str = ""      # 유저 생년월일 yyyy-MM-dd
@@ -542,8 +565,9 @@ def _apply_llm_sampling(data: dict):
 
 def _apply_llm_character(data: dict):
     """설정 dict 적용 — LLM 섹션(캐릭터·사용자 프로필·컨셉 생성 재료)."""
-    LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME","")
-    LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", "")
+    # 키가 없으면(DB 칸 NULL 포함) 새 설치 기본값 — 빈 문자열은 사용자가 비운 값이라 그대로 둔다.
+    LLM.LLM_CHARACTER_NAME = data.get("CHARACTER_NAME", DEFAULT_CHARACTER_NAME)
+    LLM.LLM_CHAT_FORMAT = data.get("CHARACTER_CONCEPT", DEFAULT_CHARACTER_CONCEPT)
 
     LLM.LLM_USER_NAME = data.get("USER_NAME", "")
     LLM.USER_GENDER = data.get("USER_GENDER", "")

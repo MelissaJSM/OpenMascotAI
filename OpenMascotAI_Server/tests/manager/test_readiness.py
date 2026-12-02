@@ -74,6 +74,19 @@ def _api_model(monkeypatch):
     secrets.set_api_key("openai", "sk-test-123456")
 
 
+# ── 캐릭터: 새 설치에는 기본 캐릭터 히요리가 들어 있다(스펙 2026-12-02 release-1.0.0 §3-0) ────────────────
+def test_fresh_install_character_step_is_ready_with_the_default_hiyori(lib):
+    """'처음 설정' ③ — DB 칸이 NULL인 새 설치(키 없음)는 히요리 이름·설명으로 처음부터 준비됨. 사용자가 비운 값은 그대로 준비 안 됨."""
+    snap = server_config.snapshot()
+    try:
+        server_config._apply_llm_character({})
+        assert readiness.setup_check(_downloads())["character"] == {"ok": True, "name": True, "concept": True}
+        server_config._apply_llm_character({"CHARACTER_NAME": "", "CHARACTER_CONCEPT": ""})
+        assert readiness.setup_check(_downloads())["character"] == {"ok": False, "name": False, "concept": False}
+    finally:
+        server_config._apply(snap)
+
+
 # ── 로컬 모드: 켠 기능의 파일은 전부, 꺼 둔 기능만 쓰는 파일은 뺀다(점검 2026-11-17 S-7) ────────────────
 def test_local_mode_with_voice_and_listening_on_needs_every_essential_file(lib, tmp_path, monkeypatch):
     """목소리·음성 인식을 켠 로컬 모드는 필수 파일 전부를 센다(CUDA 같은 선택 항목만 뺀다) — 감정분석 모델만 받은 설치는 준비가 덜 됐다."""

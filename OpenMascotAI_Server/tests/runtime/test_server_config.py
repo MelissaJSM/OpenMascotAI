@@ -179,12 +179,12 @@ def test_reload_loads_unification_columns(tmp_path, monkeypatch,
 
 def test_reload_null_columns_keep_defaults(tmp_path, monkeypatch,
                                            restore_config_after):
-    """NULL 컬럼은 '값 없음'으로 취급 — 기본값이 유지돼야 한다 (부분 컬럼)."""
+    """NULL 컬럼은 '값 없음'으로 취급 — 기본값이 유지돼야 한다 (부분 컬럼). 캐릭터 이름·설명의 기본값은 히요리(스펙 2026-12-02 §3-0)."""
     _seed_db(tmp_path, monkeypatch, cpu_threads=4)  # character_name 등은 NULL
     assert server_config.reload() is True
     assert server_config.LLM.CPU_THREADS == 4
-    assert server_config.LLM.LLM_CHARACTER_NAME == ""
-    assert server_config.LLM.LLM_CHAT_FORMAT == ""
+    assert server_config.LLM.LLM_CHARACTER_NAME == "히요리"
+    assert server_config.LLM.LLM_CHAT_FORMAT == server_config.DEFAULT_CHARACTER_CONCEPT
 
 
 def test_reload_tolerates_legacy_schema_without_new_columns(tmp_path, monkeypatch,
