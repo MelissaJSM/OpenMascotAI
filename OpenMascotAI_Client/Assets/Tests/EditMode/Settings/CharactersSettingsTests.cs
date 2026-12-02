@@ -7,11 +7,12 @@ namespace OpenMascotAI.Settings.Tests
     public class CharactersSettingsTests
     {
         [Test]
-        public void Defaults_Version6_CurrentIsLucia_NoStates()
+        public void Defaults_Version6_CurrentIsHiyori_NoStates()
         {
             var s = new AppSettings();
             Assert.AreEqual(6, s.version);
-            Assert.AreEqual("Lucia", s.characters.currentId);
+            Assert.AreEqual("hiyori", CharactersSettings.DefaultId, "기본 캐릭터 id는 소문자 hiyori(스펙 2026-12-02 §3-0)");
+            Assert.AreEqual("hiyori", s.characters.currentId);
             Assert.AreEqual(0, s.characters.states.Count);
         }
 
@@ -24,7 +25,7 @@ namespace OpenMascotAI.Settings.Tests
             st.scaleFactor = 1.5f;
             Assert.AreSame(st, s.CharacterState("A"));
             Assert.AreEqual(1.5f, s.FindCharacterState("A").scaleFactor);
-            Assert.AreSame(s.CharacterState("Lucia"), s.CurrentCharacterState());
+            Assert.AreSame(s.CharacterState("hiyori"), s.CurrentCharacterState());
         }
 
         [Test]
@@ -36,6 +37,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual(6, s.version);
             var st = s.FindCharacterState("Lucia");
             Assert.IsNotNull(st);
+            Assert.IsNull(s.FindCharacterState("hiyori"), "v1 값은 루시아 시절 값 — 새 기본 캐릭터 행으로 가지 않는다(LegacyDefaultId)");
             Assert.AreEqual(1.25f, st.scaleFactor, 1e-5f);
             Assert.IsTrue(st.hasPosition);
             Assert.AreEqual(0.01f, st.posX, 1e-6f); Assert.AreEqual(-0.005f, st.posY, 1e-6f);   // v1 구 세계 값 → v3 ÷1000
@@ -53,7 +55,7 @@ namespace OpenMascotAI.Settings.Tests
             s.UpgradeSchema(); s.UpgradeSchema();
             Assert.AreEqual(6, s.version);
             Assert.AreEqual(0, s.characters.states.Count);
-            Assert.AreEqual("Lucia", s.characters.currentId);
+            Assert.AreEqual("hiyori", s.characters.currentId);
         }
 
         [Test]
@@ -66,7 +68,7 @@ namespace OpenMascotAI.Settings.Tests
             s.Normalize();
             Assert.AreEqual(0f, st.scaleFactor);
             Assert.IsFalse(st.hasPosition);
-            Assert.AreEqual("Lucia", s.characters.currentId);
+            Assert.AreEqual("hiyori", s.characters.currentId);
         }
 
         [Test]

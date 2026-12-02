@@ -81,7 +81,7 @@ namespace OpenMascotAI.Settings
             s.character.idleFixed        = src.GetFloat("IdleMotionFixed", 0f);
             s.character.lookTarget       = B("IsMouseChaser", true);
             s.character.thinkBalloon     = B("IsThinkBalloon", true);
-            var lucia = s.CharacterState(CharactersSettings.DefaultId);
+            var lucia = s.CharacterState(CharactersSettings.LegacyDefaultId);   // 옛 PlayerPrefs 위치·크기는 루시아 시절 값(스펙 2026-12-02 §3-0)
             lucia.scaleFactor = src.GetFloat("Live2DScaleFactor", 0f);
             if (src.HasKey("Live2D_X") && src.HasKey("Live2D_Y") && src.HasKey("Live2D_Z"))
             {

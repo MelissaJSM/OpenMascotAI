@@ -59,9 +59,10 @@ namespace OpenMascotAI.Settings.Tests
             var m = LegacyMigration.Migrate(new FakeLegacySource());
             var d = new AppSettings();
             Assert.AreEqual(d.graphics.presetId, m.graphics.presetId);
-            Assert.AreEqual(d.voice.callName, m.voice.callName);
+            Assert.AreEqual("루시아 발렌타인", m.voice.callName, "옛 PlayerPrefs 이관의 부르는 이름 기본값은 루시아 시절 값 그대로 — 새 설치 기본값(히요리)과 다르다(스펙 2026-12-02 §3-0)");
             var lucia = m.FindCharacterState("Lucia");
             Assert.IsNotNull(lucia, "Migrate는 항상 Lucia 상태를 만든다(값이 기본값이어도)");
+            Assert.IsNull(m.FindCharacterState("hiyori"), "옛 위치·크기는 루시아 시절 값 — 새 기본 캐릭터 행으로 가지 않는다(LegacyDefaultId)");
             Assert.IsFalse(lucia.hasPosition);
             Assert.AreEqual(0f, lucia.scaleFactor);
             Assert.AreEqual(0, m.windows.Count);

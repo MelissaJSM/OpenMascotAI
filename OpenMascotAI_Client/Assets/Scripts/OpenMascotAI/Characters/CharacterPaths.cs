@@ -22,8 +22,9 @@ namespace OpenMascotAI.Characters
         public const string RuntimeDirName = "Characters";
         /// <summary>동봉 원본 폴더 이름(실행 폴더 옆).</summary>
         public const string PackDirName = "CharacterPacks";
-        /// <summary>기본(동봉) 캐릭터 ID = 폴더명. 삭제 불가·폴백 대상.</summary>
-        public const string DefaultId = "Lucia";
+        /// <summary>기본(동봉) 캐릭터 ID = 폴더명. 삭제 불가·폴백 대상. 배포판 기본 캐릭터 히요리 — 소문자로 둔다(사용자 앱에 이미 있는
+        /// Characters/hiyori가 그대로 기본 캐릭터가 된다, 스펙 2026-12-02 release-1.0.0 §3-0). Settings/CharactersSettings.DefaultId와 같아야 한다.</summary>
+        public const string DefaultId = "hiyori";
         /// <summary>앱 동봉 .vrma 세트가 든 CharacterPacks 하위 폴더 이름.</summary>
         public const string DefaultVrmaDirName = "DefaultVrma";
         /// <summary>빌드에 동봉하는 CharacterPacks 하위 폴더 허용 목록 — 그 외(RadDoll 등 테스트 자산)는 포스트빌드가 복사하지 않는다.</summary>

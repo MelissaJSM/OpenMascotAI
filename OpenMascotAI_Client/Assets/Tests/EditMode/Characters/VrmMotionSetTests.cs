@@ -10,10 +10,19 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void ShippedPackDirs_AllowsOnlyDefaultCharacterAndDefaultVrma()
         {
-            Assert.IsTrue(CharacterPaths.ShouldShipPackDir("Lucia"));
+            Assert.IsTrue(CharacterPaths.ShouldShipPackDir("hiyori"));
             Assert.IsTrue(CharacterPaths.ShouldShipPackDir("DefaultVrma"));
+            Assert.IsFalse(CharacterPaths.ShouldShipPackDir("Lucia"));        // 사용자 개인 빌드용 — 배포판에 넣지 않는다(스펙 2026-12-02 §3-0)
             Assert.IsFalse(CharacterPaths.ShouldShipPackDir("RadDoll"));       // 테스트 자산 — 동봉 금지
             Assert.IsFalse(CharacterPaths.ShouldShipPackDir(""));
+        }
+
+        [Test]
+        public void DefaultId_IsLowercaseHiyori_SameAsSettings()
+        {
+            // 소문자 — 사용자 앱에 이미 있는 Characters/hiyori(가져온 캐릭터, id = 폴더 이름)가 그대로 기본 캐릭터가 된다(스펙 2026-12-02 §3-0).
+            Assert.AreEqual("hiyori", CharacterPaths.DefaultId);
+            Assert.AreEqual(global::OpenMascotAI.Settings.CharactersSettings.DefaultId, CharacterPaths.DefaultId, "설정의 기본 id와 같아야 한다");
         }
 
         [Test]

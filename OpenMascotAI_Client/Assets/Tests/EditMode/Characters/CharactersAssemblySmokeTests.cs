@@ -58,5 +58,15 @@ namespace OpenMascotAI.Characters.Tests
             LuciaPack.RequireOrIgnore();
             Assert.IsTrue(File.Exists(Path.Combine(LuciaPack.Dir, "lucia.character.json")));
         }
+
+        [Test]
+        public void DefaultPack_IsHiyori_WithKoreanDisplayName()
+        {
+            DefaultPack.RequireOrIgnore();
+            Assert.IsTrue(CharacterManifest.TryLoad(DefaultPack.Dir, out var m, out var err), err);
+            Assert.AreEqual("히요리", m.displayName, "동봉 팩 매니페스트의 표시 이름(스펙 2026-12-02 §3-0)");
+            Assert.AreEqual("hiyori_free_t08.model3.json", m.model3);
+            Assert.IsTrue(File.Exists(Path.Combine(DefaultPack.Dir, m.model3)));
+        }
     }
 }

@@ -42,7 +42,7 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class CharacterState
     {
-        /// <summary>캐릭터 id(CharacterManifest의 id, 기본 "Lucia").</summary>
+        /// <summary>캐릭터 id(CharacterManifest의 id — 기본 캐릭터는 CharactersSettings.DefaultId "hiyori").</summary>
         public string id = "";
         public float scaleFactor = 0f;      // 0 = 미설정 센티널(구 규약 유지), 무단위 배수
         /// <summary>posX/Y/Z가 유효한가 — false면 중앙 배치.</summary>
@@ -64,8 +64,11 @@ namespace OpenMascotAI.Settings
     [Serializable]
     public class CharactersSettings
     {
-        /// <summary>기본 캐릭터 id — v1 이관·빈 id 폴백에 쓴다.</summary>
-        public const string DefaultId = "Lucia";
+        /// <summary>기본 캐릭터 id — 새 설정의 currentId·빈 id 폴백에 쓴다. 배포판 기본 캐릭터 히요리(소문자 — 스펙 2026-12-02 release-1.0.0 §3-0).
+        /// Characters/CharacterPaths.DefaultId와 같아야 한다.</summary>
+        public const string DefaultId = "hiyori";
+        /// <summary>옛 기본 캐릭터 id — v1 설정 승격·옛 PlayerPrefs 이관이 옮기는 위치·크기는 루시아 시절 값이라 새 기본값을 따르지 않고 이 행으로 간다.</summary>
+        public const string LegacyDefaultId = "Lucia";
         /// <summary>현재 선택된 캐릭터 id.</summary>
         public string currentId = DefaultId;
         /// <summary>캐릭터별 상태 행(없는 캐릭터는 쓰기 시 생성).</summary>
@@ -127,7 +130,7 @@ namespace OpenMascotAI.Settings
     {
         public string micDevice = MicDeviceModel.DefaultSetting;   // 구 MicDevice
         public bool callNow = false;           // 구 IsCallNow
-        public string callName = "루시아 발렌타인"; // 구 CallName · loc-ignore — 캐릭터 이름
+        public string callName = "히요리"; // 구 CallName · loc-ignore — 캐릭터 이름(기본 캐릭터 히요리, 스펙 2026-12-02 §3-0)
         public float speakerThreshold = 0.45f;  // 화자 검증 엄격도(0.30~0.80) — 등록이 있을 때만 /asr에 실어 보낸다
     }
 
@@ -563,7 +566,7 @@ namespace OpenMascotAI.Settings
 #pragma warning disable 618   // v1 필드 읽기/비우기는 이 승격 경로의 존재 이유다
                 if (character.scaleFactor != 0f || character.hasPosition)
                 {
-                    var st = CharacterState(CharactersSettings.DefaultId);
+                    var st = CharacterState(CharactersSettings.LegacyDefaultId);   // 루시아 시절 값 — 새 기본 캐릭터(히요리) 행으로 보내지 않는다
                     st.scaleFactor = character.scaleFactor;
                     st.hasPosition = character.hasPosition;
                     st.posX = character.posX; st.posY = character.posY; st.posZ = character.posZ;

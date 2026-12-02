@@ -33,7 +33,7 @@ namespace OpenMascotAI.Settings.Tests
             Assert.AreEqual("", s.server.ip);
             Assert.AreEqual("default", s.voice.micDevice);
             Assert.IsFalse(s.voice.callNow);
-            Assert.AreEqual("루시아 발렌타인", s.voice.callName);
+            Assert.AreEqual("히요리", s.voice.callName);
             // 구 기본 Mathf.InverseLerp(1,60,10) = 9/59
             Assert.AreEqual(9f / 59f, s.desktop.minSendInterval, 1e-5f);
             Assert.AreEqual("High", s.desktop.realTalkPixel);
