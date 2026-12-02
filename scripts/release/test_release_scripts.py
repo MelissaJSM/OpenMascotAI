@@ -139,3 +139,106 @@ def test_set_version_rejects_bad_version(tmp_path):
     before = cf.read_bytes()
     assert _run_set_version(tmp_path, "1.0").returncode != 0
     assert cf.read_bytes() == before
+
+
+# ── publish-release.ps1 ─────────────────────────────────────────────────────
+
+def _zip_with_sidecar(tmp_path, name="OpenMascotAI-v1.0.0-win64.zip", content=b"zip-bytes", sidecar=None):
+    z = tmp_path / name
+    z.write_bytes(content)
+    h = hashlib.sha256(content).hexdigest()
+    (tmp_path / (name + ".sha256")).write_text(sidecar if sidecar is not None else f"{h}  {name}\n", encoding="utf-8")
+    return z, h
+
+
+def _sidecar(z):
+    return ps(PUBLISH, f"Test-Sidecar -ZipPath {q(z)} -ShaPath {q(str(z) + '.sha256')}")
+
+
+def test_sidecar_ok(tmp_path):
+    z, h = _zip_with_sidecar(tmp_path)
+    r = _sidecar(z)
+    assert r["Ok"] is True and r["Hash"] == h
+
+
+def test_sidecar_accepts_binary_marker_and_uppercase(tmp_path):
+    h = hashlib.sha256(b"zip-bytes").hexdigest()
+    z, _ = _zip_with_sidecar(tmp_path, sidecar=f"{h.upper()} *OpenMascotAI-v1.0.0-win64.zip\n")
+    assert _sidecar(z)["Ok"] is True
+
+
+@pytest.mark.parametrize("sidecar, reason", [
+    ("0" * 64 + "  OpenMascotAI-v1.0.0-win64.zip\n", "해시가 다름"),
+    ("{h}  other.zip\n", "이름이 다름"),
+    ("not-a-hash\n", "형식"),
+])
+def test_sidecar_mismatch(tmp_path, sidecar, reason):
+    h = hashlib.sha256(b"zip-bytes").hexdigest()
+    z, _ = _zip_with_sidecar(tmp_path, sidecar=sidecar.replace("{h}", h))
+    r = _sidecar(z)
+    assert r["Ok"] is False and reason in r["Reason"]
+
+
+def test_sidecar_missing(tmp_path):
+    z = tmp_path / "a-win64.zip"
+    z.write_bytes(b"x")
+    r = _sidecar(z)
+    assert r["Ok"] is False and "사이드카 없음" in r["Reason"]
+
+
+def _dist(tmp_path, version="1.0.0"):
+    for name in (f"OpenMascotAI-v{version}-win64.zip", f"OpenMascotAI-server-v{version}.zip"):
+        _zip_with_sidecar(tmp_path, name=name, content=name.encode())
+    return tmp_path
+
+
+def test_local_assets_lists_four_with_hashes(tmp_path):
+    got = ps(PUBLISH, f"Get-LocalAssets -DistDir {q(_dist(tmp_path))} -Version '1.0.0'")
+    assert [a["Name"] for a in got] == ["OpenMascotAI-v1.0.0-win64.zip", "OpenMascotAI-v1.0.0-win64.zip.sha256",
+                                       "OpenMascotAI-server-v1.0.0.zip", "OpenMascotAI-server-v1.0.0.zip.sha256"]
+    assert got[0]["Sha256"] == hashlib.sha256(b"OpenMascotAI-v1.0.0-win64.zip").hexdigest()
+    assert got[0]["Size"] == len(b"OpenMascotAI-v1.0.0-win64.zip")
+
+
+def test_local_assets_reports_missing_and_bad_sidecar(tmp_path):
+    d = _dist(tmp_path)
+    (d / "OpenMascotAI-server-v1.0.0.zip.sha256").unlink()
+    (d / "OpenMascotAI-v1.0.0-win64.zip").write_bytes(b"changed")
+    err = ps(PUBLISH, f"Get-LocalAssets -DistDir {q(d)} -Version '1.0.0'")["error"]
+    assert "파일 없음" in err and "해시가 다름" in err
+
+
+LOCAL = ("@([pscustomobject]@{ Name='a.zip'; Size=3; Sha256='ab' }, "
+         "[pscustomobject]@{ Name='a.zip.sha256'; Size=5; Sha256='cd' })")
+
+
+def _remote(*items):
+    return "@(" + ", ".join(items) + ")"
+
+
+def _r(name, size, digest="$null"):
+    return f"[pscustomobject]@{{ name={q(name)}; size={size}; digest={digest} }}"
+
+
+def test_compare_ok_with_and_without_digest():
+    got = ps(PUBLISH, f"Compare-ReleaseAssets -Local {LOCAL} -Remote {_remote(_r('a.zip', 3, q('sha256:ab')), _r('a.zip.sha256', 5))}")
+    assert got == []
+
+
+def test_compare_reports_missing_size_digest_and_extra():
+    got = ps(PUBLISH, f"Compare-ReleaseAssets -Local {LOCAL} -Remote {_remote(_r('a.zip', 4, q('sha256:ff')), _r('b.zip', 1))}")
+    text = " / ".join(got)
+    assert "원격에 없음: a.zip.sha256" in text
+    assert "크기가 다름: a.zip" in text
+    assert "digest 가 다름: a.zip" in text
+    assert "예상 밖 원격 자산: b.zip" in text
+
+
+def test_notes_file_must_exist_and_not_be_blank(tmp_path):
+    blank = tmp_path / "n.md"
+    blank.write_text("  \n", encoding="utf-8")
+    good = tmp_path / "g.md"
+    good.write_text("# v1\n", encoding="utf-8")
+    assert "없습니다" in ps(PUBLISH, f"Test-NotesFile {q(tmp_path / 'none.md')}")["error"]
+    assert "비어 있습니다" in ps(PUBLISH, f"Test-NotesFile {q(blank)}")["error"]
+    assert ps(PUBLISH, f"Test-NotesFile {q(good)}").lower().endswith("g.md")
