@@ -46,7 +46,7 @@ Unity Hub에서 `OpenMascotAI_Client` 를 엽니다. 패키지(UniVRM, ONNX Runt
 | 빠지는 것 | 경로 | 빠지면 |
 |---|---|---|
 | 화면 글꼴(DNF Bit Bit v2, Galmuri11 Bold, GalmuriMono9) | `Assets/Fonts/` (`.meta` 포함 git 제외) | 씬과 프리팹이 가리키는 글꼴 에셋이 없어 화면 글꼴이 달라지고 한글이 제대로 나오지 않을 수 있습니다. 글꼴 조건은 `THIRD_PARTY_NOTICES.md` 1절 |
-| 기본 캐릭터 팩(`Lucia`, `DefaultVrma`) | `CharacterPacks/` | 빌드 후처리(`Editor/CharacterPackPostBuild.cs`)가 이 두 폴더만 exe 옆에 복사합니다. 없으면 캐릭터 없이 뜨고 캐릭터 목록에 `(캐릭터 없음)` 이 나옵니다 |
+| 기본 캐릭터 팩(`hiyori`, `DefaultVrma`) | `CharacterPacks/` | 빌드 후처리(`Editor/CharacterPackPostBuild.cs`)가 이 두 폴더만 exe 옆에 복사합니다. 없으면 캐릭터 없이 뜨고 캐릭터 목록에 `(캐릭터 없음)` 이 나옵니다 |
 | 음성 구간 감지 모델 | `Assets/StreamingAssets/Vad/silero_vad.onnx` | 앱이 시작할 때 없거나 손상됐으면 Hugging Face 커밋 고정 주소에서 받습니다(`Server/Downloads/DownloadInfo.cs`) |
 | Live2D Cubism Core | `Assets/Live2D/Cubism/Plugins/` | 위 설치 창으로 받습니다 |
 

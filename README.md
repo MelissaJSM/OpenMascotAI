@@ -128,7 +128,7 @@ flowchart LR
 
 | 빠지는 것 | 경로 | 릴리스에서는 |
 |---|---|---|
-| 기본 캐릭터 팩(Lucia·기본 VRM 모션) | `OpenMascotAI_Client/CharacterPacks/` | 빌드할 때 이 폴더의 `Lucia`·`DefaultVrma` 만 exe 옆에 복사됩니다 |
+| 기본 캐릭터 팩(hiyori·기본 VRM 모션) | `OpenMascotAI_Client/CharacterPacks/` | 빌드할 때 이 폴더의 `hiyori`·`DefaultVrma` 만 exe 옆에 복사됩니다 |
 | 화면 글꼴 | `OpenMascotAI_Client/Assets/Fonts/` | 빌드에 들어갑니다. 글꼴 파일과 그 라이선스는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 1절 |
 | Live2D Cubism Core | `OpenMascotAI_Client/Assets/Live2D/Cubism/Plugins/` | 빌드에 들어갑니다. 저장소에 넣어 배포할 수 없어 편집기의 설치 창이 Live2D에서 받아 채웁니다([캐릭터 앱 개발 문서](OpenMascotAI_Client/README.md)) |
 | 말 시작·끝 감지 파일(음성 구간 감지 모델) | `OpenMascotAI_Client/Assets/StreamingAssets/` | 빌드에 없으면 캐릭터 앱이 실행할 때 받습니다 |
