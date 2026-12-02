@@ -28,10 +28,12 @@ CONCEPT_LAST_LINE = "실행하지 않은 일을 했다고 말하지 않습니다
 
 @pytest.fixture
 def keep_config():
-    """전역 설정을 스냅샷으로 떠 두었다가 되돌린다 — 실 DB를 다시 읽지 않는다(DB 없는 환경에서도 새지 않게)."""
+    """전역 설정과 읽기 실패·불러옴 기록을 스냅샷으로 떠 두었다가 되돌린다 — 실 DB를 다시 읽지 않는다(DB 없는 환경에서도 새지 않게)."""
     snap = server_config.snapshot()
+    err, loaded = server_config.last_load_error(), server_config.ever_loaded()
     yield
     server_config._apply(snap)
+    server_config._LOAD_ERROR, server_config._EVER_LOADED = err, loaded
 
 
 def _seed_db(tmp_path, monkeypatch, **cols) -> None:
@@ -75,6 +77,15 @@ def test_missing_or_unreadable_concept_file_gives_empty_text(tmp_path):
     broken = tmp_path / "broken.txt"
     broken.write_bytes(b"\xff\xfe\xfa not utf-8")
     assert server_config._read_default_concept(str(broken)) == "", "UTF-8이 아니어도 예외 없이 빈 글"
+
+
+def test_concept_file_with_bom_is_read_without_feff(tmp_path):
+    """편집기가 BOM을 붙여 다시 저장해도 시스템 프롬프트 맨 앞에 U+FEFF가 들어가지 않는다."""
+    bom_file = tmp_path / "bom.txt"
+    bom_file.write_bytes(b"\xef\xbb\xbf" + "당신은 히요리입니다.\n".encode("utf-8"))
+    got = server_config._read_default_concept(str(bom_file))
+    assert not got.startswith("﻿")
+    assert got == "당신은 히요리입니다."
 
 
 # ── 새 설치(DB 없음·칸 NULL) ───────────────────────────────────────────────────

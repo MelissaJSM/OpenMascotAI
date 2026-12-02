@@ -11,10 +11,14 @@
 # 값을 바꾸는 곳: 기동 시 import(모듈 말미 reload()), 설정 저장(PUT /api/config: snapshot()에 머지 → _apply
 # → db_service.save_command로 DB upsert), config.json 이관 훅(manager/app.py, 같은 순서), DB 복원/초기화 뒤 reload().
 # snapshot()은 GET /api/config 응답·부분 머지 밑판이며 _apply(snapshot())은 전역을 바꾸지 않아야 한다.
+# import 때 Core/llm/default_concept.txt를 읽어 새 설치의 캐릭터 기본값(히요리)으로 쓴다.
+# 캐릭터 이름·컨셉은 DB 칸이 NULL이면 기본값을 쓰고, 저장된 빈 문자열('')은 그대로 둔다.
 # EN: Global server settings as class attributes (PORTS/LLM/API/TTS/EMOTION/FILTER/ASR/SPEAKER), loaded
 #     once at import from the SQLite serverSettings row via raw sqlite3 (no Core.db import — that
 #     package depends on this one). DB_TO_APPLY is the column→key contract. Writers: _apply() from the
 #     config route / migration hook (then save_command persists), and reload() after DB restore/reset.
+#     Reads Core/llm/default_concept.txt at import as the new-install character default; for character
+#     name/concept a NULL column means "use the default" while a saved '' is kept.
 # ──────────────────────────────────────────────────────────────────────────────
 import os
 import json
@@ -66,7 +70,7 @@ def _read_default_concept(path: str = DEFAULT_CONCEPT_PATH) -> str:
     모듈 import 때 불리므로 어떤 예외도 올리지 않는다(서버·관리 패널 기동을 막지 않는다 — reload()와 같은 규칙).
     """
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, "r", encoding="utf-8-sig") as f:   # BOM이 붙어 다시 저장돼도 U+FEFF가 프롬프트에 안 섞이게
             return f.read().strip()
     except Exception as e:   # 없음·권한·인코딩 오류 모두 같은 처리
         logger.warning("기본 캐릭터 설명 파일을 읽지 못했습니다(%s): %s", path, e)   # loc-ignore — 로그

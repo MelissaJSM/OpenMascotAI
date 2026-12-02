@@ -493,7 +493,7 @@ DEFAULTS_IGNORE = ("GPU_DEVICES", "GPU_INDEX", "GPU_SPLIT", "TTS_GPU_INDEX", "FI
 
 def setting_defaults() -> dict:
     """설정 키 → 기본값. 빈 메모리 DB에 serverSettings 표를 DDL 그대로 만들고 (id)만 넣어 DDL DEFAULT를 읽는다
-    (reset_settings와 같은 원리). DDL 기본값이 없는 칸(캐릭터 이름·컨셉 — 비면 코드 기본값을 쓴다)은 싣지 않는다. 켜기·끄기 칸은
+    (reset_settings와 같은 원리). DDL 기본값이 없는 칸(캐릭터 이름·컨셉 — DB 칸이 NULL이면 코드 기본값(히요리)을 쓰고, 저장된 빈 문자열은 그대로 둔다)은 싣지 않는다. 켜기·끄기 칸은
     bool, JSON 칸은 객체·목록, 나머지는 SQLite 값 그대로(INTEGER는 int, REAL은 float, TEXT는 str). 웹은 저장 판정(_same_setting)과
     같이 숫자를 수로 비교해야 한다 — 샘플링 값은 "0.8" 글자로 저장돼 있을 수 있다."""
     from Core.db.sql_schema import EXPECTED_SCHEMA   # 함수 안 import — db_service와 같은 규칙(관리 앱 기동 경로를 가볍게)
