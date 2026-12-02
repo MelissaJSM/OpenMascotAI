@@ -140,7 +140,7 @@ namespace OpenMascotAI.GUI.SettingsUi
             // 초기화한 뒤에도 그 동작들이 확인 없이 실행됐다. 메모·타이머·루틴·별칭은 사용자 데이터라 남긴다.
             var jarvis = _gameManager != null ? _gameManager.JarvisHost : null;
             if (jarvis != null) jarvis.ClearRememberedConfirmations();
-            // 캐릭터 교체 시스템: 초기화가 currentId를 Lucia로 되돌리면 로드된 캐릭터와 어긋난다 — 현재 캐릭터를 보존
+            // 캐릭터 교체 시스템: 초기화가 currentId를 기본 캐릭터 id로 되돌리면 로드된 캐릭터와 어긋난다 — 현재 캐릭터를 보존
             var host = _gameManager != null ? _gameManager.CharacterHost : null;
             if (host != null && host.Current != null)
             {

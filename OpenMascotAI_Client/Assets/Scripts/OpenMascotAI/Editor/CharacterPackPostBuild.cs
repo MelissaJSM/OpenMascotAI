@@ -14,8 +14,8 @@ using UnityEngine;
 
 namespace OpenMascotAI.EditorTools
 {
-    /// <summary>빌드 후 <프로젝트>/CharacterPacks → <빌드 exe 폴더>/CharacterPacks 복사(스펙 §2) — 허용 목록(Lucia·DefaultVrma)만.
-    /// 런타임 CharacterLibrary.EnsureDefault가 여기서 Characters/Lucia로 첫 복사한다.</summary>
+    /// <summary>빌드 후 <프로젝트>/CharacterPacks → <빌드 exe 폴더>/CharacterPacks 복사(스펙 §2) — 허용 목록(CharacterPaths.ShippedPackDirs — 기본 캐릭터·DefaultVrma)만.
+    /// 런타임 CharacterLibrary.EnsureDefault가 여기서 Characters/&lt;DefaultId&gt;로 첫 복사한다.</summary>
     public sealed class CharacterPackPostBuild : IPostprocessBuildWithReport
     {
         /// <summary>빌드 후처리 순서 — 다른 후처리기보다 늦게(100) 돌아 출력 폴더가 확정된 뒤 복사한다.</summary>

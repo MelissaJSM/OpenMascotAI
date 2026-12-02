@@ -426,7 +426,7 @@ namespace OpenMascotAI.GUI.CharacterUi
                 return;
             }
             var id = _host.Current.Entry.Id;
-            // 삭제 대상이 현재 캐릭터 → 먼저 Lucia로 교체한 뒤 폴더 삭제(스펙 §6.2)
+            // 삭제 대상이 현재 캐릭터 → 먼저 기본 캐릭터(CharacterPaths.DefaultId)로 교체한 뒤 폴더 삭제(스펙 §6.2)
             _lastError = ""; SetBusy(true);
             if (_scale != null) _scale.FlushSave();
             _host.SwitchTo(CharacterPaths.DefaultId, (ok, err) =>

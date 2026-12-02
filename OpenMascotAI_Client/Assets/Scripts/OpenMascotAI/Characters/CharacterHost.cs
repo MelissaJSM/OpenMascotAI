@@ -57,7 +57,7 @@ namespace OpenMascotAI.Characters
         /// <summary>핸들러별 격리 발행 — RaiseIsolated를 거친다(RaiseCharacterChanged와 동일 규약).</summary>
         public void NotifyEmotionImageChanged(string slot) => RaiseIsolated(EmotionImageChanged, slot);
 
-        /// <summary>기동 경로: 라이브러리 준비 → 기본 캐릭터 보장 → currentId 로드(실패 시 Lucia 폴백).</summary>
+        /// <summary>기동 경로: 라이브러리 준비 → 기본 캐릭터 보장 → currentId 로드(실패 시 기본 캐릭터 CharacterPaths.DefaultId로 폴백).</summary>
         public void Initialize(LoaderContext ctx, string portableRoot = null, string packRoot = null)
         {
             Context = ctx ?? new LoaderContext();
