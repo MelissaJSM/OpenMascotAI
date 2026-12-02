@@ -301,6 +301,7 @@
 - [ ] 빌드 폴더의 `version.txt` 가 그 버전과 같음(다르면 패키징이 멈춤)
 - [ ] `scripts/package-release.ps1` 실행 → `dist/` 에 zip 2개와 `.sha256` 2개
 - [ ] 클라이언트 zip에 `Jarvis/`·`settings*.json`·`Characters/`·옛 빌드·디버그 배치·`StreamingAssets/Keyword`·`Plugins/ARM64`·`build_info` 가 없고, 루트에 `THIRD_PARTY_NOTICES.md`·`LICENSE` 가 있음
+- [ ] 클라이언트 zip의 `CharacterPacks/` 에 `hiyori`·`DefaultVrma` 두 폴더만 있음(`Lucia`·`RadDoll` 같은 개인·시험용 팩이 없어야 한다 — 빌드 뒤처리 CharacterPackPostBuild가 허용 목록 CharacterPaths.ShippedPackDirs만 복사한다)
 - [ ] 서버 zip에 `tests/`·`devtools/`·`docs/`·`CLAUDE.md` 가 없고, 루트에 `THIRD_PARTY_NOTICES.md`·`LICENSE`(서버 폴더의 것)가 있음 (S10)
 - [ ] `THIRD_PARTY_NOTICES.md` 의 버전 표가 `OpenMascotAI_Server/requirements.txt`·`OpenMascotAI_Client/Packages/manifest.json` 과 맞음(패키지를 올렸다면 같이 고침)
 - [ ] 릴리스 설명 `docs/release-notes/v<버전>.md` 를 쓴다(한국어 → 영어, `v1.0.0.md` 와 같은 꼴)
