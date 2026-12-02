@@ -126,7 +126,7 @@ namespace OpenMascotAI.AudioBridge
                 // 문장 속 이름은 그대로 보낸다. 전에는 이름 전체가 띄어쓰기까지 맞아야 해서 이름만 불러도 조용히 무시됐다.
                 if (S.Current.voice.callNow)
                 {
-                    string callName = string.IsNullOrEmpty(S.Current.voice.callName) ? "히요리" : S.Current.voice.callName;   // loc-ignore 호출명 매칭(캐릭터 이름 — 기본 캐릭터 히요리)
+                    string callName = string.IsNullOrEmpty(S.Current.voice.callName) ? ChatSpeakerName.DefaultCharacterName : S.Current.voice.callName;   // loc-ignore 호출명 매칭 — ChatSpeakerName·AppSettings.voice.callName과 같은 기본 이름
                     var wake = WakeNameMatcher.Match(clean, callName);
                     if (!wake.Called)
                     {
