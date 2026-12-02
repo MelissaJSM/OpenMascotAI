@@ -10,8 +10,9 @@
 
 - [ ] 서버 테스트 — 메인 서버를 끈 상태에서 `cd OpenMascotAI_Server` → `python -m pytest -q -p no:cacheprovider` → 실패 0
 - [ ] 번역 게이트 — 저장소 루트에서 `python -m pytest scripts/i18n -q`
+- [ ] 릴리스 스크립트 — 저장소 루트에서 `python -m pytest scripts/release -q`(Windows PowerShell 5.1로 판정 함수를 돌린다)
 - [ ] 설명서 검사 — 저장소 루트에서 `python scripts/docs/check_manual.py docs/manual/ko docs/manual/en` 와 `python -m pytest scripts/docs -q`
-- [ ] 클라이언트 EditMode — Unity 편집기를 닫고 `Unity.exe -batchmode -projectPath OpenMascotAI_Client -runTests -testPlatform EditMode -testResults <xml> -logFile <log>` → 기존 실패 `OrtUnityEnvTest.GetOrtLibPathExists` 1건 말고 전부 통과, 로그에 `error CS` 0
+- [ ] 클라이언트 EditMode — Unity 편집기를 닫고 `Unity.exe -batchmode -projectPath OpenMascotAI_Client -runTests -testPlatform EditMode -testResults <xml> -logFile <log>` → 기존 실패 `OrtUnityEnvTest.GetOrtLibPathExists` 1건 말고 전부 통과, 로그에 `error CS` 0. 사본에서 돌릴 때는 Unity에 긴 이름 경로를 준다(`(Get-Item $env:TEMP).FullName` 꼴) — 8.3 짧은 이름(`~1`) 경로로 열면 에디터의 `Resources.Load` 가 null을 돌려 `GraphicsPresetDesignTests`·`FrameLimitMigrationRulesTests` 9건이 거짓 실패한다
 - [ ] 클라이언트 빌드 — `Unity.exe -batchmode -quit -projectPath OpenMascotAI_Client -executeMethod OpenMascotAI.EditorTools.PlayerBuild.Win64 -buildDir <폴더> -logFile <log>` → 종료 코드 0, exe 옆에 `version.txt`
 - [ ] 씬을 바꾼 묶음이 있으면 그 베이커의 SelfCheck와 `SceneFontScaleTests` 통과
 - [ ] 주석만 고친 변경이 있으면 `python scripts/comments/verify_comment_only.py --base <주석을 고치기 전 커밋>`
@@ -296,13 +297,16 @@
 
 ## 6. 패키징과 배포
 
-- [ ] 클라이언트 `bundleVersion`(ProjectSettings)과 서버 `Core/__version__.py` 가 같음
+- [ ] 버전 올리기 — 저장소 루트에서 `.\scripts\set-version.ps1 -Version <x.y.z>`(클라이언트 `bundleVersion`·서버 `Core/__version__.py` 를 함께 바꾼다. 두 값이 같은지는 `package-release.ps1` 도 검사한다)
 - [ ] 빌드 폴더의 `version.txt` 가 그 버전과 같음(다르면 패키징이 멈춤)
 - [ ] `scripts/package-release.ps1` 실행 → `dist/` 에 zip 2개와 `.sha256` 2개
 - [ ] 클라이언트 zip에 `Jarvis/`·`settings*.json`·`Characters/`·옛 빌드·디버그 배치·`StreamingAssets/Keyword`·`Plugins/ARM64`·`build_info` 가 없고, 루트에 `THIRD_PARTY_NOTICES.md`·`LICENSE` 가 있음
 - [ ] 서버 zip에 `tests/`·`devtools/`·`docs/`·`CLAUDE.md` 가 없고, 루트에 `THIRD_PARTY_NOTICES.md`·`LICENSE`(서버 폴더의 것)가 있음 (S10)
 - [ ] `THIRD_PARTY_NOTICES.md` 의 버전 표가 `OpenMascotAI_Server/requirements.txt`·`OpenMascotAI_Client/Packages/manifest.json` 과 맞음(패키지를 올렸다면 같이 고침)
-- [ ] GitHub 릴리스 `v<버전>` 에 네 파일을 붙임. 먼저 프리릴리스로 올려 확인(프리릴리스는 최신으로 잡히지 않음)
+- [ ] 릴리스 설명 `docs/release-notes/v<버전>.md` 를 쓴다(한국어 → 영어, `v1.0.0.md` 와 같은 꼴)
+- [ ] 프리릴리스로 올리기 — `.\scripts\publish-release.ps1 -Version <x.y.z> -NotesFile docs\release-notes\v<x.y.z>.md -Prerelease`(GitHub CLI `gh` 필요 — 처음 한 번 `gh auth login`). 스크립트가 자산 4개·사이드카·태그 중복·대상 커밋(원격 main)을 먼저 검사하고, 올린 뒤 API 크기·digest와 로그인 없이 받은 파일의 해시를 대조한다. 프리릴리스는 `releases/latest` 에 잡히지 않아 앱의 업데이트 확인에 보이지 않는다
+- [ ] 정식으로 바꾸기 — `.\scripts\publish-release.ps1 -Version <x.y.z> -Promote` → 로그인 없이 `releases/latest` 가 그 태그
+- [ ] 복구 — 프리릴리스 단계에서 실패했거나 잘못 올렸으면 `gh release delete v<x.y.z> --repo MelissaJSM/OpenMascotAI --cleanup-tag --yes` 뒤 다시 올린다. 정식으로 바꾼 뒤에는 같은 태그의 파일을 바꾸지 않는다(이미 받은 사람과 해시가 어긋난다) — 고친 것은 다음 패치 버전으로 낸다
 - [ ] 이전 버전 클라이언트·서버에서 업데이트 확인 → 받기 → 적용
 - [ ] 사용설명서 스크린샷: `docs/manual/SHOTLIST.md` 의 미촬영·재촬영 표시 확인
 - [ ] 저장소를 공개한 뒤 클라이언트 가이드 창에 설명서 그림이 나옴 (K4)
