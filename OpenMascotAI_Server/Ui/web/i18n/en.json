@@ -5896,11 +5896,6 @@
       "ctx": ""
     },
     {
-      "ko": "예: 루시아 기본",
-      "en": "e.g. Lucia default",
-      "ctx": ""
-    },
-    {
       "ko": "예: 반말, 짧고 다정하게",
       "en": "e.g. Casual, short and warm",
       "ctx": ""
@@ -5923,6 +5918,11 @@
     {
       "ko": "예: 욕설, 너무 긴 설명",
       "en": "e.g. Swearing, overly long explanations",
+      "ctx": ""
+    },
+    {
+      "ko": "예: 히요리 기본",
+      "en": "e.g. Hiyori default",
       "ctx": ""
     },
     {

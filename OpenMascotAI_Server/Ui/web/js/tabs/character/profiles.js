@@ -102,7 +102,7 @@ export function cardHtml() {
       <div class="row">
         <label for="ch-profile-name">${t("프로필 이름")}</label>
         <input type="text" id="ch-profile-name" class="grow" maxlength="${NAME_MAX}" autocomplete="off"
-               placeholder="${t("예: 루시아 기본")}">
+               placeholder="${t("예: 히요리 기본")}">
         <button id="ch-profile-save" class="accent">${t("프로필로 저장")}</button>
       </div>
       <div class="row"><div id="ch-profile-list" class="sqlb-grid grow profile-grid"></div></div>
