@@ -28,7 +28,7 @@ On first use, a 'First-time setup' card sits at the top of Home. It lists what t
 |---|---|
 | ① Download the required files | Shows how many are downloaded and what is missing. Click [Go to Downloads], then [Download all] on the Downloads tab. It counts only what your current settings need (not the 'optional' item or the files for features that are off) |
 | ② Choose a chat model | Download a chat model on the Downloads tab, then choose it on the Chat model tab and click [Apply settings]. While no chat model is downloaded, the button reads [Go download a chat model] and takes you straight to 'Qwen3.8 27B' on the Downloads tab |
-| ③ Set up your character | Fill in the Character name and Character concept on the Character tab, then click [Apply settings] |
+| ③ Set up your character | A new install already has the default character Hiyori, so this is done from the start. To change it, edit the Character name and Character concept on the Character tab, then click [Apply settings] |
 | ④ Turn on the voice | Optional. Turn the voice on in the Voice & listening tab and click [Apply settings], and the character speaks out loud |
 | ⑤ Start the server | Once steps 1 and 2 are done, the [Start] button on this line becomes available |
 | ⑥ Open the character app | On this computer, run OpenMascotAI. On another computer, allow access on the Devices tab. The step is done once any character app connects |

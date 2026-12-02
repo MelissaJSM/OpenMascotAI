@@ -6,6 +6,8 @@ The tab where you decide who the character is and what it calls you. Its looks (
 
 From the top: the 'Names', 'Concept material', 'Character concept' and 'Saved characters (profiles)' cards. This tab has no advanced fields.
 
+A new install already has the default character **Hiyori**: 'Character name' is `히요리` and 'Character concept' is Hiyori's description (written in Korean; she calls you '오빠', big brother). To use a different character, change both fields and press [Apply settings]. If you may want Hiyori back later, save her with [Save as profile] below before you change anything. Saving the two fields empty keeps them empty; they do not go back to Hiyori.
+
 ## Names
 
 | Field | Used for |

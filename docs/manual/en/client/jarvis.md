@@ -164,7 +164,7 @@ If it read a web search, a web page, a document or picture file, file contents, 
 | "Open the settings window" / "Open the chat history" / "Open the General tab" | Opens that window, or that tab of the settings window. The 'Developer tools' tab opens only while 'Show advanced' is on |
 | "Hide" / "Come out" | Hides or shows the character |
 | "Go to the bottom right" / "Go to the middle" | Moves to a corner of the screen, the middle of an edge ("go left") or the centre |
-| "Switch the character to Lucia" | Swaps the character (confirmed). If the switch fails, a notification says `Couldn't switch to 'Lucia'. Check the Character tab in Settings.` |
+| "Switch the character to Hiyori" | Swaps the character (confirmed). If the switch fails, a notification says `Couldn't switch to 'Hiyori'. Check the Character tab in Settings.` |
 | "Turn on RealTalk" / "Turn off Thinking mode" | Switches a mode (confirmed) |
 | "How are you doing?" | RealTalk, Thinking mode, voice (TTS), character and server connection status |
 | "Quit" / "Restart yourself" | Quits or restarts the character app (confirmed) |

@@ -30,7 +30,7 @@ When the list is empty it says `(No chat models yet - get one on the Downloads t
 
 A file that gives the character its way of talking. When you download one under 'Character style (LoRA)' on the Downloads tab, it is saved in the chosen chat model's folder and shows up in this list.
 
-- Downloaded ones show the character's name (such as `루시아`); files you added yourself show their file name without the extension. Hover to see the original file name.
+- Downloaded ones show the character's name (such as `히요리`); files you added yourself show their file name without the extension. Hover to see the original file name.
 - `None (original style)` makes the model talk in its own original style. If the character sounds bland, check that this is not what is chosen.
 - A character style (LoRA) must match the chat model it was made for. Attached to a model of another size, the server either does not start or says strange things.
 

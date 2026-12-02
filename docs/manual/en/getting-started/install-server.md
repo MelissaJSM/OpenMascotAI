@@ -129,7 +129,7 @@ Then choose that folder under 'Chat model' on the **Chat model** tab and press [
 
 ## Set up the character
 
-This is step ③ of 'First-time setup'. Before you start the server, set the character name and character concept on the [Character](../server/character.md) tab and press [Apply settings]. When conversations run on this computer, [Create concept] only works **while the server is off**, so it is easiest to do it now. How to fill in the fields is in [First run](first-run.md#set-up-the-character). If you skip this the server still starts, and you can set it later.
+This is step ③ of 'First-time setup'. A new install already has the default character **Hiyori** (character name `히요리` and Hiyori's character concept), so ③ is done from the start and you can keep it. To use a different character, change the character name and character concept on the [Character](../server/character.md) tab before you start the server and press [Apply settings]. When conversations run on this computer, [Create concept] only works **while the server is off**, so it is easiest to do it now. How to fill in the fields is in [First run](first-run.md#set-up-the-character). You can also change it later.
 
 ## Start the server
 

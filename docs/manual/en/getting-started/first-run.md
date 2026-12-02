@@ -4,7 +4,7 @@ With both parts installed, it is time to talk.
 
 ## The order, briefly
 
-1. Set up the character on the control panel's **Character** tab (before starting the server; skip this if you already did it while installing the server)
+1. Check the character on the control panel's **Character** tab (a new install already has the default character Hiyori, so you can keep it; to change it, do so before starting the server)
 2. Click [Start] on the control panel's **Home**
 3. Run `OpenMascotAI.exe`
 4. Type into the box beside the character
@@ -18,6 +18,8 @@ If the server is off, the character cannot answer. The server always comes first
 Deciding what the character calls you and how it speaks, before you start talking, makes conversations far more natural. Do it in the control panel's [Character](../server/character.md) tab.
 
 ![Character tab](../images/server/character.png)
+
+A new install already has the default character **Hiyori**: 'Character name' is `히요리` and 'Character concept' holds Hiyori's description, so step ③ of 'First-time setup' on Home is done from the start, and the character app shows Hiyori (a free Live2D sample model). You can start talking right away. Hiyori's description is written in Korean and has her call you '오빠' (big brother); to change how she addresses you, edit that part of the 'Character concept' text. To make your own character instead, change the name and concept as below, and change the looks in the 'Character' tab of the character app's settings window ([Swapping the character](../client/guide.md#swapping-the-character)).
 
 On the 'Names' card at the top, put what the character should call you in 'My name' and the character's name in 'Character name'. Fill in fields such as personality and speech style on the 'Concept material' card below, then click [Create concept]. A description of the character is written from what you entered. When conversations run on this computer, a concept can only be created **while the server is off**, so it is easiest to do this before you start the server. If the server is on, [Pause the server] appears.
 
