@@ -235,11 +235,10 @@ namespace OpenMascotAI.Characters.Tests
             // 런타임 폴더에 Lucia를 준비한 뒤 매니페스트에 이미지 1장을 지정하고 로드한다.
             LuciaPack.CopyTo(_runtime);
             var lib = new CharacterLibrary(_runtime, LuciaPack.PackRoot);
-            string err;
             var dir = lib.DirOf(LuciaPack.Id);   // = <_runtime>/Lucia
             Directory.CreateDirectory(Path.Combine(dir, "emotion"));
             CharacterEmotionImageLoaderTests.WritePng(Path.Combine(dir, "emotion", "Happy.png"), 4, 4, new Color32(0, 255, 0, 255));
-            Assert.IsTrue(CharacterManifest.TryLoad(dir, out var m, out err), err);
+            Assert.IsTrue(CharacterManifest.TryLoad(dir, out var m, out var err), err);
             m.SetEmotionImage(EmotionImageSlots.Happy, "emotion/Happy.png");
             m.SetEmotionImage(EmotionImageSlots.Sad, "emotion/Missing.png");      // 파일 없음 → Library.Get의 Validate가 비움
             m.SetEmotionImage(EmotionImageSlots.Angry, "../outside.png");         // 부재 파일(폴더 밖) → 마찬가지로 Validate가 비움

@@ -83,8 +83,9 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Corpus_IsDiscovered_AndIncludesDefaultCharacter()
         {
-            DefaultPack.RequireOrIgnore();
+            // 코퍼스가 아예 없을 때만 건너뛴다 — 코퍼스는 있는데 기본 팩이 없으면 실패해야 한다.
             var ids = PackIds().ToList();
+            if (ids.Count == 0) Assert.Ignore("CharacterPacks 없음 — 코퍼스 시험 건너뜀");
             TestContext.Out.WriteLine("코퍼스: " + string.Join(", ", ids));
             Assert.IsTrue(ids.Contains(CharacterPaths.DefaultId), $"기본 캐릭터({CharacterPaths.DefaultId})는 항상 코퍼스에 있어야 한다");
             Assert.IsFalse(ids.Contains(CharacterPaths.DefaultVrmaDirName), "모션 전용 폴더는 캐릭터가 아니다");

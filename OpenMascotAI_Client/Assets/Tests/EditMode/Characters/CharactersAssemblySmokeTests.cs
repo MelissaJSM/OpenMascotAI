@@ -15,7 +15,7 @@ namespace OpenMascotAI.Characters.Tests
         public static string PackRoot => Path.Combine(ProjectRoot, "CharacterPacks");
         public static void RequireOrIgnore()
         {
-            if (!File.Exists(Path.Combine(Dir, "lucia.character.json")))
+            if (!File.Exists(Path.Combine(Dir, CharacterManifest.FileName)))
                 Assert.Ignore("CharacterPacks/Lucia 동봉 원본이 없어 건너뜀 (Task 1 참조)");
         }
 
@@ -36,10 +36,12 @@ namespace OpenMascotAI.Characters.Tests
         }
     }
 
-    /// <summary>테스트 공용: 동봉 기본 캐릭터 팩(CharacterPacks/&lt;CharacterPaths.DefaultId&gt;) — 기본값을 따라가는 시험(라이브러리·호스트·코퍼스)이 쓴다.
+    /// <summary>테스트 공용: 동봉 기본 캐릭터 팩(CharacterPacks/&lt;CharacterPaths.DefaultId&gt;) — 기본값을 따라가는 시험(호스트·코퍼스)이 쓴다.
     /// 없으면 Ignore(히요리 팩은 git 밖 — 계획 2026-12-02-hiyori-default-character Task 1이 만든다).</summary>
     public static class DefaultPack
     {
+        /// <summary>두 팩은 같은 CharacterPacks 폴더 아래에 있다.</summary>
+        public static string PackRoot => LuciaPack.PackRoot;
         public static string Dir => Path.Combine(LuciaPack.PackRoot, CharacterPaths.DefaultId);
         public static void RequireOrIgnore()
         {

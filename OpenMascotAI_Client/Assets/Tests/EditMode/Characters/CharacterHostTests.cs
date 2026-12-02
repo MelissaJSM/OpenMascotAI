@@ -16,7 +16,7 @@ namespace OpenMascotAI.Characters.Tests
         public void SetUp()
         {
             DefaultPack.RequireOrIgnore();
-            _runtime = Path.Combine(Path.GetTempPath(), "lucia-host-" + System.Guid.NewGuid().ToString("N"));
+            _runtime = Path.Combine(Path.GetTempPath(), "default-host-" + System.Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_runtime);
             SettingsService.ResetForTests();
             SettingsService.Init(Path.Combine(_runtime, "settings.json"), null);
@@ -48,7 +48,7 @@ namespace OpenMascotAI.Characters.Tests
         {
             int raised = 0; LoadedCharacter got = null;
             _host.CharacterChanged += c => { raised++; got = c; };
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             Assert.IsNotNull(_host.Current);
             Assert.AreEqual(CharacterPaths.DefaultId, _host.Current.Id);
             Assert.AreEqual(1, raised);
@@ -61,7 +61,7 @@ namespace OpenMascotAI.Characters.Tests
         public void Initialize_UnknownCurrentId_FallsBackToDefault()
         {
             SettingsService.Current.characters.currentId = "Nope";
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             Assert.AreEqual(CharacterPaths.DefaultId, _host.Current.Id);
             Assert.AreEqual(CharacterPaths.DefaultId, SettingsService.Current.characters.currentId);
         }
@@ -69,7 +69,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void SwitchToSync_ReplacesModel_DisposesPrevious_SavesCurrentId()
         {
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             // 두 번째 캐릭터 = 기본 캐릭터 복제(가져오기 경로로 등록)
             var imported = ImportCloneOfDefault("Clone");
             Assert.IsTrue(imported.Success, imported.Error);
@@ -89,7 +89,7 @@ namespace OpenMascotAI.Characters.Tests
             bool second = false;
             _host.CharacterChanged += _ => throw new InvalidOperationException("핸들러 폭발");
             _host.CharacterChanged += _ => second = true;
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             Assert.IsNotNull(_host.Current, "핸들러 예외가 로드 자체를 되돌리면 안 된다");
             Assert.IsTrue(second, "앞 핸들러의 예외가 뒤 핸들러를 막으면 안 된다");
         }
@@ -97,7 +97,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void Shutdown_ClearsCurrentAndUnlocksLoading()
         {
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             _host.Shutdown();
             Assert.IsNull(_host.Current);
             Assert.IsFalse(_host.IsLoading);
@@ -108,7 +108,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void SwitchToSync_Failure_KeepsCurrent()
         {
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             var before = _host.Current;
             Assert.IsFalse(_host.SwitchToSync("Missing", out var err));
             Assert.IsNotEmpty(err);
@@ -127,7 +127,7 @@ namespace OpenMascotAI.Characters.Tests
             var path = SettingsService.FilePath;
             var before = File.GetLastWriteTimeUtc(path);
             System.Threading.Thread.Sleep(30);
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             Assert.AreEqual(CharacterPaths.DefaultId, _host.Current.Id);
             Assert.AreEqual(before, File.GetLastWriteTimeUtc(path), "currentId가 같으면 부팅 Adopt가 settings.json을 다시 쓰지 않는다");
         }
@@ -136,7 +136,7 @@ namespace OpenMascotAI.Characters.Tests
         [Test]
         public void SwitchToSync_DifferentId_WritesSettings()
         {
-            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, LuciaPack.PackRoot);
+            _host.Initialize(new LoaderContext { Parent = _go.transform }, _runtime, DefaultPack.PackRoot);
             var imported = ImportCloneOfDefault("Clone2");
             Assert.IsTrue(imported.Success, imported.Error);
             Assert.IsTrue(SettingsService.Save());
