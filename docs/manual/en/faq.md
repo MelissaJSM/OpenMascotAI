@@ -12,7 +12,7 @@ No. AMD and Intel cards run on Vulkan. NVIDIA is just a little faster if you dow
 You only need it to install. Once the engine and models are downloaded, chat, voice and RealTalk all work offline. Only web search and updates do not.
 
 **What about Mac or Linux?**
-The character app is Windows only. The server runs on Linux too, but the control panel is built for Windows, and this manual assumes Windows.
+**Windows 10 or 11 is recommended.** The character app is Windows only. The server is built to run on Ubuntu too, but this is untested. On Ubuntu there is no NVIDIA-only chat engine (CUDA) and no start-at-sign-in, and you install `ffmpeg`, `build-essential` and `python3-dev` yourself (`sudo apt install ffmpeg build-essential python3-dev`). The control panel is built for Windows, and this manual assumes Windows. Mac is not supported.
 
 **Can the server and the character app be on different computers?**
 Yes. Put the server on the computer with the good graphics card, turn on 'Allow other devices' on the **Devices** tab of its control panel and press [Apply settings] (a running server restarts), then enter the address shown under 'Address to enter in the character app' on that tab in 'Server address' on the 'Server connection' tab of the character app's settings window and press [Confirm]. They must be on the same network, and ports 3545 and 3546 must be open in the firewall ([Opening the firewall](firewall.md)). Set an **access code** on the server and only devices that know it can connect ([Devices](server/devices.md)).
