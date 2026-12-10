@@ -7,4 +7,4 @@
 # EN: Single source of the server version string. Must equal the Unity client's bundleVersion;
 #     scripts/package-release.ps1 enforces the match. Read by the update service and status routes.
 # ──────────────────────────────────────────────────────────────────────────────
-__version__ = "1.0.0"
+__version__ = "1.0.1"
