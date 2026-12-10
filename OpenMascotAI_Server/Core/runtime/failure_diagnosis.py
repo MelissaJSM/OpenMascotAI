@@ -4,7 +4,7 @@
 #  - classify_line: 실시간 출력 줄의 오류성 판정 (로그창 색상 강조용)
 #  - diagnose: 비정상 종료 시 최근 출력 → 진단(시그니처 테이블 기반). llama-server(LLM·ASR)에만 거는 규칙
 #    (인자 거부 — 나이틀리 llama.cpp가 서버가 넘긴 옵션을 모를 때)은 서버 이름으로 가른다. 파이썬 패키지 누락의 안내도
-#    서버 이름으로 가른다 — TTS는 목소리 엔진 꾸러미 목록(Lib/GptSoVits/requirements_onnx.txt), 메인은 서버 목록(requirements.txt).
+#    서버 이름으로 가른다 — TTS는 목소리 엔진 꾸러미 목록(requirements-voice.txt — GptSoVits.zip 안 목록과 같다), 메인은 서버 목록(requirements.txt).
 # 진단 하나(Diagnosis)는 기본 화면에 보일 쉬운 원인(summary)·해결(advice), '▸ 자세히'에 보일 기술 안내(detail)·근거 원문
 # (evidence), 바로 가기(action), 규칙 이름(code)을 든다(스펙 2026-10-13 control-panel-ui §6-1). 문구는 ui_text라 웹이
 # 번역한다(to_payload의 *_i18n). summary·advice는 기본 화면 금지어 검사를 받는다(tests/manager/test_basic_view_copy.py)
@@ -386,7 +386,7 @@ def _package_missing(server_name: str, module: str, line: str) -> Diagnosis:
             advice=ui_text("설치 안내의 '목소리 엔진 꾸러미 설치'를 따라 한 뒤 서버를 다시 켜세요"),
             evidence=[line],
             detail=ui_text("빠진 파이썬 패키지: {0} — 서버 폴더에서 python -m pip install -r "
-                           "Lib/GptSoVits/requirements_onnx.txt 로 목소리 엔진 꾸러미를 설치하세요", module),
+                           "requirements-voice.txt 로 목소리 엔진 꾸러미를 설치하세요", module),
             action=doc_action(_INSTALL_PAGE), code="voice_package_missing")
     return Diagnosis(
         summary=ui_text("서버에 필요한 구성 요소가 설치되지 않았습니다"),

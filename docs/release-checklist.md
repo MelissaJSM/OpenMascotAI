@@ -22,7 +22,7 @@
 
 개발 PC는 환경 변수·남은 파일 때문에 문제가 가려집니다. 새 윈도우 계정이나 가상 머신에서 확인합니다.
 
-- [ ] [서버 설치](manual/ko/getting-started/install-server.md) 순서 그대로 따라 하기: `requirements.txt` → 관리 패널 → 필수 파일 → 목소리 엔진 의존성(Microsoft C++ Build Tools 포함) → 서버 시작 → 클라이언트 → 첫 대화 (D1)
+- [ ] [서버 설치](manual/ko/getting-started/install-server.md) 순서 그대로 따라 하기: `requirements.txt` → `requirements-voice.txt`·NLTK 자료(Microsoft C++ Build Tools 포함) → 관리 패널 → 필수 파일 → 서버 시작 → 클라이언트 → 첫 대화 (D1)
 - [ ] API 모드 최소 설치: `requirements.txt` → 관리 패널 → 감정분석 모델만 받기 → API 키·모델 → 시작. 확인 창 없이 서버가 뜨고 대화가 되는지, 시작하기 카드 ①이 `1/1 준비됨 (API 모드에 필요한 것만)` 인지, 자동 시작도 서버를 띄우는지. TTS·음성인식을 켜고 **설정 적용** 하면 그 엔진 파일이 빠졌다고 나오는지 (S10·D1)
 - [ ] `PYTHONUTF8`·`PYTHONIOENCODING` 이 없는 창에서 서버 시작 → 채팅 1회 → TTS 켜기. 이모지가 든 로그에서 죽지 않는지 (S1)
 - [ ] WebView2 런타임이 없는 PC → 관리 패널이 기본 브라우저로 열림 (S4)
@@ -273,10 +273,11 @@
 `GptSoVits.zip` 과 `ffmpeg.zip` 은 받은 뒤 `OpenMascotAI_Server/Core/manager/registry.py` 에 고정한 sha256·크기와 대조하고, 다르면 풀지 않습니다(S4). 두 파일 중 하나를 다시 올릴 때는 이렇게 합니다.
 
 1. `GptSoVits.zip` 은 `python scripts/repackage_gptsovits.py`(서버 폴더에서)로 만듭니다. 스크립트가 현재 릴리스 zip과 파일 목록을 비교하고 설치 판정을 통과해야 끝납니다
-2. 새 파일의 해시와 크기를 잽니다 — PowerShell `Get-FileHash <파일> -Algorithm SHA256`, `(Get-Item <파일>).Length`
-3. GitHub 릴리스에 올린 뒤 릴리스 API의 자산 `digest`(sha256)·`size` 가 2와 같은지 봅니다
-4. `registry.py` 의 `GPTSOVITS_SHA256`·`GPTSOVITS_SIZE`(또는 `FFMPEG_SHA256`·`FFMPEG_SIZE`)를 바꾸고 서버 테스트를 돌린 뒤 서버 릴리스에 싣습니다
-5. 깨끗한 설치에서 라이브러리 탭으로 그 항목을 받아 검증·해제까지 확인합니다
+2. `OpenMascotAI_Server/requirements-voice.txt` 를 새 zip 안 `requirements_onnx.txt` 와 같은 꾸러미 줄로 맞춥니다(시험 `test_requirements_onnx` 가 대조)
+3. 새 파일의 해시와 크기를 잽니다 — PowerShell `Get-FileHash <파일> -Algorithm SHA256`, `(Get-Item <파일>).Length`
+4. GitHub 릴리스에 올린 뒤 릴리스 API의 자산 `digest`(sha256)·`size` 가 3과 같은지 봅니다
+5. `registry.py` 의 `GPTSOVITS_SHA256`·`GPTSOVITS_SIZE`(또는 `FFMPEG_SHA256`·`FFMPEG_SIZE`)를 바꾸고 서버 테스트를 돌린 뒤 서버 릴리스에 싣습니다
+6. 깨끗한 설치에서 라이브러리 탭으로 그 항목을 받아 검증·해제까지 확인합니다
 
 같은 주소에 파일을 바꿔 올리면 해시를 갱신하기 전 버전의 서버는 그 파일을 받지 못합니다(검증 실패). 옛 서버도 계속 받게 하려면 새 파일은 새 태그·새 주소로 올리고 `registry.py` 의 주소와 해시를 함께 바꿉니다.
 

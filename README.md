@@ -88,8 +88,8 @@ flowchart LR
 캐릭터 앱과 서버를 **둘 다** 설치해야 합니다. 서버를 먼저 준비하는 순서입니다.
 
 1. [Releases](https://github.com/MelissaJSM/OpenMascotAI/releases)에서 서버와 캐릭터 앱을 내려받습니다
-2. 서버 폴더에서 `python -m pip install -r requirements.txt` 로 꾸러미를 설치하고 `python openmascotai.py` 로 관리 패널을 엽니다
-3. 관리 패널 **다운로드** 탭의 '필수 파일'에서 [전부 받기]로 받습니다. 목소리를 쓰려면 받은 뒤 `python -m pip install -r Lib/GptSoVits/requirements_onnx.txt` 를 한 번 더 실행합니다
+2. 서버 폴더에서 `python -m pip install -r requirements.txt` 로 꾸러미를 설치하고, 목소리를 쓰려면 이어서 `python -m pip install -r requirements-voice.txt` 와 `python -m nltk.downloader averaged_perceptron_tagger_eng averaged_perceptron_tagger cmudict` 를 실행합니다. 목소리 꾸러미는 [Microsoft C++ Build Tools](https://aka.ms/vs/stable/vs_BuildTools.exe)('C++를 사용한 데스크톱 개발')가 있어야 설치되며, 이 단계가 실패해도 서버는 목소리 없이 켜집니다. 그다음 `python openmascotai.py` 로 관리 패널을 엽니다
+3. 관리 패널 **다운로드** 탭의 '필수 파일'에서 [전부 받기]로 받습니다
 4. **대화 모델** 탭에서 대화 모델을 고르고(또는 외부 서비스) [설정 적용]을 누른 뒤, **홈**에서 [시작]을 누릅니다
 5. 캐릭터 앱(`OpenMascotAI.exe`)을 실행하면 바탕화면에 캐릭터가 나타납니다. 서버에 붙지 못하면 시작 화면이 원인과 할 일을 알려 줍니다
 

@@ -89,7 +89,7 @@ OpenMascotAI 자체 코드는 MIT 라이선스입니다([`LICENSE`](LICENSE)). �
 
 ## 3. 서버 실행에 설치하는 파이썬 패키지
 
-사용자가 `pip` 으로 PyPI에서 설치하는 것이라 이 프로젝트가 재배포하지 않습니다. 라이선스는 설치된 패키지의 메타데이터(`License-Expression`, `License`, 분류자)에 적힌 그대로입니다. `requirements.txt` 는 버전이 고정돼 있고, `Lib/GptSoVits/requirements_onnx.txt` 는 대부분 고정하지 않아 표의 버전은 개발 환경에 설치된 판입니다. 각 패키지의 PyPI 페이지는 `https://pypi.org/project/<패키지 이름>/` 입니다.
+사용자가 `pip` 으로 PyPI에서 설치하는 것이라 이 프로젝트가 재배포하지 않습니다. 라이선스는 설치된 패키지의 메타데이터(`License-Expression`, `License`, 분류자)에 적힌 그대로입니다. `requirements.txt` 는 버전이 고정돼 있고, `Lib/GptSoVits/requirements_onnx.txt`(서버에도 같은 목록을 `requirements-voice.txt` 로 함께 싣습니다)는 대부분 고정하지 않아 표의 버전은 개발 환경에 설치된 판입니다. 각 패키지의 PyPI 페이지는 `https://pypi.org/project/<패키지 이름>/` 입니다.
 
 `OpenMascotAI_Server/requirements.txt`
 
@@ -118,7 +118,7 @@ OpenMascotAI 자체 코드는 MIT 라이선스입니다([`LICENSE`](LICENSE)). �
 | pypdf | 6.19.0 | BSD-3-Clause |
 | pytest(테스트용) | 9.1.1 | MIT |
 
-`OpenMascotAI_Server/Lib/GptSoVits/requirements_onnx.txt` (`GptSoVits.zip` 안에 있는 파일)
+`OpenMascotAI_Server/Lib/GptSoVits/requirements_onnx.txt` (`GptSoVits.zip` 안에 있는 파일 — 같은 목록을 서버에 `OpenMascotAI_Server/requirements-voice.txt` 로도 싣습니다)
 
 | 패키지 | 버전 | 라이선스 |
 |---|---|---|

@@ -84,18 +84,20 @@ def test_diagnose_extracts_missing_module_name():
     d = diagnose("Main", 1, ["ModuleNotFoundError: No module named 'fastapi'"])
     assert d.code == "server_package_missing"
     assert "fastapi" in d.detail and "python -m pip install -r requirements.txt" in d.detail
-    assert "requirements_onnx" not in d.detail
+    assert "requirements-voice" not in d.detail and "requirements_onnx" not in d.detail
     assert d.action == {"kind": "doc", "page": "getting-started/install-server"}
 
 
 @pytest.mark.parametrize("module", ["librosa", "pyopenjtalk", "g2p_en.expand", "onnxruntime", "fastapi"])
 def test_tts_missing_module_points_to_the_voice_engine_package_list(module):
-    """TTS 프로세스(GptSoVits)의 패키지 누락은 목소리 엔진 꾸러미 전체(Lib/GptSoVits/requirements_onnx.txt)를 안내한다 — 그
-    프로세스가 쓰는 꾸러미는 전부 그 목록에 있고(공용 onnxruntime-webgpu·fastapi 포함), 모듈 이름으로 pip install 하면 틀린
-    꾸러미를 받는다(pyopenjtalk → pyopenjtalk-plus). 사용설명서 서버 설치의 '목소리 엔진 꾸러미 설치' 명령과 같다(묶음 S10)."""
+    """TTS 프로세스(GptSoVits)의 패키지 누락은 목소리 엔진 꾸러미 전체(서버에 함께 싣는 requirements-voice.txt — GptSoVits.zip
+    안 Lib/GptSoVits/requirements_onnx.txt와 같은 목록)를 안내한다 — 그 프로세스가 쓰는 꾸러미는 전부 그 목록에 있고(공용
+    onnxruntime-webgpu·fastapi 포함), 모듈 이름으로 pip install 하면 틀린 꾸러미를 받는다(pyopenjtalk → pyopenjtalk-plus).
+    사용설명서 서버 설치의 '목소리 엔진 꾸러미 설치' 명령과 같다(묶음 S10). 엔진을 받기 전에도 있는 서버 목록을 가리킨다."""
     d = diagnose("TTS", 1, ["Traceback (most recent call last):", f"ModuleNotFoundError: No module named '{module}'"])
     assert d.code == "voice_package_missing" and module in d.detail
-    assert "python -m pip install -r Lib/GptSoVits/requirements_onnx.txt" in d.detail
+    assert "python -m pip install -r requirements-voice.txt" in d.detail
+    assert "Lib/GptSoVits" not in d.detail
     assert f"pip install {module}" not in d.detail
 
 

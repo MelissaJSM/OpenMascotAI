@@ -18,7 +18,7 @@ LLM 대화 · 화면 관찰 · 음성인식(ASR) · 음성합성(TTS) · 감정 
 | Python | 3.12 이상 (3.13 권장) — `Core/observe/handler.py` 가 3.12부터 되는 f-string 문법을 씁니다 |
 | GPU | Vulkan 지원 GPU. CUDA는 Windows + NVIDIA 선택 사항 |
 | DB | SQLite 내장 (`data/lucia.db` 첫 실행 시 자동 생성) |
-| 빌드 도구 | TTS 의존성 일부(`eunjeon`·`jieba_fast`)가 설치할 때 컴파일됩니다. Windows는 Microsoft C++ Build Tools("C++를 사용한 데스크톱 개발") |
+| 빌드 도구 | TTS 의존성(`requirements-voice.txt`) 일부(`eunjeon`·`jieba_fast`)가 설치할 때 컴파일됩니다. Windows는 Microsoft C++ Build Tools([설치 프로그램](https://aka.ms/vs/stable/vs_BuildTools.exe)에서 "C++를 사용한 데스크톱 개발") |
 
 ```bash
 git clone https://github.com/MelissaJSM/OpenMascotAI.git
@@ -28,14 +28,14 @@ conda create -n openmascotai python=3.13
 conda activate openmascotai
 python -m pip install -r requirements.txt
 
-python openmascotai.py   # 관리 패널 → 다운로드 탭 → 필수 파일 → [전부 받기] (목소리 엔진 GptSoVits 포함)
-
-# GptSoVits를 받은 뒤, TTS를 쓸 때 (관리 패널이 떠 있어도 됨, TTS를 켜기 전에)
-python -m pip install -r Lib/GptSoVits/requirements_onnx.txt
+# TTS(목소리)를 쓸 때 — 같은 환경에. C++ Build Tools가 필요합니다
+python -m pip install -r requirements-voice.txt
 python -m nltk.downloader averaged_perceptron_tagger_eng averaged_perceptron_tagger cmudict
+
+python openmascotai.py   # 관리 패널 → 다운로드 탭 → 필수 파일 → [전부 받기] (목소리 엔진 GptSoVits 포함)
 ```
 
-`Lib/` 는 git 추적 밖이라(서버 릴리스 zip에도 없음) `Lib/GptSoVits/requirements_onnx.txt` 는 다운로드 탭에서 목소리 엔진(GptSoVits)을 받은 뒤에야 생깁니다. pip은 `-r` 파일 하나를 열지 못하면 아무것도 설치하지 않으므로 두 파일을 한 명령으로 묶지 않습니다. NLTK 자료는 영어가 섞인 문장을 TTS가 읽을 때 쓰입니다(`Lib/GptSoVits/README.md`).
+`requirements-voice.txt` 는 목소리 엔진(`GptSoVits.zip`) 안의 `Lib/GptSoVits/requirements_onnx.txt` 와 같은 꾸러미 목록을 서버에 함께 실어 둔 것이라, 엔진을 받기 전에도 설치할 수 있습니다. `requirements.txt` 와 따로 두는 것은 일부러입니다 — 컴파일이 필요한 꾸러미 때문에 이 단계가 실패해도 서버는 목소리 없이 켜집니다(목소리를 끈 채 쓰거나 외부 서비스로만 쓰면 영향 없음). NLTK 자료는 영어가 섞인 문장을 TTS가 읽을 때 쓰입니다(`Lib/GptSoVits/README.md`).
 
 `requirements.txt`의 버전은 검증된 조합으로 고정돼 있습니다(2026-09-11 기준).
 우분투는 TTS 의존성 컴파일에 `build-essential`·`python3-dev`, 실행에 `ffmpeg`가 추가로 필요하고,
@@ -118,7 +118,7 @@ OpenMascotAI_Server/
 │   └── __version__.py       # 서버 버전 원천 (클라 bundleVersion과 일치해야 함)
 ├── Lib/                   # 런타임 코어파일 (대용량 — git·서버 zip 밖, 다운로드 탭이 받는다)
 │   ├── LlamaCpp/            # 프리빌드 llama.cpp 아카이브 + 해제된 바이너리
-│   ├── GptSoVits/           # TTS 백엔드 (ONNX, requirements_onnx.txt 포함)
+│   ├── GptSoVits/           # TTS 백엔드 (ONNX, requirements_onnx.txt 포함 — 서버의 requirements-voice.txt와 같은 목록)
 │   ├── Emotion/             # 감정 분석 ONNX 모델
 │   ├── Speaker/             # 화자 인식 ONNX 모델
 │   └── ffmpeg/              # 윈도우용 FFmpeg (PATH 주입용)

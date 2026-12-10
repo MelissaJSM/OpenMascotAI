@@ -4371,8 +4371,8 @@
       "ctx": ""
     },
     {
-      "ko": "빠진 파이썬 패키지: {0} — 서버 폴더에서 python -m pip install -r Lib/GptSoVits/requirements_onnx.txt 로 목소리 엔진 꾸러미를 설치하세요",
-      "en": "Missing Python package: {0} - install the voice engine packages with python -m pip install -r Lib/GptSoVits/requirements_onnx.txt in the server folder",
+      "ko": "빠진 파이썬 패키지: {0} — 서버 폴더에서 python -m pip install -r requirements-voice.txt 로 목소리 엔진 꾸러미를 설치하세요",
+      "en": "Missing Python package: {0} - install the voice engine packages with python -m pip install -r requirements-voice.txt in the server folder",
       "ctx": ""
     },
     {

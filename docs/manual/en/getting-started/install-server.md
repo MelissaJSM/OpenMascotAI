@@ -51,7 +51,22 @@ conda activate openmascotai
 python -m pip install -r requirements.txt
 ```
 
-This takes a few minutes. If it fails partway, first check with `python --version` that Python is 3.12 or later. The packages the voice engine uses are installed separately, after you download the engine ([below](#install-the-voice-engine-packages)).
+This takes a few minutes. If it fails partway, first check with `python --version` that Python is 3.12 or later.
+
+### Install the voice engine packages
+
+6. Next, in the same window, install the packages the voice engine uses
+
+```
+python -m pip install -r requirements-voice.txt
+python -m nltk.downloader averaged_perceptron_tagger_eng averaged_perceptron_tagger cmudict
+```
+
+- `eunjeon` and `jieba_fast` in that list are compiled while they install, so **Microsoft C++ Build Tools** must be present. Without them this step stops with a compile error. Download and run the [Visual Studio Build Tools installer](https://aka.ms/vs/stable/vs_BuildTools.exe), choose **Desktop development with C++**, install it, then run the same command again.
+- The last line fetches data used when reading sentences that contain English.
+- If this step fails or you skip it, the server still starts. Only the voice cannot be used. The voice is off at first; install these any time before you turn it on. If you will not use the voice, you can skip this.
+
+If you turn the voice on without this step, the server stops while starting and the 'Something went wrong' card on Home says `A component the voice engine needs is not installed`. In that case leave the control panel running, open a second Anaconda Prompt, move into the server folder, type `conda activate openmascotai` and run the commands above. Then start the server again.
 
 ## Open the control panel
 
@@ -95,22 +110,6 @@ Leave it running until it finishes. If the connection drops it retries twice on 
 
 Step ① of 'First-time setup' counts only what your current settings need. The optional NVIDIA-only chat engine, and the files used only by the voice or speech recognition while that feature is off (the voice engine and audio converter; the speech recognition model and the my-voice recognition model), can be missing and the server still starts. If you plan to turn those features on later, download them now as well.
 
-## Install the voice engine packages
-
-After the 'Voice engine' is downloaded on the Downloads tab, install the packages the voice engine uses. Their list (`Lib/GptSoVits/requirements_onnx.txt`) comes inside the voice engine, so this cannot be done before the engine is downloaded. Leave the control panel running, open a second Anaconda Prompt and run this from the server folder.
-
-```
-conda activate openmascotai
-python -m pip install -r Lib/GptSoVits/requirements_onnx.txt
-python -m nltk.downloader averaged_perceptron_tagger_eng averaged_perceptron_tagger cmudict
-```
-
-- `eunjeon` and `jieba_fast` in that list are compiled while they install, so **Microsoft C++ Build Tools** must be present. Without them this step stops with a compile error. In the Visual Studio Build Tools installer choose **Desktop development with C++**, install it, then run the same command again.
-- The last line fetches data used when reading sentences that contain English.
-- If you will not use the voice, you can skip this. The voice is off at first; install these any time before you turn it on.
-
-If you turn the voice on without this step, the server stops while starting and the 'Something went wrong' card on Home says `A component the voice engine needs is not installed`. Run the commands above, then start the server again.
-
 ## Choose a chat model
 
 The chat model is downloaded separately. In the same **Downloads** tab, open the 'Qwen3.8 27B' sub-tab and pick one size that fits your graphics memory (the smallest, 1-bit, needs around 12GB; 4-bit, a good balance of quality and size, needs around 24GB). While no chat model is downloaded, [Go download a chat model] on step ② of 'First-time setup' opens this sub-tab directly. The table on the [Downloads](../server/library.md#chat-models) page tells you which one. If your graphics memory is short, add a smaller model you obtained yourself or use an [external service](../server/api-mode.md). The character style (LoRA), which gives the character its way of talking, is on the 'Character style (LoRA)' sub-tab; download the row of the same size after the model (currently Hiyori's style). Without one, the character talks in its original style.
@@ -149,7 +148,7 @@ On a fresh install the server accepts only the character app on this computer, s
 
 If you chat only through an external AI service, without a graphics card, there is far less to download. With an external service the chat engine is not started, and the voice and speech recognition are not used until you turn them on.
 
-1. Follow [Set up Python](#set-up-python) and open the control panel
+1. Follow [Set up Python](#set-up-python) and open the control panel. If you will not turn the voice on, you can skip the voice engine packages
 2. On the Downloads tab, download only the 'Emotion analysis model'. The server starts without it too (a confirmation asks once when you start), but the expression and tone of voice are always neutral
 3. Click [External service (API)] at the top of the Chat model tab, set the service, key and model as described in [Chat model - external service](../server/api-mode.md#setting-it-up), then press [Apply settings]
 4. Click [Start] on Home. With an external service it counts as ready once the emotion analysis model and the service, key and model are in place, so it starts right away without a confirmation. Step ① of 'First-time setup' also counts only what this mode needs, as in `1/1 downloaded (only what the external service needs)`
@@ -158,7 +157,7 @@ Download more only when you turn more features on.
 
 | To turn on | Also download |
 |---|---|
-| Voice | The 'Voice engine' and the [voice engine packages](#install-the-voice-engine-packages). The 'Audio converter' to change the speaking speed |
+| Voice | The 'Voice engine'. If you skipped the [voice engine packages](#install-the-voice-engine-packages), install them too. The 'Audio converter' to change the speaking speed |
 | Speech recognition | The 'Chat engine (any graphics card)' and the 'Speech recognition model'. Speech recognition runs on the chat engine too |
 | Respond to my voice only | The 'My-voice recognition model' |
 
