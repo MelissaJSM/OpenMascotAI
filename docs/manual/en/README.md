@@ -4,6 +4,8 @@ A Windows desktop companion. A Live2D or VRM character lives on your desktop and
 
 The character is only the face. The thinking happens in a **server you install alongside it** — chat, speech recognition, the voice, emotion analysis, RealTalk (watching the screen and speaking first) and web search all run there. By default it uses **your own graphics card** and nothing else, so your chats stay on your machine (only web search words go out while web search is on).
 
+Prefer to watch first? See the [intro video (4 min)](https://youtu.be/DG2qaYP3C8I) or the [1-minute overview](https://youtu.be/R5Z3D-ttRHI) (Korean with English subtitles).
+
 ## What it does
 
 * **Chat** — Type in the box beside the character, or speak into your microphone. Replies come back with matching expressions, motions and voice. You can also clip part of your screen and ask about it.

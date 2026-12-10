@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://youtu.be/DG2qaYP3C8I"><b>소개 영상</b></a> ·
   <a href="https://melissa-industry.gitbook.io/openmascotai"><b>사용설명서</b></a> ·
   <a href="https://melissa-industry.gitbook.io/openmascotai/en">English</a> ·
   <a href="https://github.com/MelissaJSM/OpenMascotAI/releases">다운로드</a> ·
@@ -23,6 +24,13 @@
 </p>
 
 ---
+
+## 소개 영상
+
+<p align="center">
+  <a href="https://youtu.be/DG2qaYP3C8I"><img src="https://img.youtube.com/vi/DG2qaYP3C8I/maxresdefault.jpg" alt="OpenMascotAI 소개 영상" width="640"></a><br>
+  <a href="https://youtu.be/DG2qaYP3C8I">소개 영상 (4분)</a> · <a href="https://youtu.be/R5Z3D-ttRHI">1분 요약</a>
+</p>
 
 ## 무엇을 하나요
 
